@@ -204,6 +204,11 @@ def intent(args: argparse.Namespace) -> int:
 
 
 def _matches(path: str, pattern: str) -> bool:
+    try:
+        from intentflow_core.rules import matches
+        return matches(path, pattern)
+    except ImportError:
+        pass  # Standalone V0.1 extension installation keeps its compatibility fallback.
     path = path.replace("\\", "/").lstrip("./")
     pattern = pattern.replace("\\", "/").lstrip("./")
     if pattern.endswith("/**"):
@@ -337,6 +342,11 @@ def verify(args: argparse.Namespace) -> int:
 
 
 def _target_passed(targets: list[Any], evidence: dict[str, Any]) -> tuple[bool, list[str]]:
+    try:
+        from intentflow_core.rules import target_passed
+        return target_passed(targets, evidence)
+    except ImportError:
+        pass  # No Core dependency required for standalone Spec Kit installs.
     failures = []
     for target in map(str, targets):
         match = re.fullmatch(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*==\s*(-?\d+(?:\.\d+)?)\s*", target)

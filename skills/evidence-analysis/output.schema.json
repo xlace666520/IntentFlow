@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string",
+      "title": "问题标题",
+      "minLength": 1
+    },
+    "observation": {
+      "type": "string",
+      "title": "实际发生了什么",
+      "minLength": 1
+    },
+    "affected_users": {
+      "type": "string",
+      "title": "谁受到影响",
+      "minLength": 1
+    },
+    "current_state": {
+      "type": "string",
+      "title": "当前状态",
+      "minLength": 1
+    },
+    "expected_state": {
+      "type": "string",
+      "title": "期望状态及依据",
+      "minLength": 1
+    },
+    "sufficiency": {
+      "type": "string",
+      "title": "证据是否充分、还缺少什么",
+      "minLength": 1
+    },
+    "impact": {
+      "type": "string",
+      "title": "影响及严重程度",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "title",
+    "observation",
+    "affected_users",
+    "current_state",
+    "expected_state",
+    "sufficiency",
+    "impact"
+  ]
+}

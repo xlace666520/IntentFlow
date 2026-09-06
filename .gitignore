@@ -25,6 +25,10 @@ venv/
 ENV/
 env/
 .venv
+node_modules/
+.intentflow-data/
+playwright-report/
+test-results/
 
 # IDE
 .vscode/

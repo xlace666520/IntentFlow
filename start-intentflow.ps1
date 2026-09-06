@@ -1,178 +1,71 @@
 [CmdletBinding()]
-param(
-    [Parameter()]
-    [string]$ProjectPath = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'IntentFlowWorkspace'),
-
-    [Parameter()]
-    [switch]$NoLaunch,
-
-    [Parameter()]
-    [string]$TraePath
-)
-
+param([int]$Port = 8765, [switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
 $env:PYTHONUTF8 = '1'
-
 $repoRoot = $PSScriptRoot
-$venvPath = Join-Path $repoRoot '.venv'
-$venvPython = Join-Path $venvPath 'Scripts\python.exe'
-$specify = Join-Path $venvPath 'Scripts\specify.exe'
-$extensionPath = Join-Path $repoRoot 'extensions\intentflow'
-$presetPath = Join-Path $repoRoot 'presets\intentflow'
-$projectPathFull = [System.IO.Path]::GetFullPath($ProjectPath)
-
-function Write-Step {
-    param([string]$Message)
-    Write-Host "`n==> $Message" -ForegroundColor Cyan
-}
-
+$python = Join-Path $repoRoot '.venv\Scripts\python.exe'
 function Invoke-Checked {
-    param(
-        [Parameter(Mandatory)]
-        [string]$FilePath,
-
-        [Parameter()]
-        [string[]]$ArgumentList = @()
-    )
-
-    & $FilePath @ArgumentList
-    if ($LASTEXITCODE -ne 0) {
-        throw "Command failed with exit code ${LASTEXITCODE}: $FilePath $($ArgumentList -join ' ')"
-    }
+    param([string]$Executable, [string[]]$Arguments)
+    & $Executable @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "Command failed: $Executable (exit $LASTEXITCODE)" }
 }
-
 try {
-    Write-Host 'IntentFlow V0.1 one-click launcher' -ForegroundColor Green
-    Write-Host "Source:    $repoRoot"
-    Write-Host "Workspace: $projectPathFull"
-
-    if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
-        Write-Step 'Creating the Python virtual environment'
-
-        $pythonLauncher = Get-Command 'py.exe' -ErrorAction SilentlyContinue
-        if ($pythonLauncher) {
-            Invoke-Checked -FilePath $pythonLauncher.Source -ArgumentList @('-3', '-m', 'venv', $venvPath)
-        }
-        else {
-            $pythonCommand = Get-Command 'python.exe' -ErrorAction SilentlyContinue
-            if (-not $pythonCommand) {
-                throw 'Python 3.11 or newer was not found. Install Python and run this launcher again.'
-            }
-            Invoke-Checked -FilePath $pythonCommand.Source -ArgumentList @('-m', 'venv', $venvPath)
-        }
-    }
-
-    if (-not (Test-Path -LiteralPath $specify -PathType Leaf)) {
-        Write-Step 'Installing the local Spec Kit checkout'
-        Invoke-Checked -FilePath $venvPython -ArgumentList @(
-            '-m', 'pip', 'install', '--disable-pip-version-check', '-e', $repoRoot
-        )
-    }
-    else {
-        Write-Step 'Reusing the installed Spec Kit CLI'
-    }
-
-    if (-not (Test-Path -LiteralPath $projectPathFull)) {
-        New-Item -ItemType Directory -Path $projectPathFull -Force | Out-Null
-    }
-    if (-not (Test-Path -LiteralPath $projectPathFull -PathType Container)) {
-        throw "Workspace is not a directory: $projectPathFull"
-    }
-
-    Push-Location $projectPathFull
+    if ($Port -lt 1024 -or $Port -gt 65535) { throw 'Port must be between 1024 and 65535' }
+    Push-Location $repoRoot
     try {
-        if (-not (Test-Path -LiteralPath '.specify' -PathType Container)) {
-            Write-Step 'Initializing the official Spec Kit Trae integration'
-            Invoke-Checked -FilePath $specify -ArgumentList @(
-                'init', '--here', '--force', '--non-interactive',
-                '--integration', 'trae', '--ignore-agent-tools', '--script', 'py'
-            )
-        }
-        else {
-            Write-Step 'Reusing the existing Spec Kit workspace'
-        }
-
-        if (-not (Test-Path -LiteralPath '.specify\extensions\intentflow\extension.yml' -PathType Leaf)) {
-            Write-Step 'Installing the IntentFlow extension'
-            Invoke-Checked -FilePath $specify -ArgumentList @('extension', 'add', '--dev', $extensionPath)
-        }
-        else {
-            Write-Step 'IntentFlow extension is already installed'
-        }
-
-        if (-not (Test-Path -LiteralPath '.specify\presets\intentflow\preset.yml' -PathType Leaf)) {
-            Write-Step 'Installing the IntentFlow preset'
-            Invoke-Checked -FilePath $specify -ArgumentList @('preset', 'add', '--dev', $presetPath)
-        }
-        else {
-            Write-Step 'IntentFlow preset is already installed'
-        }
-
-        $requiredSkills = @(
-            'speckit-intentflow-field',
-            'speckit-intentflow-propose',
-            'speckit-intentflow-intent',
-            'speckit-intentflow-verify',
-            'speckit-intentflow-outcome'
-        )
-        $missingSkills = @(
-            $requiredSkills | Where-Object {
-                -not (Test-Path -LiteralPath ".trae\skills\$_\SKILL.md" -PathType Leaf)
+        Write-Host 'IntentFlow V0.2 - Independent Engineering Workbench' -ForegroundColor Green
+        if (-not (Test-Path -LiteralPath $python)) {
+            $launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+            if ($launcher) { Invoke-Checked $launcher.Source @('-3', '-m', 'venv', (Join-Path $repoRoot '.venv')) }
+            else {
+                $launcher = Get-Command python.exe -ErrorAction Stop
+                Invoke-Checked $launcher.Source @('-m', 'venv', (Join-Path $repoRoot '.venv'))
             }
-        )
-        if ($missingSkills.Count -gt 0) {
-            throw "Trae skills were not generated: $($missingSkills -join ', ')"
         }
-    }
-    finally {
-        Pop-Location
-    }
-
-    Write-Step 'IntentFlow is ready'
-    Write-Host 'Start in Trae with: /speckit-intentflow-field' -ForegroundColor Green
-
-    if (-not $NoLaunch) {
-        $traeCandidates = @()
-        if ($TraePath) {
-            $traeCandidates += [System.IO.Path]::GetFullPath($TraePath)
+        Invoke-Checked $python @('-c', 'import sys; assert sys.version_info >= (3,11)')
+        & $python -c "import importlib.util,sys; sys.exit(0 if all(importlib.util.find_spec(m) for m in ['fastapi','uvicorn','sqlalchemy','pydantic','jsonschema','yaml','httpx']) else 1)"
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-Checked $python @('-m', 'pip', 'install', '-r', (Join-Path $repoRoot 'requirements-v02.txt'))
         }
-        $traeCommand = Get-Command 'trae.exe' -ErrorAction SilentlyContinue
-        if ($traeCommand) {
-            $traeCandidates += $traeCommand.Source
+        $dist = Join-Path $repoRoot 'apps\web\dist\index.html'
+        if (-not (Test-Path -LiteralPath $dist)) {
+            Write-Host 'Building Web UI. First run needs Node.js 20.19+/22.12+ and network access.'
+            $npm = Get-Command npm.cmd -ErrorAction Stop
+            Push-Location (Join-Path $repoRoot 'apps\web')
+            try {
+                Invoke-Checked $npm.Source @('ci')
+                Invoke-Checked $npm.Source @('run', 'build')
+            } finally { Pop-Location }
         }
-        if ($env:LOCALAPPDATA) {
-            $traeCandidates += (Join-Path $env:LOCALAPPDATA 'Programs\Trae\Trae.exe')
-            $traeCandidates += (Join-Path $env:LOCALAPPDATA 'Trae\Trae.exe')
-            $traeCandidates += (Join-Path $env:LOCALAPPDATA 'Programs\Trae CN\Trae CN.exe')
-            $traeCandidates += (Join-Path $env:LOCALAPPDATA 'Trae CN\Trae CN.exe')
+        $url = "http://127.0.0.1:$Port"
+        $health = $null
+        try { $health = Invoke-RestMethod "$url/api/health" -TimeoutSec 2 } catch {}
+        if ($health) {
+            if ($health.version -ne '0.2.0') { throw "Port $Port is occupied by another application." }
+            if (-not $NoBrowser) { Start-Process $url }
+            Write-Host "Already running: $url"
+            return
         }
-        if ($env:ProgramFiles) {
-            $traeCandidates += (Join-Path $env:ProgramFiles 'Trae\Trae.exe')
-            $traeCandidates += (Join-Path $env:ProgramFiles 'Trae CN\Trae CN.exe')
+        $logDir = Join-Path $repoRoot '.intentflow-data'
+        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+        $serverProcess = Start-Process -FilePath $python -WorkingDirectory $repoRoot -ArgumentList @('-m','uvicorn','apps.api.main:app','--host','127.0.0.1','--port',"$Port") -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDir "server-$Port.log") -RedirectStandardError (Join-Path $logDir "server-$Port-error.log")
+        try {
+            for ($attempt = 0; $attempt -lt 40; $attempt++) {
+                if ($serverProcess.HasExited) { throw "API exited. See $logDir\server-$Port-error.log" }
+                try { $health = Invoke-RestMethod "$url/api/health" -TimeoutSec 1 } catch {}
+                if ($health -and $health.version -eq '0.2.0') { break }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not $health) { throw 'API did not become ready in time. Inspect the server log.' }
+            Write-Host "Ready: $url" -ForegroundColor Green
+            Write-Host 'Keep this window open. Ctrl+C stops the server. No Trae or LLM required.'
+            if (-not $NoBrowser) { Start-Process $url }
+            Wait-Process -Id $serverProcess.Id
+        } finally {
+            if (-not $serverProcess.HasExited) { Stop-Process -Id $serverProcess.Id }
         }
-        if (${env:ProgramFiles(x86)}) {
-            $traeCandidates += (Join-Path ${env:ProgramFiles(x86)} 'Trae\Trae.exe')
-            $traeCandidates += (Join-Path ${env:ProgramFiles(x86)} 'Trae CN\Trae CN.exe')
-        }
-
-        $traeExecutable = $traeCandidates | Where-Object {
-            $_ -and (Test-Path -LiteralPath $_ -PathType Leaf)
-        } | Select-Object -First 1
-
-        if ($traeExecutable) {
-            Write-Step 'Opening the workspace in Trae'
-            Write-Host "Trae: $traeExecutable"
-            Start-Process -FilePath $traeExecutable -ArgumentList @($projectPathFull)
-        }
-        else {
-            Write-Warning "Trae was not found. Open this folder manually in Trae: $projectPathFull"
-        }
-    }
-
-    exit 0
-}
-catch {
-    Write-Host "`nIntentFlow startup failed: $($_.Exception.Message)" -ForegroundColor Red
+    } finally { Pop-Location }
+} catch {
+    Write-Host $_.Exception.Message -ForegroundColor Red
     exit 1
 }
