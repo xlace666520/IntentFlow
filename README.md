@@ -50,6 +50,19 @@ It does not copy the full Engineering Intent into those artifacts.
 
 ## Quick Start with Trae
 
+On Windows, double-click `start-intentflow.cmd`. It creates a Python virtual
+environment, installs this checkout, prepares `Desktop\IntentFlowWorkspace`,
+installs the Extension and Preset, validates all five Trae skills, and opens
+Trae when the application can be found. To choose another workspace or only
+prepare it without opening Trae:
+
+```powershell
+.\start-intentflow.cmd -ProjectPath C:\work\my-project
+.\start-intentflow.cmd -ProjectPath C:\work\my-project -NoLaunch
+```
+
+The equivalent manual setup is:
+
 Use a checkout of this repository and its installed `specify` CLI:
 
 ```powershell
