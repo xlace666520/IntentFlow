@@ -59,6 +59,7 @@ prepare it without opening Trae:
 ```powershell
 .\start-intentflow.cmd -ProjectPath C:\work\my-project
 .\start-intentflow.cmd -ProjectPath C:\work\my-project -NoLaunch
+.\start-intentflow.cmd -ProjectPath C:\work\my-project -TraePath "C:\path\to\Trae.exe"
 ```
 
 The equivalent manual setup is:

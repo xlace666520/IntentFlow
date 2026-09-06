@@ -4,7 +4,10 @@ param(
     [string]$ProjectPath = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'IntentFlowWorkspace'),
 
     [Parameter()]
-    [switch]$NoLaunch
+    [switch]$NoLaunch,
+
+    [Parameter()]
+    [string]$TraePath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -131,6 +134,9 @@ try {
 
     if (-not $NoLaunch) {
         $traeCandidates = @()
+        if ($TraePath) {
+            $traeCandidates += [System.IO.Path]::GetFullPath($TraePath)
+        }
         $traeCommand = Get-Command 'trae.exe' -ErrorAction SilentlyContinue
         if ($traeCommand) {
             $traeCandidates += $traeCommand.Source
@@ -138,9 +144,16 @@ try {
         if ($env:LOCALAPPDATA) {
             $traeCandidates += (Join-Path $env:LOCALAPPDATA 'Programs\Trae\Trae.exe')
             $traeCandidates += (Join-Path $env:LOCALAPPDATA 'Trae\Trae.exe')
+            $traeCandidates += (Join-Path $env:LOCALAPPDATA 'Programs\Trae CN\Trae CN.exe')
+            $traeCandidates += (Join-Path $env:LOCALAPPDATA 'Trae CN\Trae CN.exe')
         }
         if ($env:ProgramFiles) {
             $traeCandidates += (Join-Path $env:ProgramFiles 'Trae\Trae.exe')
+            $traeCandidates += (Join-Path $env:ProgramFiles 'Trae CN\Trae CN.exe')
+        }
+        if (${env:ProgramFiles(x86)}) {
+            $traeCandidates += (Join-Path ${env:ProgramFiles(x86)} 'Trae\Trae.exe')
+            $traeCandidates += (Join-Path ${env:ProgramFiles(x86)} 'Trae CN\Trae CN.exe')
         }
 
         $traeExecutable = $traeCandidates | Where-Object {
@@ -149,6 +162,7 @@ try {
 
         if ($traeExecutable) {
             Write-Step 'Opening the workspace in Trae'
+            Write-Host "Trae: $traeExecutable"
             Start-Process -FilePath $traeExecutable -ArgumentList @($projectPathFull)
         }
         else {
