@@ -1,0 +1,7 @@
+overbooking_count: 0
+overbooking_rate: 0
+sample_concurrent_attempts: 40
+capacity: 30
+accepted: 30
+new_issue: 活动满员后只显示“报名失败”，用户无法判断活动是否已满。
+

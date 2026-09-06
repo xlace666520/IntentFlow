@@ -1,0 +1,42 @@
+schema_version: "1.0"
+
+preset:
+  id: intentflow
+  name: "IntentFlow Traceability"
+  version: "0.1.0"
+  description: "Adds lightweight Field Case, Change Proposal, and Engineering Intent references to core SDD artifacts"
+  author: IntentFlow contributors
+  repository: https://github.com/github/spec-kit
+  license: MIT
+
+requires:
+  speckit_version: ">=1.0.0"
+  extensions:
+    - id: intentflow
+      version: ">=0.1.0"
+      required: true
+
+provides:
+  templates:
+    - type: template
+      name: spec-template
+      file: templates/spec-template.md
+      description: "Append IntentFlow evidence and proposal references"
+      strategy: append
+    - type: template
+      name: plan-template
+      file: templates/plan-template.md
+      description: "Append Engineering Intent constraints to planning"
+      strategy: append
+    - type: template
+      name: tasks-template
+      file: templates/tasks-template.md
+      description: "Append requirement-to-intent task traceability guidance"
+      strategy: append
+
+tags:
+  - intentflow
+  - traceability
+  - fde
+  - ide
+

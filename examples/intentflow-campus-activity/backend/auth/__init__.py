@@ -1,0 +1,2 @@
+"""Protected authentication module."""
+

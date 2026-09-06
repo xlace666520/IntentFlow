@@ -1,0 +1,49 @@
+schema_version: "1.0"
+
+extension:
+  id: intentflow
+  name: "IntentFlow FDE and IDE Workflow"
+  version: "0.1.0"
+  description: "Adds field evidence, engineering intent, deterministic intent verification, and outcome review to Spec Kit"
+  category: "process"
+  effect: "read-write"
+  author: IntentFlow contributors
+  repository: https://github.com/github/spec-kit
+  license: MIT
+
+requires:
+  speckit_version: ">=1.0.0"
+  tools:
+    - name: git
+      required: true
+
+provides:
+  commands:
+    - name: speckit.intentflow.field
+      file: commands/speckit.intentflow.field.md
+      description: "Capture field evidence and an observed problem as a Field Case"
+    - name: speckit.intentflow.propose
+      file: commands/speckit.intentflow.propose.md
+      description: "Turn a Field Case into a gated Change Proposal and Spec Kit handoff"
+    - name: speckit.intentflow.intent
+      file: commands/speckit.intentflow.intent.md
+      description: "Create the machine-readable Engineering Intent for a specification"
+    - name: speckit.intentflow.verify
+      file: commands/speckit.intentflow.verify.md
+      description: "Verify implementation changes deterministically against Engineering Intent"
+    - name: speckit.intentflow.outcome
+      file: commands/speckit.intentflow.outcome.md
+      description: "Evaluate runtime evidence and create the next change when needed"
+  scripts:
+    - name: intentflow-engine
+      file: scripts/python/intentflow.py
+      description: "Deterministic artifact, Git scope, test, traceability, and outcome engine"
+      runtimes: [python]
+
+tags:
+  - fde
+  - ide
+  - evidence
+  - verification
+  - traceability
+
