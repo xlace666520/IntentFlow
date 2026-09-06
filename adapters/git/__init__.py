@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import shutil
 from intentflow_core.rules import matches
 
 def git(root, *args):
@@ -22,6 +23,27 @@ def repository(path):
         raise ValueError("Choose the Git repository root")
     return root
 
+def clone_repository(source, target, branch="", base_commit="HEAD"):
+    """Clone a local path or URL without invoking a shell and pin the requested base."""
+    destination = Path(target).resolve()
+    if destination.exists():
+        raise ValueError("Repository destination already exists")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    args = ["git", "clone", "--no-hardlinks"]
+    if branch:
+        args += ["--branch", branch]
+    args += ["--", str(source), str(destination)]
+    proc = subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+    if proc.returncode:
+        raise ValueError(proc.stderr.strip() or "Unable to clone repository")
+    try:
+        resolved = commit(destination, base_commit or "HEAD")
+        git(destination, "checkout", "--quiet", "--detach", resolved)
+        return destination, resolved
+    except Exception:
+        shutil.rmtree(destination, ignore_errors=True)
+        raise
+
 def commit(root, ref):
     if not ref or ref.startswith("-"):
         raise ValueError("Invalid commit reference")
@@ -31,7 +53,14 @@ def context(root):
     root = repository(root)
     names = git(root, "ls-files").splitlines()
     readme = next((p for p in names if p.lower() == "readme.md"), "")
-    return {"files": names[:300], "readme": (root / readme).read_text(encoding="utf-8", errors="replace")[:20000] if readme else "",
+    suffixes = {Path(name).suffix.lower() for name in names}
+    language_map = {".py": "Python", ".ts": "TypeScript", ".tsx": "TypeScript", ".js": "JavaScript",
+                    ".java": "Java", ".go": "Go", ".rs": "Rust", ".cs": "C#", ".rb": "Ruby"}
+    languages = sorted({language_map[item] for item in suffixes if item in language_map})
+    tests = [name for name in names if name.startswith(("test/", "tests/", "spec/")) or Path(name).name.startswith("test_")]
+    return {"files": names[:300], "repository_structure": names[:300],
+            "readme": (root / readme).read_text(encoding="utf-8", errors="replace")[:20000] if readme else "",
+            "languages": languages, "test_structure": tests[:100],
             "history": git(root, "log", "-8", "--oneline"), "head": commit(root, "HEAD")}
 
 def verify(root, baseline, final, contract):
@@ -46,15 +75,22 @@ def verify(root, baseline, final, contract):
               "diff": git(root, "diff", "--no-ext-diff", "--no-textconv", baseline, final, "--")[:100000],
               "L1": {"status": "REJECT" if protected or outside else "PASS",
                      "protected_violations": protected, "outside_allowed": outside},
-              "L2": [], "L3": [], "L4": "AWAITING_RUNTIME_EVIDENCE"}
+              "L2": [], "L3": [], "L4": [], "evidence_matrix": []}
+    for pattern in contract["protected_scope"]:
+        report["evidence_matrix"].append({"level": "L1", "intent_clause": f"Protected Scope: {pattern}",
+            "evidence": "Git diff changed files", "result": "REJECT" if any(matches(p, pattern) for p in protected) else "PASS"})
+    for pattern in contract["allowed_scope"]:
+        report["evidence_matrix"].append({"level": "L1", "intent_clause": f"Allowed Scope: {pattern}",
+            "evidence": "Git diff changed files", "result": "REJECT" if any(not any(matches(p, g) for g in contract["allowed_scope"]) for p in files) else "PASS"})
     with tempfile.TemporaryDirectory(prefix="intentflow-verify-") as tmp:
         # Clone local immutable commit, ignoring uncommitted working-tree files.
         git(tmp, "clone", "--quiet", "--no-hardlinks", "--", str(root), str(Path(tmp) / "snapshot"))
         snapshot = Path(tmp) / "snapshot"
         git(snapshot, "checkout", "--quiet", "--detach", final)
-        commands = [("L2", c) for c in contract["preservation_tests"]]
-        commands += [("L3", c) for c in contract["acceptance_tests"]]
-        for level, command in commands:
+        commands = [("L2", c, contract.get("protected_behavior", [])[i] if i < len(contract.get("protected_behavior", [])) else "Preservation test") for i, c in enumerate(contract["preservation_tests"])]
+        commands += [("L3", c, contract.get("invariants", [])[i] if i < len(contract.get("invariants", [])) else "Invariant") for i, c in enumerate(contract.get("invariant_tests", []))]
+        commands += [("L4", c, contract.get("acceptance_criteria", [])[i] if i < len(contract.get("acceptance_criteria", [])) else "Acceptance criterion") for i, c in enumerate(contract["acceptance_tests"])]
+        for level, command, clause in commands:
             argv = [sys.executable if value == "{python}" else value for value in command]
             try:
                 proc = subprocess.run(argv, cwd=snapshot, shell=False, capture_output=True,
@@ -65,12 +101,15 @@ def verify(root, baseline, final, contract):
             except (OSError, subprocess.TimeoutExpired) as exc:
                 result = {"command": command, "exit_code": -1, "output": str(exc)}
             report[level].append(result)
-    passed = not protected and not outside and all(r["exit_code"] == 0 for layer in ("L2", "L3") for r in report[layer])
+            report["evidence_matrix"].append({"level": level, "intent_clause": clause,
+                "evidence": " ".join(command), "result": "PASS" if result["exit_code"] == 0 else "REJECT"})
+    passed = not protected and not outside and all(r["exit_code"] == 0 for layer in ("L2", "L3", "L4") for r in report[layer])
     report["status"] = "PASS" if passed else "REJECT"
     report["findings"] = (
         (["PROTECTED_SCOPE_VIOLATION"] if protected else [])
         + (["ALLOWED_SCOPE_VIOLATION"] if outside else [])
         + (["PRESERVATION_TEST_FAILURE"] if any(r["exit_code"] for r in report["L2"]) else [])
-        + (["ACCEPTANCE_TEST_FAILURE"] if any(r["exit_code"] for r in report["L3"]) else [])
+        + (["INVARIANT_TEST_FAILURE"] if any(r["exit_code"] for r in report["L3"]) else [])
+        + (["ACCEPTANCE_TEST_FAILURE"] if any(r["exit_code"] for r in report["L4"]) else [])
     )
     return report

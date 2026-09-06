@@ -2,15 +2,44 @@
 from pathlib import Path
 import json
 import shutil
+import hashlib
 from sqlalchemy import select, update
-from intentflow_core.models import Project, Artifact, SkillRun, serialize, uid
+from intentflow_core.models import Project, Artifact, SkillRun, AISuggestion, serialize, uid
 from intentflow_core.rules import target_passed
-from adapters.git import repository, context, commit, git, verify
+from adapters.git import repository, clone_repository, context, commit, git, verify
+from adapters.llm import SecretStore, create_provider
 from skill_runtime import load, validate
+from intentflow_core.projects import import_manifest
+from intentflow_core.workflow.input_builder import build
+from intentflow_core.workflow.readiness import workflow_state
+from intentflow_core.workflow.next_action import describe
 
 KINDS = {"Evidence", "Context", "Problem", "Requirement", "ChangeProposal", "Specification",
          "EngineeringIntent", "ChangeRecord", "Verification", "RuntimeEvidence",
          "EngineeringEvaluation", "CandidateProblem", "VerificationPlan"}
+
+def _normalize_output(skill_id, value):
+    """Accept V0.2 drafts while storing the richer V1.0 contract."""
+    output = dict(value)
+    if skill_id == "project-understanding":
+        output.setdefault("core_modules", ["Unknown - inspect repository"])
+        output.setdefault("repository_structure", ["No repository structure supplied"])
+    elif skill_id == "evidence-analysis":
+        output.setdefault("problem_statement", output.get("observation", ""))
+        output.setdefault("supporting_evidence", [output.get("observation", "")])
+        output.setdefault("affected_area", output.get("affected_users", "Unknown"))
+        output.setdefault("unknown_questions", [output.get("sufficiency", "Unknown")])
+        output.setdefault("rationale", output.get("impact", "Evidence review required"))
+    elif skill_id == "intent-design":
+        if not output.get("acceptance_criteria"):
+            output["acceptance_criteria"] = output.get("acceptance", [])
+        if not output.get("invariant_tests"):
+            output["invariant_tests"] = output.get("acceptance_tests", [])
+        if not output.get("open_questions"):
+            output["open_questions"] = ["None recorded"]
+        if not output.get("rationale"):
+            output["rationale"] = output.get("goal", "")
+    return output
 
 class Service:
     def __init__(self, session, data_root, root):
@@ -30,20 +59,30 @@ class Service:
             raise ValueError("Invalid source or cross-project reference")
         return obj
 
-    def put(self, project_id, kind, title, data, sources=(), actor="local-user"):
+    def put(self, project_id, kind, title, data, sources=(), actor="local-user", workflow_step=""):
         self.project(project_id)
         for source in sources:
             self.artifact(project_id, source)
         obj = Artifact(project_id=project_id, kind=kind, title=title, data=data,
-                       sources=list(sources), actor=actor)
+                       sources=list(sources), actor=actor, workflow_step=workflow_step)
         self.s.add(obj)
         self.s.flush()
         return obj
 
-    def create_project(self, name, description, mode, repo_path=""):
+    def create_project(self, name, description="", mode="blank", repo_path="", *, branch="",
+                       base_commit="HEAD", problem_statement="", raw_materials=None,
+                       manifest_path="", ai=None):
         repo = ""
-        if mode == "git":
-            repo = str(repository(repo_path))
+        details = {}
+        source_type = "benchmark" if mode == "case" else mode
+        imported_materials = list(raw_materials or [])
+        if mode in {"git", "blank"} and repo_path:
+            target = self.data_root / "repositories" / uid()
+            cloned, resolved = clone_repository(repo_path, target, branch, base_commit)
+            repo = str(cloned)
+            details.update({"repo_url": repo_path, "base_commit": resolved, "branch": branch})
+        elif mode == "git":
+            raise ValueError("Repository URL or local path is required")
         elif mode == "case":
             source = self.root / "examples" / "campus-activity-half-finished"
             target = self.data_root / "repositories" / uid()
@@ -54,9 +93,52 @@ class Service:
             git(target, "-c", "user.name=IntentFlow", "-c", "user.email=local@intentflow.invalid",
                 "commit", "-m", "Initial teaching project: source and raw evidence")
             repo = str(target)
+            details.update({"dataset_name": "intentflow-examples", "instance_id": "campus-activity-001",
+                            "repo_url": str(source), "base_commit": commit(target, "HEAD"),
+                            "language": "Python", "task_type": "repository-change",
+                            "problem_statement": problem_statement or "并发报名可能突破活动容量上限。",
+                            "evaluation_metadata": {"available": False}})
+        elif mode == "benchmark":
+            manifest, evaluation_metadata = import_manifest(manifest_path, self.data_root / "evaluation-only")
+            target = self.data_root / "repositories" / uid()
+            source_ref = manifest.repo_url
+            local_ref = Path(source_ref).expanduser()
+            if "://" not in source_ref and not local_ref.is_absolute():
+                source_ref = str((Path(manifest_path).expanduser().resolve().parent / local_ref).resolve())
+            source_path = Path(source_ref)
+            if source_path.is_dir() and not (source_path / ".git").is_dir():
+                shutil.copytree(source_path, target, ignore=shutil.ignore_patterns("__pycache__", ".git"))
+                git(target, "init", "-b", "main"); git(target, "add", ".")
+                git(target, "-c", "user.name=IntentFlow", "-c", "user.email=local@intentflow.invalid",
+                    "commit", "-m", "Imported benchmark base snapshot")
+                cloned, resolved = target, commit(target, "HEAD")
+            else:
+                cloned, resolved = clone_repository(source_ref, target, branch, manifest.base_commit)
+            repo = str(cloned)
+            name = name or manifest.project_name
+            problem_statement = manifest.problem_statement
+            imported_materials.extend(manifest.raw_materials)
+            details.update({key: value for key, value in manifest.model_dump(exclude={"evaluation_only", "raw_materials"}).items()
+                            if key not in {"project_name", "requirement_context", "planning_context"}})
+            details["base_commit"] = resolved
+            details["evaluation_metadata"] = evaluation_metadata
+            if manifest.requirement_context is not None:
+                imported_materials.append({"title": "Requirement context", "type": "Document", "content": manifest.requirement_context})
+            if manifest.planning_context is not None:
+                imported_materials.append({"title": "Planning context", "type": "Document", "content": manifest.planning_context})
         elif mode != "blank":
             raise ValueError("Unknown project mode")
-        p = Project(name=name, description=description, repository=repo)
+        if ai and ai.get("enabled"):
+            store = SecretStore(self.data_root / ".intentflow-secrets")
+            ref = store.put(ai.get("api_key", ""))
+            model = str(ai.get("model", "")).strip()
+            if not model or len(model) > 200:
+                raise ValueError("A configurable model_id is required")
+            details["ai"] = {"enabled": True, "provider": "siliconflow", "model": model,
+                             "credential_ref": ref, "masked": store.masked(ref)}
+        else:
+            details["ai"] = {"enabled": False}
+        p = Project(name=name, description=description, repository=repo, source_type=source_type, details=details)
         self.s.add(p)
         self.s.flush()
         if mode == "case":
@@ -65,6 +147,24 @@ class Service:
                     self.put(p.id, "Evidence", material.name,
                              {"type": "Document", "content": material.read_text(encoding="utf-8"),
                               "origin": str(material.relative_to(repo))})
+        if problem_statement:
+            self.put(p.id, "Evidence", "Problem statement", {"type": "Issue", "content": problem_statement,
+                                                               "origin": "project-creation"})
+        for index, material in enumerate(imported_materials):
+            if isinstance(material, str):
+                value = {"title": f"Raw material {index + 1}", "type": "Document", "content": material}
+            elif isinstance(material, dict):
+                value = dict(material)
+            else:
+                value = {"title": f"Raw material {index + 1}", "type": "Document", "content": json.dumps(material, ensure_ascii=False)}
+            if "path" in value and "content" not in value:
+                material_path = Path(value.pop("path"))
+                if mode == "benchmark" and not material_path.is_absolute():
+                    material_path = Path(manifest_path).expanduser().resolve().parent / material_path
+                value["content"] = material_path.read_text(encoding="utf-8", errors="replace")[:100000]
+                value["origin"] = str(material_path)
+            self.put(p.id, "Evidence", str(value.pop("title", f"Raw material {index + 1}")),
+                     {"type": value.pop("type", "Document"), **value})
         return p
 
     def project_context(self, project_id):
@@ -79,7 +179,36 @@ class Service:
         self.s.flush()
         return p
 
-    def start_skill(self, project_id, skill_id, sources, mode="manual", provider=None):
+    def workflow(self, project_id):
+        state = workflow_state(self, project_id)
+        state["next_action"] = describe(state)
+        return state
+
+    def workflow_input(self, project_id, step_id):
+        return build(self, project_id, step_id)
+
+    def project_provider(self, project_id, client=None):
+        p = self.project(project_id)
+        config = p.details.get("ai", {})
+        if not config.get("enabled"):
+            raise ValueError("AI assistance is unavailable; continue in manual mode")
+        return create_provider(config, SecretStore(self.data_root / ".intentflow-secrets"), client)
+
+    def start_workflow_skill(self, project_id, step_id, mode=None, provider=None):
+        assembled = build(self, project_id, step_id)
+        if not assembled["ready"]:
+            raise ValueError("Missing workflow input: " + ", ".join(assembled["missing"]))
+        skill_id = assembled["step"]["skill"]
+        if not skill_id:
+            raise ValueError("This workflow step is deterministic")
+        configured = self.project(project_id).details.get("ai", {}).get("enabled", False)
+        selected_mode = mode or ("llm" if configured else "manual")
+        return self.start_skill(project_id, skill_id, [item["id"] for item in assembled["sources"]],
+                                selected_mode, provider or (self.project_provider(project_id) if selected_mode == "llm" else None),
+                                workflow_step=step_id, prebuilt=assembled)
+
+    def start_skill(self, project_id, skill_id, sources, mode="manual", provider=None,
+                    workflow_step="", prebuilt=None):
         skill = load(skill_id)
         objects = [self.artifact(project_id, i) for i in dict.fromkeys(sources)]
         kinds = {o.kind for o in objects}
@@ -91,21 +220,33 @@ class Service:
             raise ValueError("Missing confirmed sources: " + ", ".join(required))
         if skill_id == "outcome-evaluation":
             self.evaluation_preview(project_id, objects)
-        inputs = {"project_context": self.project_context(project_id),
-                  "sources": [serialize(o) for o in objects]}
+        inputs = {"project_context": self.project_context(project_id), "sources": [serialize(o) for o in objects]}
         validate(skill["input_schema"], inputs)
         if mode not in {"manual", "llm"}:
             raise ValueError("Unknown skill mode")
         suggestion = {}
+        rationale = ""
         if mode == "llm":
             if provider is None:
                 raise ValueError("No LLM configured; manual mode is fully available")
-            suggestion = provider.suggest(skill, inputs)
+            response = provider.suggest(skill, inputs)
+            suggestion, rationale = response if isinstance(response, tuple) else (response, "")
+            suggestion = _normalize_output(skill_id, suggestion)
             validate(skill["output_schema"], suggestion)
         run = SkillRun(project_id=project_id, skill_id=skill_id, version=skill["version"],
-                       mode=mode, sources=[o.id for o in objects], inputs=inputs, suggestion=suggestion)
+                       mode=mode, sources=[o.id for o in objects], inputs=inputs, suggestion=suggestion,
+                       workflow_step=workflow_step)
         self.s.add(run)
         self.s.flush()
+        if mode == "llm":
+            identity = getattr(provider, "identity", None)
+            snapshot = json.dumps(inputs, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+            self.s.add(AISuggestion(project_id=project_id, workflow_step=workflow_step or skill_id,
+                                    skill_run_id=run.id, provider=getattr(identity, "provider", "configured"),
+                                    model=getattr(identity, "model", "configured"),
+                                    input_snapshot_hash=hashlib.sha256(snapshot).hexdigest(), output=suggestion,
+                                    rationale=rationale, status="GENERATED"))
+            self.s.flush()
         return run
 
     def evaluation_preview(self, project_id, objects):
@@ -143,6 +284,9 @@ class Service:
             if claimed.rowcount != 1:
                 raise ValueError("Skill run already reviewed")
             run.suggestion = output
+            suggestion = self.s.scalar(select(AISuggestion).where(AISuggestion.skill_run_id == run.id))
+            if suggestion:
+                suggestion.status = "REJECTED"
             self.s.flush()
             return []
         if decision != "accept":
@@ -150,6 +294,7 @@ class Service:
         skill = load(run.skill_id)
         if len(checklist) != len(skill["checklist"]) or not all(checklist):
             raise ValueError("Complete all human review checks")
+        output = _normalize_output(run.skill_id, output)
         validate(skill["output_schema"], output)
         objects = [self.artifact(project_id, i) for i in run.sources]
         if run.skill_id == "intent-design":
@@ -173,31 +318,64 @@ class Service:
             raise ValueError("Skill run already reviewed")
         ids = []
         sources = list(run.sources)
+        suggestion = self.s.scalar(select(AISuggestion).where(AISuggestion.skill_run_id == run.id))
+        if suggestion:
+            suggestion.status = "ACCEPTED" if output == suggestion.output else "EDITED"
         if run.skill_id == "requirement-engineering":
             proposal = self.put(project_id, "ChangeProposal", output["title"],
                                 {"why_change": output["why_change"], "decision": output["decision"],
-                                 "skill_run": run.id}, sources)
+                                 "skill_run": run.id}, sources, workflow_step=run.workflow_step)
             ids.append(proposal.id)
             if output["decision"] != "GO":
                 run.result_ids = ids
                 run.suggestion = output
                 return ids
-            requirement = self.put(project_id, "Requirement", output["title"], output, sources + [proposal.id])
+            requirement = self.put(project_id, "Requirement", output["title"], output, sources + [proposal.id], workflow_step=run.workflow_step)
             ids.append(requirement.id)
             sources += [proposal.id, requirement.id]
         kind = skill["outputs"][0]
         formal = self.put(project_id, kind, output.get("title", skill["name"]),
-                          {**output, "skill_run": run.id}, sources)
+                          {**output, "skill_run": run.id}, sources, workflow_step=run.workflow_step)
         ids.append(formal.id)
         if kind == "EngineeringEvaluation" and output["new_problem"].strip():
             candidate = self.put(project_id, "CandidateProblem", output["new_problem"],
                                  {"observation": output["new_problem"], "status": "AWAITING_CONFIRMATION"},
-                                 [formal.id] + run.sources)
+                                 [formal.id] + run.sources, workflow_step="next-change")
             ids.append(candidate.id)
         run.result_ids = ids
         run.suggestion = output
         self.s.flush()
         return ids
+
+    def suggestions(self, project_id):
+        self.project(project_id)
+        return [serialize(item) for item in self.s.scalars(select(AISuggestion).where(
+            AISuggestion.project_id == project_id).order_by(AISuggestion.created_at))]
+
+    def explain_verification(self, project_id, verification_id, provider=None):
+        verification = self.artifact(project_id, verification_id, "Verification")
+        change = self.artifact(project_id, verification.sources[0], "ChangeRecord")
+        intent = self.artifact(project_id, change.sources[0], "EngineeringIntent")
+        provider = provider or self.project_provider(project_id)
+        pseudo_skill = {"id": "verification-explanation", "instructions":
+            "Explain the deterministic result and cite the evidence matrix. Never change the verdict.",
+            "output_schema": {"type": "object", "additionalProperties": False,
+                "properties": {"explanation": {"type": "string", "minLength": 1}}, "required": ["explanation"]}}
+        inputs = {"engineering_intent": intent.data, "verification_result": verification.data,
+                  "git_diff_summary": verification.data.get("diff", "")[:20000]}
+        output, rationale = provider.suggest(pseudo_skill, inputs)
+        validate(pseudo_skill["output_schema"], output)
+        run = SkillRun(project_id=project_id, skill_id="verification-explanation", version="1.0.0",
+                       mode="llm", status="ACCEPTED", sources=[intent.id, verification.id], inputs=inputs,
+                       suggestion=output, workflow_step="verification")
+        self.s.add(run); self.s.flush()
+        identity = provider.identity
+        snapshot = json.dumps(inputs, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        suggestion = AISuggestion(project_id=project_id, workflow_step="verification", skill_run_id=run.id,
+            provider=identity.provider, model=identity.model, input_snapshot_hash=hashlib.sha256(snapshot).hexdigest(),
+            output=output, rationale=rationale, status="ACCEPTED")
+        self.s.add(suggestion); self.s.flush()
+        return serialize(suggestion)
 
     def start_change(self, project_id, intent_id, branch=""):
         intent = self.artifact(project_id, intent_id, "EngineeringIntent")
@@ -209,7 +387,7 @@ class Service:
             git(root, "branch", branch, baseline)
         return self.put(project_id, "ChangeRecord", "Manual change",
                         {"baseline_commit": baseline, "branch": branch, "status": "OPEN"},
-                        [intent.id])
+                        [intent.id], workflow_step="software-change")
 
     def submit_change(self, project_id, change_id, final_ref):
         change = self.artifact(project_id, change_id, "ChangeRecord")
@@ -226,4 +404,4 @@ class Service:
         result["traceability"] = list(change.sources)
         change.data = {**change.data, "final_commit": result["final_commit"], "status": "VERIFIED"}
         return self.put(project_id, "Verification", "Git and tests: " + result["status"],
-                        result, [change.id], actor="deterministic-engine")
+                        result, [change.id], actor="deterministic-engine", workflow_step="verification")

@@ -57,6 +57,10 @@
         "minLength": 1
       }
     },
+    "acceptance_criteria": {
+      "type": "array", "title": "验收标准", "minItems": 1,
+      "items": {"type": "string", "minLength": 1}
+    },
     "preservation_tests": {
       "type": "array",
       "title": "保护行为测试（每行 JSON 参数数组）",
@@ -83,6 +87,12 @@
         }
       }
     },
+    "invariant_tests": {
+      "type": "array", "title": "不变量测试（每行 JSON 参数数组）", "minItems": 1,
+      "items": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+    },
+    "open_questions": {"type": "array", "title": "待确认问题", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "rationale": {"type": "string", "title": "设计依据", "minLength": 1},
     "field_target": {
       "type": "array",
       "title": "现场指标目标，例如 actual <= 30",
@@ -101,8 +111,12 @@
     "protected_behavior",
     "invariants",
     "acceptance",
+    "acceptance_criteria",
     "preservation_tests",
     "acceptance_tests",
+    "invariant_tests",
+    "open_questions",
+    "rationale",
     "field_target"
   ]
 }

@@ -7,6 +7,11 @@
       "title": "问题标题",
       "minLength": 1
     },
+    "problem_statement": {"type": "string", "title": "问题陈述", "minLength": 1},
+    "supporting_evidence": {"type": "array", "title": "支持证据", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "affected_area": {"type": "string", "title": "受影响区域", "minLength": 1},
+    "unknown_questions": {"type": "array", "title": "待确认问题", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "rationale": {"type": "string", "title": "分析依据", "minLength": 1},
     "observation": {
       "type": "string",
       "title": "实际发生了什么",
@@ -40,6 +45,11 @@
   },
   "required": [
     "title",
+    "problem_statement",
+    "supporting_evidence",
+    "affected_area",
+    "unknown_questions",
+    "rationale",
     "observation",
     "affected_users",
     "current_state",

@@ -13,7 +13,7 @@ try {
     if ($Port -lt 1024 -or $Port -gt 65535) { throw 'Port must be between 1024 and 65535' }
     Push-Location $repoRoot
     try {
-        Write-Host 'IntentFlow V0.2 - Independent Engineering Workbench' -ForegroundColor Green
+        Write-Host 'IntentFlow V1.0 - Workflow Workspace' -ForegroundColor Green
         if (-not (Test-Path -LiteralPath $python)) {
             $launcher = Get-Command py.exe -ErrorAction SilentlyContinue
             if ($launcher) { Invoke-Checked $launcher.Source @('-3', '-m', 'venv', (Join-Path $repoRoot '.venv')) }
@@ -41,7 +41,7 @@ try {
         $health = $null
         try { $health = Invoke-RestMethod "$url/api/health" -TimeoutSec 2 } catch {}
         if ($health) {
-            if ($health.version -ne '0.2.0') { throw "Port $Port is occupied by another application." }
+            if ($health.version -ne '1.0.0') { throw "Port $Port is occupied by another application." }
             if (-not $NoBrowser) { Start-Process $url }
             Write-Host "Already running: $url"
             return
@@ -53,12 +53,12 @@ try {
             for ($attempt = 0; $attempt -lt 40; $attempt++) {
                 if ($serverProcess.HasExited) { throw "API exited. See $logDir\server-$Port-error.log" }
                 try { $health = Invoke-RestMethod "$url/api/health" -TimeoutSec 1 } catch {}
-                if ($health -and $health.version -eq '0.2.0') { break }
+                if ($health -and $health.version -eq '1.0.0') { break }
                 Start-Sleep -Milliseconds 250
             }
             if (-not $health) { throw 'API did not become ready in time. Inspect the server log.' }
             Write-Host "Ready: $url" -ForegroundColor Green
-            Write-Host 'Keep this window open. Ctrl+C stops the server. No Trae or LLM required.'
+            Write-Host 'Keep this window open. Ctrl+C stops the server. Manual mode requires no API key.'
             if (-not $NoBrowser) { Start-Process $url }
             Wait-Process -Id $serverProcess.Id
         } finally {

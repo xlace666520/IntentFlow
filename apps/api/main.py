@@ -7,12 +7,14 @@ from typing import Literal, Annotated
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, SecretStr
 from sqlalchemy import select
 from intentflow_core.models import database, Project, Artifact, SkillRun, serialize
 from intentflow_core.service import Service
 from skill_runtime import catalog
-from adapters.llm import JsonSuggestionProvider
+from adapters.llm import public_catalog
+from adapters.llm.openai_compatible import OpenAICompatibleProvider
+from adapters.llm.providers import SILICONFLOW
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,12 +24,21 @@ class Strict(BaseModel):
 class NewProject(Strict):
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
-    mode: Literal["blank", "git", "case"] = "blank"
+    mode: Literal["blank", "git", "case", "benchmark"] = "blank"
     repository: str = ""
+    branch: str = ""
+    base_commit: str = "HEAD"
+    problem_statement: str = ""
+    raw_materials: list = []
+    manifest_path: str = ""
+    ai_enabled: bool = False
+    ai_provider: Literal["siliconflow"] = "siliconflow"
+    ai_model: str = "THUDM/GLM-4-9B-0414"
+    api_key: SecretStr | None = None
 
 class EvidenceInput(Strict):
     title: str = Field(min_length=1, max_length=300)
-    type: Literal["User Feedback", "Runtime Log", "Metric", "Business Data", "Interview", "Document", "Manual Observation"]
+    type: Literal["User Feedback", "Runtime Log", "Metric", "Business Data", "Issue", "Observation", "Interview", "Document", "Manual Observation"]
     content: str = Field(min_length=1, max_length=100000)
 
 class RuntimeInput(Strict):
@@ -44,6 +55,14 @@ class RunInput(Strict):
     sources: list[str] = []
     mode: Literal["manual", "llm"] = "manual"
 
+class WorkflowRunInput(Strict):
+    mode: Literal["manual", "llm"] | None = None
+
+class AITestInput(Strict):
+    provider: Literal["siliconflow"] = "siliconflow"
+    model: str = Field(min_length=1, max_length=200)
+    api_key: SecretStr
+
 class ReviewInput(Strict):
     decision: Literal["accept", "reject"]
     output: dict
@@ -57,11 +76,14 @@ class SubmitInput(Strict):
     final_commit: str = "HEAD"
     execute_tests: Literal[True]
 
-def create_app(url=None, data_root=None):
+class ExplainInput(Strict):
+    verification_id: str
+
+def create_app(url=None, data_root=None, provider_client=None):
     data = Path(data_root or os.environ.get("INTENTFLOW_DATA_DIR", ROOT / ".intentflow-data")).resolve()
     data.mkdir(parents=True, exist_ok=True)
     engine, factory = database(url or os.environ.get("INTENTFLOW_DATABASE_URL", "sqlite:///" + (data / "intentflow.db").as_posix()))
-    app = FastAPI(title="IntentFlow", version="0.2.0")
+    app = FastAPI(title="IntentFlow", version="1.0.0")
     app.state.engine = engine
 
     @app.middleware("http")
@@ -91,7 +113,17 @@ def create_app(url=None, data_root=None):
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "version": "0.2.0", "llm_enabled": JsonSuggestionProvider().enabled}
+        return {"status": "ok", "version": "1.0.0", "ai": "project-configured"}
+
+    @app.get("/api/ai/providers")
+    def ai_providers():
+        return public_catalog()
+
+    @app.post("/api/ai/test")
+    def test_ai(body: AITestInput):
+        provider = OpenAICompatibleProvider("siliconflow", SILICONFLOW["endpoint"], body.model,
+                                            body.api_key.get_secret_value(), provider_client)
+        return provider.test_connection()
 
     @app.get("/api/skills")
     def skills():
@@ -103,7 +135,12 @@ def create_app(url=None, data_root=None):
 
     @app.post("/api/projects", status_code=201)
     def add_project(body: NewProject):
-        return operation(lambda svc: serialize(svc.create_project(body.name, body.description, body.mode, body.repository)))
+        ai = {"enabled": body.ai_enabled, "provider": body.ai_provider, "model": body.ai_model,
+              "api_key": body.api_key.get_secret_value() if body.api_key else ""}
+        return operation(lambda svc: serialize(svc.create_project(body.name, body.description, body.mode,
+            body.repository, branch=body.branch, base_commit=body.base_commit,
+            problem_statement=body.problem_statement, raw_materials=body.raw_materials,
+            manifest_path=body.manifest_path, ai=ai)))
 
     @app.get("/api/projects/{pid}/context")
     def project_context(pid: str):
@@ -118,6 +155,21 @@ def create_app(url=None, data_root=None):
         def run(svc):
             svc.project(pid)
             return [serialize(o) for o in svc.s.scalars(select(Artifact).where(Artifact.project_id == pid).order_by(Artifact.created_at))]
+        return operation(run)
+
+    @app.get("/api/projects/{pid}/workflow")
+    def workflow(pid: str):
+        return operation(lambda svc: svc.workflow(pid))
+
+    @app.get("/api/projects/{pid}/workflow/{step_id}/input")
+    def workflow_input(pid: str, step_id: str):
+        return operation(lambda svc: svc.workflow_input(pid, step_id))
+
+    @app.post("/api/projects/{pid}/workflow/{step_id}/runs", status_code=201)
+    def workflow_run(pid: str, step_id: str, body: WorkflowRunInput):
+        def run(svc):
+            provider = svc.project_provider(pid, provider_client) if body.mode == "llm" else None
+            return serialize(svc.start_workflow_skill(pid, step_id, body.mode, provider))
         return operation(run)
 
     @app.get("/api/projects/{pid}/traceability")
@@ -140,10 +192,16 @@ def create_app(url=None, data_root=None):
     def runs(pid: str):
         return operation(lambda svc: [serialize(r) for r in svc.s.scalars(select(SkillRun).where(SkillRun.project_id == pid))])
 
+    @app.get("/api/projects/{pid}/suggestions")
+    def suggestions(pid: str):
+        return operation(lambda svc: svc.suggestions(pid))
+
     @app.post("/api/projects/{pid}/runs", status_code=201)
     def start_run(pid: str, body: RunInput):
-        provider = JsonSuggestionProvider()
-        return operation(lambda svc: serialize(svc.start_skill(pid, body.skill_id, body.sources, body.mode, provider if provider.enabled else None)))
+        def run(svc):
+            provider = svc.project_provider(pid, provider_client) if body.mode == "llm" else None
+            return serialize(svc.start_skill(pid, body.skill_id, body.sources, body.mode, provider))
+        return operation(run)
 
     @app.post("/api/projects/{pid}/runs/{rid}/review")
     def review(pid: str, rid: str, body: ReviewInput):
@@ -160,6 +218,11 @@ def create_app(url=None, data_root=None):
     @app.post("/api/projects/{pid}/changes/{cid}/verify")
     def verify_change(pid: str, cid: str, body: SubmitInput):
         return operation(lambda svc: serialize(svc.submit_change(pid, cid, body.final_commit)))
+
+    @app.post("/api/projects/{pid}/verification/explain")
+    def explain(pid: str, body: ExplainInput):
+        return operation(lambda svc: svc.explain_verification(pid, body.verification_id,
+            svc.project_provider(pid, provider_client)))
 
     dist = ROOT / "apps" / "web" / "dist"
     if dist.is_dir():
