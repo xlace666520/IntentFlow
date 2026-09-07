@@ -69,6 +69,8 @@ Evidence Matrix 将每条 Intent Clause 映射到验证证据与 PASS/REJECT。A
 
 ## 开发与验收
 
+第一次使用请参阅 [`docs/IntentFlow-V1.0-操作手册.md`](docs/IntentFlow-V1.0-操作手册.md)，其中包含中文示例项目的完整七阶段演练和常见问题。
+
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests\v10 tests\v02 -q
 cd apps\web

@@ -219,6 +219,10 @@ def create_app(url=None, data_root=None, provider_client=None):
     def changes(pid: str, body: ChangeInput):
         return operation(lambda svc: serialize(svc.start_change(pid, body.intent_id, body.branch)))
 
+    @app.post("/api/projects/{pid}/demo/apply-fix")
+    def apply_demo_fix(pid: str):
+        return operation(lambda svc: svc.apply_demo_fix(pid))
+
     @app.post("/api/projects/{pid}/changes/{cid}/verify")
     def verify_change(pid: str, cid: str, body: SubmitInput):
         return operation(lambda svc: serialize(svc.submit_change(pid, cid, body.final_commit)))

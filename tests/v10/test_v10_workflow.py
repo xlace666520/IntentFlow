@@ -7,8 +7,10 @@ from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from apps.api.main import create_app
+from intentflow_core.models import Artifact
 
 
 CONTEXT = {
@@ -121,3 +123,24 @@ def test_verification_has_four_deterministic_levels(tmp_path):
     assert result["status"] == "PASS"
     assert {row["level"] for row in result["evidence_matrix"]} == {"L1", "L2", "L3", "L4"}
     assert all(row["result"] == "PASS" for row in result["evidence_matrix"])
+
+
+def test_built_in_demo_can_apply_guided_fix(tmp_path):
+    app = create_app("sqlite:///" + (tmp_path / "db.sqlite").as_posix(), tmp_path / "data")
+    with TestClient(app) as client:
+        created = client.post("/api/projects", json={"name": "Guided demo", "mode": "case"})
+        assert created.status_code == 201, created.text
+        project = created.json()
+        source = Path(project["repository"])
+        before = git(source, "rev-parse", "HEAD")
+        with Session(app.state.engine) as session:
+            session.add(Artifact(project_id=project["id"], kind="ChangeRecord", title="软件变更",
+                data={"baseline_commit": before, "branch": "", "status": "OPEN"},
+                sources=[], workflow_step="software-change"))
+            session.commit()
+        applied = client.post(f"/api/projects/{project['id']}/demo/apply-fix")
+        assert applied.status_code == 200, applied.text
+        assert applied.json()["changed"] is True and applied.json()["commit"] != before
+        assert "self._lock = threading.Lock()" in (source / "enrollment.py").read_text(encoding="utf-8")
+        repeated = client.post(f"/api/projects/{project['id']}/demo/apply-fix")
+        assert repeated.status_code == 200 and repeated.json()["changed"] is False

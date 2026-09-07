@@ -394,6 +394,51 @@ class Service:
                         {"baseline_commit": baseline, "branch": branch, "status": "OPEN"},
                         [intent.id], workflow_step="software-change")
 
+    def apply_demo_fix(self, project_id):
+        """Apply the bundled concurrency fix, but only to the built-in demo repository."""
+        p = self.project(project_id)
+        if (p.details.get("dataset_name"), p.details.get("instance_id")) != (
+            "intentflow-examples", "campus-activity-001"
+        ):
+            raise ValueError("此操作只适用于 IntentFlow 中文示例项目")
+        change = self.s.scalar(select(Artifact).where(
+            Artifact.project_id == project_id,
+            Artifact.kind == "ChangeRecord",
+        ).order_by(Artifact.created_at.desc()))
+        if not change or change.data.get("status") != "OPEN":
+            raise ValueError("请先完成工程意图，并点击“记录基线，开始示例变更”")
+        root = repository(p.repository)
+        if git(root, "status", "--porcelain").strip():
+            raise ValueError("示例仓库存在未提交修改，请先处理后再应用演示修复")
+        path = root / "enrollment.py"
+        original = path.read_text(encoding="utf-8")
+        if "self._lock = threading.Lock()" in original:
+            return {"changed": False, "commit": commit(root, "HEAD")}
+        required = ("import time", "        self.members = set()", "    def enroll(self, user):")
+        if any(item not in original for item in required):
+            raise ValueError("示例代码结构已变化，无法安全应用演示修复")
+        updated = original.replace("import time", "import time\nimport threading", 1)
+        updated = updated.replace(
+            "        self.members = set()",
+            "        self.members = set()\n        self._lock = threading.Lock()",
+            1,
+        )
+        updated = updated.replace(
+            "    def enroll(self, user):",
+            "    def enroll(self, user):\n        with self._lock:\n            return self._enroll(user)\n\n    def _enroll(self, user):",
+            1,
+        )
+        path.write_text(updated, encoding="utf-8")
+        try:
+            git(root, "add", "--", "enrollment.py")
+            git(root, "-c", "user.name=IntentFlow Demo", "-c", "user.email=demo@intentflow.local",
+                "commit", "-m", "fix: prevent over-capacity enrollment")
+        except Exception:
+            path.write_text(original, encoding="utf-8")
+            git(root, "add", "--", "enrollment.py")
+            raise
+        return {"changed": True, "commit": commit(root, "HEAD")}
+
     def submit_change(self, project_id, change_id, final_ref):
         change = self.artifact(project_id, change_id, "ChangeRecord")
         if change.data["status"] != "OPEN":

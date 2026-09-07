@@ -15,7 +15,7 @@ const enumLabels:Record<string,string>={GO:'通过',OBSERVE:'观察',REJECT:'拒
 async function item(dialog:any,label:string){return dialog.locator('.el-form-item').filter({hasText:label}).first()}
 async function review(page:Page,action:string,data:any|null){
  await page.getByRole('button',{name:action,exact:true}).click()
- const dialog=page.getByRole('dialog').filter({hasText:'候选审阅'})
+ const dialog=page.getByRole('dialog').filter({hasText:'人工确认'})
  await expect(dialog).toBeVisible()
  if(data)for(const [label,value] of Object.entries(data)){
    const row=await item(dialog,label)
@@ -23,38 +23,38 @@ async function review(page:Page,action:string,data:any|null){
    else await row.locator('textarea,input').first().fill(String(value))
  }
  for(const box of await dialog.locator('.el-checkbox').all())await box.click()
- await dialog.getByRole('button',{name:'确认正式输出并进入下一步'}).click()
+ await dialog.getByRole('button',{name:'确认无误，保存并进入下一步'}).click()
  await expect(dialog).not.toBeVisible()
 }
 
 async function create(page:Page,name:string,mode:'case'|'benchmark',ai=false,manifest=''){
  await page.goto('/')
- await page.getByRole('button',{name:'创建项目',exact:true}).click()
+ await page.getByRole('button',{name:/新建项目/}).click()
  const dialog=page.getByRole('dialog').filter({hasText:'创建 IntentFlow 项目'})
- await dialog.getByText(mode==='case'?'内置示例项目':'基准案例 / 半成品',{exact:true}).click()
+ await dialog.getByText(mode==='case'?'内置示例项目':'基准案例',{exact:true}).click()
  await dialog.getByRole('textbox',{name:'项目名称'}).fill(name)
  if(manifest)await (await item(dialog,'基准案例清单本地路径')).locator('input').fill(manifest)
  if(ai){await dialog.getByText('使用智谱 BigModel',{exact:true}).click();await (await item(dialog,'智谱接口密钥')).locator('input').fill('test-key-local-only');await dialog.getByRole('button',{name:'测试连接'}).click();await expect(dialog.getByText(/连接成功/)).toBeVisible()}
- await dialog.getByRole('button',{name:'创建项目',exact:true}).click()
+ await dialog.getByRole('button',{name:'创建并进入第一步',exact:true}).click()
  await expect(page.getByText('项目理解',{exact:true}).first()).toBeVisible()
 }
 
 async function complete(page:Page,request:APIRequestContext,name:string,mode:'case'|'benchmark',ai=false,manifest=''){
  await create(page,name,mode,ai,manifest)
- await review(page,'分析并确认项目理解',ai?null:values.context)
- await review(page,'分析证据并确认问题',ai?null:values.problem)
- await review(page,'形成并确认需求规格',ai?null:values.spec)
- await review(page,'设计并确认工程意图',ai?null:values.intent)
- await page.getByRole('button',{name:'记录基线，开始外部变更'}).click()
+ await review(page,'开始项目理解',ai?null:values.context)
+ await review(page,'开始问题分析',ai?null:values.problem)
+ await review(page,'开始形成需求规格',ai?null:values.spec)
+ await review(page,'开始设计工程意图',ai?null:values.intent)
+ await page.getByRole('button',{name:mode==='case'?'记录基线，进入示例变更':'记录基线，开始外部变更'}).click()
  const projects=await (await request.get('/api/projects')).json();const project=projects.find((p:any)=>p.name===name)
  const path=join(project.repository,'enrollment.py');let code=readFileSync(path,'utf8').replace('import time','import time\nimport threading')
  code=code.replace('self.members = set()','self.members = set()\n        self._lock = threading.Lock()').replace('    def enroll(self, user):','    def enroll(self, user):\n        with self._lock:\n            return self._enroll(user)\n\n    def _enroll(self, user):')
  writeFileSync(path,code);execFileSync('git',['add','enrollment.py'],{cwd:project.repository});execFileSync('git',['-c','user.name=E2E','-c','user.email=e2e@local','commit','-m','external fix'],{cwd:project.repository})
- await page.getByRole('button',{name:'提交最终版本并验证'}).click();await page.getByRole('button',{name:'执行验证'}).click()
+ await page.getByRole('button',{name:'执行确定性验证'}).click();await page.getByRole('button',{name:'执行验证'}).click()
  await expect(page.getByText('版本与测试：通过',{exact:true})).toBeVisible({timeout:30000})
  await page.getByRole('button',{name:'录入修改后的运行证据'}).click();const runtime=page.getByRole('dialog').filter({hasText:'录入变更后运行证据'})
  await (await item(runtime,'标题')).locator('input').fill('变更后运行');await (await item(runtime,'观察')).locator('textarea').fill('当前为30人');await (await item(runtime,'确定性指标数据')).locator('textarea').fill('{"actual":30}');await runtime.getByRole('button',{name:'保存运行证据'}).click()
- await review(page,'评估效果并决定下一步',ai?null:values.outcome)
+ await review(page,'开始效果评估',ai?null:values.outcome)
  await expect(page.getByText('下一轮改进',{exact:true}).first()).toBeVisible()
  const objects=await (await request.get(`/api/projects/${project.id}/artifacts`)).json()
  expect(objects.some((o:any)=>o.kind==='EngineeringEvaluation')).toBe(true)
