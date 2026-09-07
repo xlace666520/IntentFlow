@@ -91,7 +91,7 @@ class Service:
             git(target, "init", "-b", "main")
             git(target, "add", ".")
             git(target, "-c", "user.name=IntentFlow", "-c", "user.email=local@intentflow.invalid",
-                "commit", "-m", "Initial teaching project: source and raw evidence")
+                "commit", "-m", "初始化示例项目：源代码与原始证据")
             repo = str(target)
             details.update({"dataset_name": "intentflow-examples", "instance_id": "campus-activity-001",
                             "repo_url": str(source), "base_commit": commit(target, "HEAD"),
@@ -110,7 +110,7 @@ class Service:
                 shutil.copytree(source_path, target, ignore=shutil.ignore_patterns("__pycache__", ".git"))
                 git(target, "init", "-b", "main"); git(target, "add", ".")
                 git(target, "-c", "user.name=IntentFlow", "-c", "user.email=local@intentflow.invalid",
-                    "commit", "-m", "Imported benchmark base snapshot")
+                    "commit", "-m", "导入基准案例基线快照")
                 cloned, resolved = target, commit(target, "HEAD")
             else:
                 cloned, resolved = clone_repository(source_ref, target, branch, manifest.base_commit)
@@ -123,9 +123,9 @@ class Service:
             details["base_commit"] = resolved
             details["evaluation_metadata"] = evaluation_metadata
             if manifest.requirement_context is not None:
-                imported_materials.append({"title": "Requirement context", "type": "Document", "content": manifest.requirement_context})
+                imported_materials.append({"title": "需求上下文", "type": "Document", "content": manifest.requirement_context})
             if manifest.planning_context is not None:
-                imported_materials.append({"title": "Planning context", "type": "Document", "content": manifest.planning_context})
+                imported_materials.append({"title": "规划上下文", "type": "Document", "content": manifest.planning_context})
         elif mode != "blank":
             raise ValueError("Unknown project mode")
         if ai and ai.get("enabled"):
@@ -142,13 +142,15 @@ class Service:
         self.s.add(p)
         self.s.flush()
         if mode == "case":
+            material_titles = {"interview-notes.md": "访谈记录", "operation-records.csv": "运营记录",
+                               "runtime-log.txt": "运行日志", "user-feedback.md": "用户反馈"}
             for material in sorted((Path(repo) / "case-materials").iterdir()):
                 if material.is_file():
-                    self.put(p.id, "Evidence", material.name,
+                    self.put(p.id, "Evidence", material_titles.get(material.name, material.name),
                              {"type": "Document", "content": material.read_text(encoding="utf-8"),
                               "origin": str(material.relative_to(repo))})
         if problem_statement:
-            self.put(p.id, "Evidence", "Problem statement", {"type": "Issue", "content": problem_statement,
+            self.put(p.id, "Evidence", "问题陈述", {"type": "Issue", "content": problem_statement,
                                                                "origin": "project-creation"})
         for index, material in enumerate(imported_materials):
             if isinstance(material, str):
@@ -385,7 +387,7 @@ class Service:
         if branch:
             git(root, "check-ref-format", "--branch", branch)
             git(root, "branch", branch, baseline)
-        return self.put(project_id, "ChangeRecord", "Manual change",
+        return self.put(project_id, "ChangeRecord", "软件变更",
                         {"baseline_commit": baseline, "branch": branch, "status": "OPEN"},
                         [intent.id], workflow_step="software-change")
 
@@ -403,5 +405,5 @@ class Service:
         result = verify(p.repository, change.data["baseline_commit"], final_ref, intent.data)
         result["traceability"] = list(change.sources)
         change.data = {**change.data, "final_commit": result["final_commit"], "status": "VERIFIED"}
-        return self.put(project_id, "Verification", "Git and tests: " + result["status"],
+        return self.put(project_id, "Verification", "版本与测试：" + ("通过" if result["status"] == "PASS" else "拒绝"),
                         result, [change.id], actor="deterministic-engine", workflow_step="verification")

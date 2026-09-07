@@ -77,19 +77,19 @@ def verify(root, baseline, final, contract):
                      "protected_violations": protected, "outside_allowed": outside},
               "L2": [], "L3": [], "L4": [], "evidence_matrix": []}
     for pattern in contract["protected_scope"]:
-        report["evidence_matrix"].append({"level": "L1", "intent_clause": f"Protected Scope: {pattern}",
-            "evidence": "Git diff changed files", "result": "REJECT" if any(matches(p, pattern) for p in protected) else "PASS"})
+        report["evidence_matrix"].append({"level": "L1", "intent_clause": f"保护范围：{pattern}",
+            "evidence": "版本差异中的变更文件", "result": "REJECT" if any(matches(p, pattern) for p in protected) else "PASS"})
     for pattern in contract["allowed_scope"]:
-        report["evidence_matrix"].append({"level": "L1", "intent_clause": f"Allowed Scope: {pattern}",
-            "evidence": "Git diff changed files", "result": "REJECT" if any(not any(matches(p, g) for g in contract["allowed_scope"]) for p in files) else "PASS"})
+        report["evidence_matrix"].append({"level": "L1", "intent_clause": f"允许范围：{pattern}",
+            "evidence": "版本差异中的变更文件", "result": "REJECT" if any(not any(matches(p, g) for g in contract["allowed_scope"]) for p in files) else "PASS"})
     with tempfile.TemporaryDirectory(prefix="intentflow-verify-") as tmp:
         # Clone local immutable commit, ignoring uncommitted working-tree files.
         git(tmp, "clone", "--quiet", "--no-hardlinks", "--", str(root), str(Path(tmp) / "snapshot"))
         snapshot = Path(tmp) / "snapshot"
         git(snapshot, "checkout", "--quiet", "--detach", final)
-        commands = [("L2", c, contract.get("protected_behavior", [])[i] if i < len(contract.get("protected_behavior", [])) else "Preservation test") for i, c in enumerate(contract["preservation_tests"])]
-        commands += [("L3", c, contract.get("invariants", [])[i] if i < len(contract.get("invariants", [])) else "Invariant") for i, c in enumerate(contract.get("invariant_tests", []))]
-        commands += [("L4", c, contract.get("acceptance_criteria", [])[i] if i < len(contract.get("acceptance_criteria", [])) else "Acceptance criterion") for i, c in enumerate(contract["acceptance_tests"])]
+        commands = [("L2", c, contract.get("protected_behavior", [])[i] if i < len(contract.get("protected_behavior", [])) else "保护行为测试") for i, c in enumerate(contract["preservation_tests"])]
+        commands += [("L3", c, contract.get("invariants", [])[i] if i < len(contract.get("invariants", [])) else "不变量") for i, c in enumerate(contract.get("invariant_tests", []))]
+        commands += [("L4", c, contract.get("acceptance_criteria", [])[i] if i < len(contract.get("acceptance_criteria", [])) else "验收标准") for i, c in enumerate(contract["acceptance_tests"])]
         for level, command, clause in commands:
             argv = [sys.executable if value == "{python}" else value for value in command]
             try:

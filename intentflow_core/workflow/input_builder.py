@@ -66,33 +66,33 @@ def build(service, project_id, step_id):
     missing = []
     if step_id == "project-context":
         if not project.repository and not project.description:
-            missing.append("Repository or project description")
+            missing.append("代码仓库或项目说明")
     elif step_id == "problem-evidence":
         if "Context" not in kinds:
-            missing.append("PROJECT_CONTEXT")
+            missing.append("正式项目上下文")
         if not kinds.intersection({"Evidence", "RuntimeEvidence"}):
-            missing.append("Raw Evidence")
+            missing.append("原始证据")
     elif step_id == "specification" and "Problem" not in kinds:
-        missing.append("Confirmed Problem")
+        missing.append("已确认问题")
     elif step_id == "engineering-intent":
         if "Specification" not in kinds:
-            missing.append("SPECIFICATION")
+            missing.append("正式需求规格")
         if not project.repository:
-            missing.append("Git repository")
+            missing.append("代码仓库")
     elif step_id == "software-change":
         if "EngineeringIntent" not in kinds:
-            missing.append("ENGINEERING_INTENT")
+            missing.append("正式工程意图")
         if not project.repository:
-            missing.append("Git repository")
+            missing.append("代码仓库")
     elif step_id == "verification" and "ChangeRecord" not in kinds:
-        missing.append("Open CHANGE_RECORD")
+        missing.append("待验证变更记录")
     elif step_id == "runtime-outcome":
         if "Verification" not in kinds:
-            missing.append("VERIFICATION")
+            missing.append("正式验证结果")
         if "RuntimeEvidence" not in kinds:
-            missing.append("After Runtime Evidence")
+            missing.append("变更后运行证据")
     elif step_id == "next-change" and "EngineeringEvaluation" not in kinds:
-        missing.append("ENGINEERING_EVALUATION")
+        missing.append("正式工程评估")
     return {
         "step": definition.as_dict(),
         "ready": not missing,

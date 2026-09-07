@@ -10,6 +10,7 @@ const values:any={
  intent:{'意图标题':'容量合同','目标':'原子化容量检查和写入','允许路径（逐行 glob）':'enrollment.py','保护路径（逐行 glob）':'auth.py','必须保持的行为':'认证保持不变','不变量':'人数不超过容量','验收标准':'42次并发不超过30','保护行为测试（每行 JSON 参数数组）':'["{python}","-m","unittest","discover","-s","tests"]','验收测试（每行 JSON 参数数组）':'["{python}","-c","from enrollment import Activity; from concurrent.futures import ThreadPoolExecutor; a=Activity(30); p=ThreadPoolExecutor(42); list(p.map(a.enroll,map(str,range(42)))); assert len(a.members)<=30"]','不变量测试（每行 JSON 参数数组）':'["{python}","-c","from enrollment import Activity; a=Activity(1); assert a.capacity==1"]','待确认问题':'锁竞争','设计依据':'最小变更范围','现场指标目标，例如 actual <= 30':'actual <= 30'},
  outcome:{'评估标题':'效果评估','效果差距与证据充分性':'目标已达到','新问题候选（可留空）':'','人工确认下一步':'CLOSE','决策依据':'确定性验证和现场指标均通过'}
 }
+const enumLabels:Record<string,string>={GO:'通过',OBSERVE:'观察',REJECT:'拒绝',CLOSE:'结束',ADJUST:'调整',ROLLBACK:'回滚'}
 
 async function item(dialog:any,label:string){return dialog.locator('.el-form-item').filter({hasText:label}).first()}
 async function review(page:Page,action:string,data:any|null){
@@ -18,7 +19,7 @@ async function review(page:Page,action:string,data:any|null){
  await expect(dialog).toBeVisible()
  if(data)for(const [label,value] of Object.entries(data)){
    const row=await item(dialog,label)
-   if(await row.locator('.el-select').count()){await row.locator('.el-select').click();await page.getByRole('option',{name:String(value),exact:true}).click()}
+   if(await row.locator('.el-select').count()){await row.locator('.el-select').click();await page.getByRole('option',{name:enumLabels[String(value)]||String(value),exact:true}).click()}
    else await row.locator('textarea,input').first().fill(String(value))
  }
  for(const box of await dialog.locator('.el-checkbox').all())await box.click()
@@ -30,10 +31,10 @@ async function create(page:Page,name:string,mode:'case'|'benchmark',ai=false,man
  await page.goto('/')
  await page.getByRole('button',{name:'创建项目',exact:true}).click()
  const dialog=page.getByRole('dialog').filter({hasText:'创建 IntentFlow 项目'})
- await dialog.getByText(mode==='case'?'内置测试案例':'Benchmark / 半成品',{exact:true}).click()
- await dialog.getByRole('textbox',{name:'Project Name'}).fill(name)
- if(manifest)await (await item(dialog,'Benchmark Manifest 本地路径')).locator('input').fill(manifest)
- if(ai){await dialog.getByText('使用 SiliconFlow',{exact:true}).click();await (await item(dialog,'SiliconFlow API Key')).locator('input').fill('sk-local-e2e-only');await dialog.getByRole('button',{name:'测试连接'}).click();await expect(dialog.getByText(/连接成功/)).toBeVisible()}
+ await dialog.getByText(mode==='case'?'内置示例项目':'基准案例 / 半成品',{exact:true}).click()
+ await dialog.getByRole('textbox',{name:'项目名称'}).fill(name)
+ if(manifest)await (await item(dialog,'基准案例清单本地路径')).locator('input').fill(manifest)
+ if(ai){await dialog.getByText('使用 SiliconFlow',{exact:true}).click();await (await item(dialog,'SiliconFlow 接口密钥')).locator('input').fill('sk-local-e2e-only');await dialog.getByRole('button',{name:'测试连接'}).click();await expect(dialog.getByText(/连接成功/)).toBeVisible()}
  await dialog.getByRole('button',{name:'创建项目',exact:true}).click()
  await expect(page.getByText('项目理解',{exact:true}).first()).toBeVisible()
 }
@@ -42,17 +43,17 @@ async function complete(page:Page,request:APIRequestContext,name:string,mode:'ca
  await create(page,name,mode,ai,manifest)
  await review(page,'分析并确认项目理解',ai?null:values.context)
  await review(page,'分析证据并确认问题',ai?null:values.problem)
- await review(page,'形成并确认 Specification',ai?null:values.spec)
- await review(page,'设计并确认 Engineering Intent',ai?null:values.intent)
+ await review(page,'形成并确认需求规格',ai?null:values.spec)
+ await review(page,'设计并确认工程意图',ai?null:values.intent)
  await page.getByRole('button',{name:'记录基线，开始外部变更'}).click()
  const projects=await (await request.get('/api/projects')).json();const project=projects.find((p:any)=>p.name===name)
  const path=join(project.repository,'enrollment.py');let code=readFileSync(path,'utf8').replace('import time','import time\nimport threading')
  code=code.replace('self.members = set()','self.members = set()\n        self._lock = threading.Lock()').replace('    def enroll(self, user):','    def enroll(self, user):\n        with self._lock:\n            return self._enroll(user)\n\n    def _enroll(self, user):')
  writeFileSync(path,code);execFileSync('git',['add','enrollment.py'],{cwd:project.repository});execFileSync('git',['-c','user.name=E2E','-c','user.email=e2e@local','commit','-m','external fix'],{cwd:project.repository})
- await page.getByRole('button',{name:'提交最终 Commit 并验证'}).click();await page.getByRole('button',{name:'执行验证'}).click()
- await expect(page.getByText('Git and tests: PASS',{exact:true})).toBeVisible({timeout:30000})
- await page.getByRole('button',{name:'录入修改后的运行证据'}).click();const runtime=page.getByRole('dialog').filter({hasText:'After Runtime Evidence'})
- await (await item(runtime,'标题')).locator('input').fill('After run');await (await item(runtime,'观察')).locator('textarea').fill('30 members');await (await item(runtime,'确定性指标 JSON')).locator('textarea').fill('{"actual":30}');await runtime.getByRole('button',{name:'保存运行证据'}).click()
+ await page.getByRole('button',{name:'提交最终版本并验证'}).click();await page.getByRole('button',{name:'执行验证'}).click()
+ await expect(page.getByText('版本与测试：通过',{exact:true})).toBeVisible({timeout:30000})
+ await page.getByRole('button',{name:'录入修改后的运行证据'}).click();const runtime=page.getByRole('dialog').filter({hasText:'录入变更后运行证据'})
+ await (await item(runtime,'标题')).locator('input').fill('变更后运行');await (await item(runtime,'观察')).locator('textarea').fill('当前为30人');await (await item(runtime,'确定性指标数据')).locator('textarea').fill('{"actual":30}');await runtime.getByRole('button',{name:'保存运行证据'}).click()
  await review(page,'评估效果并决定下一步',ai?null:values.outcome)
  await expect(page.getByText('下一轮改进',{exact:true}).first()).toBeVisible()
  const objects=await (await request.get(`/api/projects/${project.id}/artifacts`)).json()
