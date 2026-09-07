@@ -14,7 +14,7 @@ from intentflow_core.service import Service
 from skill_runtime import catalog
 from adapters.llm import public_catalog
 from adapters.llm.openai_compatible import OpenAICompatibleProvider
-from adapters.llm.providers import SILICONFLOW
+from adapters.llm.providers import PROVIDERS
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,8 +32,8 @@ class NewProject(Strict):
     raw_materials: list = []
     manifest_path: str = ""
     ai_enabled: bool = False
-    ai_provider: Literal["siliconflow"] = "siliconflow"
-    ai_model: str = "THUDM/GLM-4-9B-0414"
+    ai_provider: Literal["bigmodel", "siliconflow"] = "bigmodel"
+    ai_model: str = "glm-4-flash-250414"
     api_key: SecretStr | None = None
 
 class EvidenceInput(Strict):
@@ -59,7 +59,7 @@ class WorkflowRunInput(Strict):
     mode: Literal["manual", "llm"] | None = None
 
 class AITestInput(Strict):
-    provider: Literal["siliconflow"] = "siliconflow"
+    provider: Literal["bigmodel", "siliconflow"] = "bigmodel"
     model: str = Field(min_length=1, max_length=200)
     api_key: SecretStr
 
@@ -93,7 +93,10 @@ def create_app(url=None, data_root=None, provider_client=None):
             return JSONResponse({"detail": "Cross-origin access refused"}, status_code=403)
         if request.headers.get("host", "").split(":")[0] not in {"localhost", "127.0.0.1", "testserver"}:
             return JSONResponse({"detail": "Local host required"}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.endswith(".html"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.exception_handler(ValueError)
     async def invalid(request, exc):
@@ -105,7 +108,7 @@ def create_app(url=None, data_root=None, provider_client=None):
 
     @app.exception_handler(httpx.HTTPError)
     async def provider_error(request, exc):
-        return JSONResponse({"detail": "Optional LLM provider request failed. Check server-side configuration or use manual mode."}, status_code=502)
+        return JSONResponse({"detail": "智能模型服务请求失败，请检查接口密钥、模型名称和网络连接，或改用手工模式。"}, status_code=502)
 
     def operation(fn):
         with factory.begin() as session:
@@ -121,7 +124,8 @@ def create_app(url=None, data_root=None, provider_client=None):
 
     @app.post("/api/ai/test")
     def test_ai(body: AITestInput):
-        provider = OpenAICompatibleProvider("siliconflow", SILICONFLOW["endpoint"], body.model,
+        provider_config = PROVIDERS[body.provider]
+        provider = OpenAICompatibleProvider(body.provider, provider_config["endpoint"], body.model,
                                             body.api_key.get_secret_value(), provider_client)
         return provider.test_connection()
 

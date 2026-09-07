@@ -34,10 +34,10 @@ Benchmark 的 `evaluation_only` 会在导入时剥离到 `.intentflow-data/evalu
 
 ## AI 辅助与 Key 安全
 
-项目创建时可选 SiliconFlow，默认模型配置为：
+项目创建时默认使用智谱 BigModel，模型配置为：
 
-- `THUDM/GLM-4-9B-0414`
-- `Qwen/Qwen3.5-4B`
+- `glm-4-flash-250414`（免费）
+- `glm-4-flashx-250414`
 
 `model_id` 可自由修改；默认列表不代表模型永久可用。API Key 写入独立 `.intentflow-data/.intentflow-secrets/`，数据库只保存 provider、model、credential_ref 和掩码。Key 不进入 Artifact、SkillRun 输入、Git、导出或 API 响应。
 
@@ -64,7 +64,7 @@ Evidence Matrix 将每条 Intent Clause 映射到验证证据与 PASS/REJECT。A
 | API | `apps/api` | FastAPI 本地 API |
 | Core | `intentflow_core` | 正式事实、工作流、项目导入、追溯 |
 | Skill | `skill_runtime`, `skills` | 五个分析 Skill 与验证检查方法 |
-| Adapter | `adapters/git`, `adapters/llm` | Git/Test 与 SiliconFlow 兼容接口 |
+| Adapter | `adapters/git`, `adapters/llm` | 版本控制、测试与智谱兼容接口 |
 | Examples | `examples` | 空白项目与 Benchmark 风格半成品 |
 
 ## 开发与验收
@@ -78,6 +78,6 @@ npm test
 npm run test:e2e
 ```
 
-Playwright 包含 Manual、AI mock 和 Benchmark 三条完整闭环；AI mock 只用于可重复的自动化测试。真实 SiliconFlow 调用需用户自己的有效 Key。
+Playwright 包含手工、智能模拟和基准案例三条完整闭环；智能模拟只用于可重复的自动化测试。真实智谱调用需用户自己的有效接口密钥。
 
 本项目源自 [GitHub Spec Kit](https://github.com/github/spec-kit)，保留上游历史与 MIT License。V1.0 不修改 `specify_cli` 核心。

@@ -58,11 +58,12 @@ def test_ai_secret_never_enters_api_or_formal_data(tmp_path):
     key = "sk-secret-never-return-this"
     app = create_app("sqlite:///" + (tmp_path / "db.sqlite").as_posix(), tmp_path / "data", mock_client())
     with TestClient(app) as client:
-        tested = client.post("/api/ai/test", json={"model": "Qwen/Qwen3.5-4B", "api_key": key})
+        tested = client.post("/api/ai/test", json={"model": "glm-4-flash-250414", "api_key": key})
         assert tested.status_code == 200 and key not in tested.text
         p_response = client.post("/api/projects", json={"name": "AI", "description": "Analyze this project",
-            "ai_enabled": True, "ai_model": "Qwen/Qwen3.5-4B", "api_key": key})
+            "ai_enabled": True, "ai_model": "glm-4-flash-250414", "api_key": key})
         assert p_response.status_code == 201 and key not in p_response.text
+        assert p_response.json()["details"]["ai"]["provider"] == "bigmodel"
         pid = p_response.json()["id"]
         run = client.post(f"/api/projects/{pid}/workflow/project-context/runs", json={"mode": "llm"})
         assert run.status_code == 201 and key not in run.text, run.text

@@ -34,7 +34,7 @@ async function create(page:Page,name:string,mode:'case'|'benchmark',ai=false,man
  await dialog.getByText(mode==='case'?'内置示例项目':'基准案例 / 半成品',{exact:true}).click()
  await dialog.getByRole('textbox',{name:'项目名称'}).fill(name)
  if(manifest)await (await item(dialog,'基准案例清单本地路径')).locator('input').fill(manifest)
- if(ai){await dialog.getByText('使用 SiliconFlow',{exact:true}).click();await (await item(dialog,'SiliconFlow 接口密钥')).locator('input').fill('sk-local-e2e-only');await dialog.getByRole('button',{name:'测试连接'}).click();await expect(dialog.getByText(/连接成功/)).toBeVisible()}
+ if(ai){await dialog.getByText('使用智谱 BigModel',{exact:true}).click();await (await item(dialog,'智谱接口密钥')).locator('input').fill('test-key-local-only');await dialog.getByRole('button',{name:'测试连接'}).click();await expect(dialog.getByText(/连接成功/)).toBeVisible()}
  await dialog.getByRole('button',{name:'创建项目',exact:true}).click()
  await expect(page.getByText('项目理解',{exact:true}).first()).toBeVisible()
 }
@@ -62,7 +62,7 @@ async function complete(page:Page,request:APIRequestContext,name:string,mode:'ca
 }
 
 test('Manual Mode completes the eight-step browser workflow',async({page,request})=>{await complete(page,request,'Manual '+Date.now(),'case')})
-test('AI Mode uses structured SiliconFlow-compatible suggestions and human gates',async({page,request})=>{await complete(page,request,'AI '+Date.now(),'case',true)})
+test('智能模式使用智谱兼容结构化建议和人工确认',async({page,request})=>{await complete(page,request,'智能 '+Date.now(),'case',true)})
 test('Benchmark Mode starts only from manifest, repository and visible evidence',async({page,request})=>{
  const root=resolve('test-results','benchmark-'+Date.now());mkdirSync(join(root,'tests'),{recursive:true});writeFileSync(join(root,'enrollment.py'),readFileSync(resolve('..','..','examples','campus-activity-half-finished','enrollment.py')));writeFileSync(join(root,'auth.py'),'def login(): return True\n');writeFileSync(join(root,'tests','test_basic.py'),'import unittest\nclass T(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n')
  execFileSync('git',['init','-b','main'],{cwd:root});execFileSync('git',['add','.'],{cwd:root});execFileSync('git',['-c','user.name=E2E','-c','user.email=e2e@local','commit','-m','base'],{cwd:root})

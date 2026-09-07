@@ -134,7 +134,10 @@ class Service:
             model = str(ai.get("model", "")).strip()
             if not model or len(model) > 200:
                 raise ValueError("A configurable model_id is required")
-            details["ai"] = {"enabled": True, "provider": "siliconflow", "model": model,
+            provider_id = str(ai.get("provider", "bigmodel"))
+            if provider_id not in {"bigmodel", "siliconflow"}:
+                raise ValueError("不支持此智能辅助服务商")
+            details["ai"] = {"enabled": True, "provider": provider_id, "model": model,
                              "credential_ref": ref, "masked": store.masked(ref)}
         else:
             details["ai"] = {"enabled": False}
