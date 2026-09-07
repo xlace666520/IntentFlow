@@ -22,7 +22,7 @@ Windows 双击 `start-intentflow.cmd`，或运行：
 
 默认地址为 http://127.0.0.1:8765。保持启动窗口运行，按 Ctrl+C 停止。首次运行需要 Python 3.11+、Git、Node.js 20.19+/22.12+；启动器会准备 `.venv`、安装缺失依赖并构建 Web。
 
-详细操作见 [V1.0 使用说明](docs/v10-user-guide.md)，V0.2 迁移审计见 [工作流审计](docs/v10-workflow-audit.md)。
+详细操作见 [V1.0 中文操作手册](docs/IntentFlow-V1.0-操作手册.md)。后续完整功能开发安排见 [V2.0 开发计划](docs/IntentFlow-V2.0-开发计划.md) 和 [V2.0 任务清单](docs/IntentFlow-V2.0-任务清单.md)。
 
 ## 三种项目来源
 
