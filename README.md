@@ -22,9 +22,10 @@ Windows 双击 `start-intentflow.cmd`，或运行：
 .\start-intentflow.cmd
 .\start-intentflow.cmd -Port 8877
 .\start-intentflow.cmd -NoBrowser
+.\start-intentflow.cmd -CheckOnly
 ```
 
-默认地址为 http://127.0.0.1:8765。每次双击都会先关闭该端口上已运行的 IntentFlow，再启动当前 V3 并打开浏览器；其他程序占用端口时不会被关闭。保持启动窗口运行，按 Ctrl+C 停止。首次运行需要 Python 3.11+、Git、Node.js 20.19+/22.12+；启动器会准备 `.venv`、安装缺失依赖并构建 Web。
+默认地址为 http://127.0.0.1:8765。`-CheckOnly` 只检查环境、依赖、构建和端口，不修复或启动服务。默认启动不会删除或重建 `.venv`、安装依赖、构建 Web、迁移数据库、修复仓库路径或停止已有进程；需要这些操作时，须按提示显式使用 `-AllowEnvironmentRepair`、`-AllowDependencyInstall`、`-AllowWebBuild`、`-AllowDatabaseMigration`、`-AllowRepositoryPathRepair` 或 `-AllowStopExisting`。未知程序占用端口时始终拒绝终止。保持启动窗口运行，按 Ctrl+C 停止。
 
 学生从理解 V1.0 到开发 V2.0，只需从这份 [学生指南（含逐步提示词、小版本与里程碑）](docs/IntentFlow-V2.0-开发计划.md) 开始。项目介绍、操作要点及原有 37 项开发任务已合并其中，每步都有可复制的 ChatGPT 提示词；不安排学习练习、考核或固定工期。日常使用的完整按钮说明仍保留在 [V1.0 中文操作手册](docs/IntentFlow-V1.0-操作手册.md)。
 

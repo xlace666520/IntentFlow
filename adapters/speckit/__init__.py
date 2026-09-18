@@ -1,12 +1,72 @@
 """Loss-aware managed Markdown bridge, without modifying upstream Spec Kit."""
 import json
+import os
+from pathlib import Path
 import re
+from uuid import uuid4
 
 from intentflow_core.versioning import digest, VersionConflict
 
 START = "<!-- INTENTFLOW MANAGED START -->"
 END = "<!-- INTENTFLOW MANAGED END -->"
 PATTERN = re.compile(re.escape(START) + r"\s*```json\s*\n(.*?)\n```\s*" + re.escape(END), re.S)
+MAX_DOCUMENT_BYTES = 1_000_000
+
+
+def _document_path(root, relative, *, must_exist=False):
+    """Resolve a managed Markdown path without permitting traversal or links."""
+    boundary = Path(root).expanduser().resolve(strict=True)
+    if not boundary.is_dir():
+        raise ValueError("规格根目录不存在或不是目录")
+    candidate = Path(relative)
+    if candidate.is_absolute() or candidate.suffix.lower() != ".md":
+        raise ValueError("规格文件必须是根目录内的相对 Markdown 路径")
+    target = (boundary / candidate).resolve(strict=must_exist)
+    if target == boundary or not target.is_relative_to(boundary):
+        raise ValueError("规格文件路径越出允许范围")
+    current = boundary
+    for part in candidate.parts:
+        current = current / part
+        if current.exists() and current.is_symlink():
+            raise ValueError("规格文件路径不允许符号链接")
+    return target
+
+
+def load_file(root, relative):
+    """Read one bounded Markdown document without following an oversized input."""
+    target = _document_path(root, relative, must_exist=True)
+    if not target.is_file() or target.stat().st_size > MAX_DOCUMENT_BYTES:
+        raise ValueError("规格文件不存在、不是普通文件或超过 1 MB")
+    return target.read_text(encoding="utf-8")
+
+
+def _publish_file(staging, target, overwrite):
+    if overwrite:
+        os.replace(staging, target)
+    else:
+        os.link(staging, target)
+        staging.unlink()
+
+
+def save_file(root, relative, document, *, overwrite=False, publisher=_publish_file):
+    """Atomically publish one bounded Markdown document, refusing overwrite by default."""
+    if not isinstance(document, str) or len(document.encode("utf-8")) > MAX_DOCUMENT_BYTES:
+        raise ValueError("规格文档必须是 UTF-8 文本且不超过 1 MB")
+    target = _document_path(root, relative)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() and not overwrite:
+        raise FileExistsError("规格文件已存在；必须显式允许覆盖")
+    staging = target.parent / f".{target.name}.partial-{uuid4().hex}"
+    try:
+        with staging.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(document)
+            handle.flush()
+            os.fsync(handle.fileno())
+        publisher(staging, target, overwrite)
+    except Exception:
+        staging.unlink(missing_ok=True)
+        raise
+    return target
 
 
 def read(document):

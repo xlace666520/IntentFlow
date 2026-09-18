@@ -1,5 +1,17 @@
 [CmdletBinding()]
-param([int]$Port = 8765, [switch]$NoBrowser)
+param(
+    [int]$Port = 8765,
+    [switch]$NoBrowser,
+    [switch]$CheckOnly,
+    [switch]$AllowEnvironmentRepair,
+    [switch]$AllowDependencyInstall,
+    [switch]$AllowWebBuild,
+    [switch]$AllowDatabaseMigration,
+    [switch]$AllowRepositoryPathRepair,
+    [switch]$AllowStopExisting,
+    [string]$DataDirectory = '',
+    [string]$LogDirectory = ''
+)
 $ErrorActionPreference = 'Stop'
 $env:PYTHONUTF8 = '1'
 $repoRoot = $PSScriptRoot
@@ -12,10 +24,18 @@ function Get-PortListener {
         Select-Object -First 1
 }
 
+function Resolve-PortPolicy {
+    param([bool]$Occupied, [bool]$IsIntentFlow, [bool]$AllowStop)
+    if (-not $Occupied) { return 'AVAILABLE' }
+    if (-not $IsIntentFlow) { return 'REFUSE_UNKNOWN' }
+    if ($AllowStop) { return 'STOP_VERIFIED' }
+    return 'USE_EXISTING'
+}
+
 function Stop-PreviousIntentFlow {
-    param([int]$LocalPort, [string]$Url)
+    param([int]$LocalPort, [string]$Url, [switch]$AllowStop)
     $listener = Get-PortListener $LocalPort
-    if (-not $listener) { return }
+    if (-not $listener) { return $true }
 
     $isIntentFlow = $false
     try {
@@ -31,17 +51,29 @@ function Stop-PreviousIntentFlow {
         } catch {}
     }
 
-    if (-not $isIntentFlow) {
+    $policy = Resolve-PortPolicy $true $isIntentFlow ([bool]$AllowStop)
+    if ($policy -eq 'REFUSE_UNKNOWN') {
         throw "Port $LocalPort is used by another application. IntentFlow did not stop it. Choose another port with -Port."
+    }
+    if ($policy -eq 'USE_EXISTING') {
+        Write-Host "IntentFlow is already running at $Url (PID $($listener.OwningProcess)). No process was stopped." -ForegroundColor Green
+        return $false
     }
 
     Write-Host "Stopping previous IntentFlow process $($listener.OwningProcess)..." -ForegroundColor Yellow
     Stop-Process -Id $listener.OwningProcess -Force -ErrorAction Stop
     for ($attempt = 0; $attempt -lt 40; $attempt++) {
-        if (-not (Get-PortListener $LocalPort)) { return }
+        if (-not (Get-PortListener $LocalPort)) { return $true }
         Start-Sleep -Milliseconds 250
     }
     throw "Previous IntentFlow process stopped, but port $LocalPort was not released in time."
+}
+
+function Resolve-StartupAction {
+    param([string]$Condition, [bool]$Allowed)
+    if (-not $Condition) { return 'READY' }
+    if ($Allowed) { return 'AUTHORIZED' }
+    return 'BLOCKED'
 }
 
 function Invoke-Checked {
@@ -176,23 +208,25 @@ function Repair-IntentFlowVenv {
     Invoke-Checked $venvPython @('-m', 'pip', 'install', '-r', (Join-Path $RepoRoot 'requirements-v02.txt'))
     Write-Host '.venv environment repaired.' -ForegroundColor Green
 }
-try {
+function Invoke-IntentFlow {
     if ($Port -lt 1024 -or $Port -gt 65535) { throw 'Port must be between 1024 and 65535' }
+    if ($CheckOnly -and ($AllowEnvironmentRepair -or $AllowDependencyInstall -or $AllowWebBuild -or
+            $AllowDatabaseMigration -or $AllowRepositoryPathRepair -or $AllowStopExisting)) {
+        throw '-CheckOnly cannot be combined with switches that authorize changes; no action was taken.'
+    }
     Push-Location $repoRoot
     try {
         Write-Host 'IntentFlow V3 - Software Engineering Workspace' -ForegroundColor Green
         $machinePython = Get-MachinePython
         if (-not $machinePython) { throw 'No usable Python interpreter was found (see the detection diagnostics above). Install Python 3.11 or newer and retry.' }
+        if ([version]$machinePython.Version -lt [version]'3.11') {
+            throw "Machine Python $($machinePython.Version) is older than 3.11. Install Python 3.11 or newer and retry."
+        }
 
         $venvRoot = Join-Path $repoRoot '.venv'
         $venvVersion = Get-VenvPythonVersion $venvRoot
         $machineMajorMinor = Get-MajorMinorVersion $machinePython.Version
         $venvMajorMinor = Get-MajorMinorVersion $venvVersion
-
-        if ([version]$machinePython.Version -lt [version]'3.11') {
-            throw "Machine Python $($machinePython.Version) is older than 3.11. Install Python 3.11 or newer and retry."
-        }
-
         $mismatch = $null
         if (-not $venvVersion) {
             $mismatch = 'Project .venv environment was not found.'
@@ -201,18 +235,27 @@ try {
         } elseif ($venvMajorMinor -ne $machineMajorMinor) {
             $mismatch = "Project .venv does not match the machine Python: .venv = Python $venvVersion, machine = Python $($machinePython.Version)."
         }
-
+        if ((Resolve-StartupAction $mismatch ([bool]$AllowEnvironmentRepair)) -eq 'BLOCKED') {
+            throw "$mismatch Re-run with -AllowEnvironmentRepair and -AllowDependencyInstall only after reviewing the destructive environment rebuild."
+        }
         if ($mismatch) {
-            Show-EnvironmentAlert "$mismatch`n`nThe .venv environment will be rebuilt and dependencies reinstalled automatically."
+            if (-not $AllowDependencyInstall) {
+                throw 'Environment repair also requires -AllowDependencyInstall; no files were changed.'
+            }
             Repair-IntentFlowVenv $repoRoot $machinePython
         }
 
-        Invoke-Checked $python @('-c', 'import sys; assert sys.version_info >= (3,11)')
-        $expectedVersion = (& $python -c 'from intentflow_core.release import VERSION; print(VERSION)').Trim()
-        & $python -c "import importlib.util,sys; sys.exit(0 if all(importlib.util.find_spec(m) for m in ['fastapi','uvicorn','sqlalchemy','pydantic','jsonschema','yaml','httpx']) else 1)"
-        if ($LASTEXITCODE -ne 0) {
+        Invoke-Checked $python @('-B', '-c', 'import sys; assert sys.version_info >= (3,11)')
+        $expectedVersion = (& $python -B -c 'from intentflow_core.release import VERSION; print(VERSION)').Trim()
+        & $python -B -c "import importlib.util,sys; sys.exit(0 if all(importlib.util.find_spec(m) for m in ['fastapi','uvicorn','sqlalchemy','pydantic','jsonschema','yaml','httpx']) else 1)"
+        $dependenciesMissing = $LASTEXITCODE -ne 0
+        if ($dependenciesMissing) {
+            if ((Resolve-StartupAction 'missing-dependencies' ([bool]$AllowDependencyInstall)) -eq 'BLOCKED') {
+                throw 'Required Python dependencies are missing. No packages were installed; review and re-run with -AllowDependencyInstall.'
+            }
             Invoke-Checked $python @('-m', 'pip', 'install', '-r', (Join-Path $repoRoot 'requirements-v02.txt'))
         }
+
         $dist = Join-Path $repoRoot 'apps\web\dist\index.html'
         $needsBuild = -not (Test-Path -LiteralPath $dist)
         if (-not $needsBuild) {
@@ -221,21 +264,42 @@ try {
             $latestSource = ($sourceFiles | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
             $needsBuild = $latestSource -gt (Get-Item -LiteralPath $dist).LastWriteTimeUtc
         }
+        if ((Resolve-StartupAction $(if ($needsBuild) { 'stale-build' } else { '' }) ([bool]$AllowWebBuild)) -eq 'BLOCKED') {
+            throw 'The Web build is missing or stale. No build was started; review and re-run with -AllowWebBuild.'
+        }
         if ($needsBuild) {
-            Write-Host 'Building current Web UI. Node.js 20.19+/22.12+ is required; first install needs network access.'
             $npm = Get-Command npm.cmd -ErrorAction Stop
+            if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'apps\web\node_modules'))) {
+                if (-not $AllowDependencyInstall) {
+                    throw 'Web dependencies are missing. No packages were installed; -AllowWebBuild alone does not authorize installation.'
+                }
+            }
             Push-Location (Join-Path $repoRoot 'apps\web')
             try {
                 if (-not (Test-Path -LiteralPath 'node_modules')) { Invoke-Checked $npm.Source @('ci') }
                 Invoke-Checked $npm.Source @('run', 'build')
             } finally { Pop-Location }
         }
+
         $url = "http://127.0.0.1:$Port"
-        Stop-PreviousIntentFlow $Port $url
-        $health = $null
-        $logDir = Join-Path $repoRoot '.intentflow-data'
+        $listener = Get-PortListener $Port
+        if ($CheckOnly) {
+            if ($listener) {
+                Write-Host "Check complete: port $Port is currently occupied; no process was stopped." -ForegroundColor Yellow
+            } else {
+                Write-Host "Check complete: environment, dependencies and build are ready; port $Port is available." -ForegroundColor Green
+            }
+            return
+        }
+        if (-not (Stop-PreviousIntentFlow $Port $url -AllowStop:$AllowStopExisting)) { return }
+
+        if ($DataDirectory) { $env:INTENTFLOW_DATA_DIR = [System.IO.Path]::GetFullPath($DataDirectory) }
+        if ($AllowDatabaseMigration) { $env:INTENTFLOW_ALLOW_DATABASE_MIGRATION = '1' } else { Remove-Item Env:INTENTFLOW_ALLOW_DATABASE_MIGRATION -ErrorAction SilentlyContinue }
+        if ($AllowRepositoryPathRepair) { $env:INTENTFLOW_ALLOW_REPOSITORY_PATH_REPAIR = '1' } else { Remove-Item Env:INTENTFLOW_ALLOW_REPOSITORY_PATH_REPAIR -ErrorAction SilentlyContinue }
+        $logDir = if ($LogDirectory) { [System.IO.Path]::GetFullPath($LogDirectory) } elseif ($DataDirectory) { [System.IO.Path]::GetFullPath($DataDirectory) } else { Join-Path $repoRoot '.intentflow-data' }
         New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-        $serverProcess = Start-Process -FilePath $python -WorkingDirectory $repoRoot -ArgumentList @('-m','uvicorn','apps.api.main:app','--host','127.0.0.1','--port',"$Port") -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDir "server-$Port.log") -RedirectStandardError (Join-Path $logDir "server-$Port-error.log")
+        $health = $null
+        $serverProcess = Start-Process -FilePath $python -WorkingDirectory $repoRoot -ArgumentList @('-B','-m','uvicorn','apps.api.main:app','--host','127.0.0.1','--port',"$Port") -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDir "server-$Port.log") -RedirectStandardError (Join-Path $logDir "server-$Port-error.log")
         try {
             for ($attempt = 0; $attempt -lt 40; $attempt++) {
                 if ($serverProcess.HasExited) { throw "API exited. See $logDir\server-$Port-error.log" }
@@ -252,7 +316,11 @@ try {
             if (-not $serverProcess.HasExited) { Stop-Process -Id $serverProcess.Id }
         }
     } finally { Pop-Location }
-} catch {
-    Write-Host $_.Exception.Message -ForegroundColor Red
-    exit 1
+}
+
+if ($MyInvocation.InvocationName -ne '.') {
+    try { Invoke-IntentFlow } catch {
+        Write-Host $_.Exception.Message -ForegroundColor Red
+        exit 1
+    }
 }

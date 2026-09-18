@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import zipfile
+from uuid import uuid4
 
 from adapters.git import commit, git, repository
 from intentflow_core.behavior import relative_path
@@ -42,8 +43,22 @@ def capabilities():
                        "reason": "" if ready else "未配置已下载、带摘要的 INTENTFLOW_EXECUTION_IMAGE；不会自动安装或拉取"}}
 
 
-def snapshot(root, ref, destination):
+def _bounded_path(path, allowed_root, *, must_exist=False):
+    candidate = Path(path).expanduser().resolve(strict=must_exist)
+    if allowed_root is not None:
+        boundary = Path(allowed_root).expanduser().resolve(strict=True)
+        if candidate != boundary and not candidate.is_relative_to(boundary):
+            raise ValueError("工作目录或输出路径越出允许范围")
+    return candidate
+
+
+def snapshot(root, ref, destination, *, allowed_destination_root=None):
     root = repository(root)
+    destination = _bounded_path(destination, allowed_destination_root)
+    if destination.exists():
+        raise FileExistsError("快照目标已存在，拒绝覆盖")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = destination.parent / f".{destination.name}.partial-{uuid4().hex}"
     resolved = commit(root, ref)
     # Bound archive size before allocating it. Only tracked files are executed.
     listing = git(root, "ls-tree", "-rl", resolved)
@@ -54,18 +69,24 @@ def snapshot(root, ref, destination):
             total += int(meta[3])
     if total > 20_000_000:
         raise ValueError("首版执行器仅支持受管文件总量不超过 20 MB 的小型项目")
-    archive = subprocess.run(["git", "archive", "--format=zip", resolved], cwd=root,
-                             capture_output=True, timeout=30, check=True).stdout
-    with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
-        for entry in bundle.infolist():
-            name = entry.filename.rstrip("/")
-            relative_path(name)
-            if stat.S_ISLNK(entry.external_attr >> 16):
-                raise ValueError("执行快照不允许符号链接")
-            target = (destination / entry.filename).resolve()
-            if not target.is_relative_to(destination.resolve()):
-                raise ValueError("快照路径越界")
-        bundle.extractall(destination)
+    try:
+        archive = subprocess.run(["git", "archive", "--format=zip", resolved], cwd=root,
+                                 capture_output=True, timeout=30, check=True).stdout
+        staging.mkdir()
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            for entry in bundle.infolist():
+                name = entry.filename.rstrip("/")
+                relative_path(name)
+                if stat.S_ISLNK(entry.external_attr >> 16):
+                    raise ValueError("执行快照不允许符号链接")
+                target = (staging / entry.filename).resolve()
+                if not target.is_relative_to(staging.resolve()):
+                    raise ValueError("快照路径越界")
+            bundle.extractall(staging)
+        staging.replace(destination)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     return resolved
 
 
@@ -111,12 +132,28 @@ def _windows_job(process):
     return lambda: kernel.CloseHandle(handle)
 
 
-def bounded_run(argv, cwd, cancel, timeout=30):
+def bounded_run(argv, cwd, cancel, timeout=30, *, allowed_root=None, output_limit=64_000):
+    if (not isinstance(argv, (list, tuple)) or not argv or len(argv) > 256
+            or any(not isinstance(value, str) or not value or len(value) > 4096 for value in argv)):
+        raise ValueError("执行命令参数无效或过长")
+    if not 0 < timeout <= 300:
+        raise ValueError("执行超时必须在 0 到 300 秒之间")
+    if not 1024 <= output_limit <= 1_000_000:
+        raise ValueError("输出上限必须在 1 KB 到 1 MB 之间")
+    cwd = _bounded_path(cwd, allowed_root, must_exist=True)
+    if not cwd.is_dir():
+        raise ValueError("执行工作目录不存在或不是目录")
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "TEMP", "TMP", "PATH") if key in os.environ}
-    env.update({"PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1", "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
+    cache_root = Path(env.get("TEMP", tempfile.gettempdir())).resolve() / "intentflow-execution-pycache"
+    env.update({"PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": str(cache_root),
+                "PYTHONNOUSERSITE": "1", "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    process = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, creationflags=flags, start_new_session=os.name != "nt")
+    try:
+        process = subprocess.Popen(list(argv), cwd=cwd, env=env, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, creationflags=flags, start_new_session=os.name != "nt")
+    except (OSError, ValueError):
+        return {"execution_status": "START_ERROR", "exit_code": None, "output": "",
+                "seconds": 0.0, "pid": None}
     close_job = _windows_job(process)
     output = bytearray()
     overflow = threading.Event()
@@ -126,8 +163,8 @@ def bounded_run(argv, cwd, cancel, timeout=30):
             if not chunk:
                 return
             output.extend(chunk)
-            if len(output) > 64000:
-                del output[:-64000]
+            if len(output) > output_limit:
+                del output[:-output_limit]
                 overflow.set()
     reader = threading.Thread(target=drain, daemon=True)
     reader.start()
@@ -155,7 +192,9 @@ def bounded_run(argv, cwd, cancel, timeout=30):
         close_job()
     reader.join(timeout=2)
     process.stdout.close()
-    return {"execution_status": status, "exit_code": process.returncode,
+    if status == "FINISHED" and overflow.is_set():
+        status = "OUTPUT_LIMIT"
+    return {"execution_status": status, "exit_code": process.returncode, "pid": process.pid,
             "output": output.decode("utf-8", errors="replace"), "seconds": round(time.monotonic() - started, 3)}
 
 
@@ -165,10 +204,11 @@ def execute(root, ref, tests, mode, cancel):
     if mode == "docker" and not capabilities()["docker"]["available"]:
         raise ValueError("隔离环境不可用，不能执行或判为通过")
     results = []
-    with tempfile.TemporaryDirectory(prefix="intentflow-v2-run-") as temp:
+    configured_temp = os.environ.get("INTENTFLOW_EXECUTION_TEMP_ROOT")
+    temp_root = _bounded_path(configured_temp, None, must_exist=True) if configured_temp else None
+    with tempfile.TemporaryDirectory(prefix="intentflow-v2-run-", dir=temp_root) as temp:
         work = Path(temp) / "snapshot"
-        work.mkdir()
-        code_commit = snapshot(root, ref, work)
+        code_commit = snapshot(root, ref, work, allowed_destination_root=temp)
         for test in tests:
             if cancel.is_set():
                 break
@@ -187,7 +227,7 @@ def execute(root, ref, tests, mode, cancel):
                         "--tmpfs", "/tmp:rw,nosuid,size=32m", "-v", str(work) + ":/workspace:ro",
                         "-w", "/workspace", os.environ["INTENTFLOW_EXECUTION_IMAGE"], *argv]
             try:
-                result = bounded_run(argv, work, cancel)
+                result = bounded_run(argv, work, cancel, allowed_root=temp)
             finally:
                 if container_name:
                     # Killing the Docker client alone does not stop its container.
