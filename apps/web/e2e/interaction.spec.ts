@@ -61,7 +61,7 @@ test('审阅草稿在关闭、刷新和切换阶段后保留；必填与放弃�
  expect(errors).toEqual([])
 })
 
-test('手机端主操作可见、流程可滚动、审阅无横向溢出；提交失败后可重试',async({page})=>{
+test('手机端主操作可见、流程可滚动、审阅无横向溢出；提交失败后可重试',async({page},testInfo)=>{
  await page.setViewportSize({width:390,height:844})
  await page.goto('/')
  await page.getByRole('button',{name:'体验物业管理完整示例',exact:true}).click()
@@ -72,7 +72,7 @@ test('手机端主操作可见、流程可滚动、审阅无横向溢出；提�
  const nav=page.getByRole('navigation',{name:'项目流程'})
  expect(await nav.evaluate(e=>e.scrollWidth>e.clientWidth)).toBe(true)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
- await page.screenshot({path:'test-results/interaction-mobile.png'})
+ await page.screenshot({path:testInfo.outputPath('interaction-mobile.png')})
  await start.click()
  const dialog=page.getByRole('dialog').filter({hasText:'确认'})
  await expect(dialog).toBeVisible()
@@ -80,7 +80,7 @@ test('手机端主操作可见、流程可滚动、审阅无横向溢出；提�
  await expect(dialog.locator('.el-checkbox')).toHaveCount(3)
  for(const box of await dialog.locator('.el-checkbox').all())if(!await box.getByRole('checkbox').isChecked())await box.click()
  expect(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
- await page.screenshot({path:'test-results/interaction-review-mobile.png'})
+ await page.screenshot({path:testInfo.outputPath('interaction-review-mobile.png')})
  let count=0
  let release:()=>void=()=>{}
  const pending=new Promise<void>(resolve=>{release=resolve})

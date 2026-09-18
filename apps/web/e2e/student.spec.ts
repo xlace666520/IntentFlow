@@ -1,12 +1,12 @@
 import {test,expect} from '@playwright/test'
 
-test('自建项目提供支架、具体反馈与长期学习记录，阶段之间互不覆盖',async({page,request})=>{
+test('自建项目提供支架、具体反馈与长期学习记录，阶段之间互不覆盖',async({page,request},testInfo)=>{
  await page.goto('/')
  await page.getByRole('button',{name:'新建项目',exact:true}).click()
  const create=page.getByRole('dialog').filter({hasText:'创建 IntentFlow 项目'})
  await create.getByText('空白项目',{exact:true}).click()
  await create.getByRole('textbox',{name:'项目名称',exact:true}).fill('学生独立项目')
- await create.getByRole('button',{name:'创建并进入第一步',exact:true}).click()
+ await create.getByRole('button',{name:'创建并进入第 1 轮',exact:true}).click()
  const coach=page.getByRole('region',{name:'学生学习导航'})
  await expect(coach).toContainText('自建项目学习支架')
  await expect(coach).toContainText('第一轮只做一条业务流程')
@@ -31,7 +31,7 @@ test('自建项目提供支架、具体反馈与长期学习记录，阶段之�
  expect(notes[0].stage).toBe('project-context')
  await page.setViewportSize({width:390,height:844})
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
- await page.screenshot({path:'test-results/student-own-mobile.png'})
+ await page.screenshot({path:testInfo.outputPath('student-own-mobile.png')})
 })
 
 test('物业案例先尝试再参考，十一项角色带练覆盖正常、越权、状态和输入边界',async({page,request})=>{

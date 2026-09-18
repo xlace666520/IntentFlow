@@ -35,7 +35,7 @@ async function create(page:Page,name:string,mode:'case'|'benchmark',ai=false,man
  await dialog.getByRole('textbox',{name:'项目名称'}).fill(name)
  if(manifest)await (await item(dialog,'基准案例清单本地路径')).locator('input').fill(manifest)
  if(ai){await dialog.getByText('使用智能辅助',{exact:true}).click();await (await item(dialog,'智谱接口密钥')).locator('input').fill('test-key-local-only');await dialog.getByRole('button',{name:'测试连接'}).click();await expect(dialog.getByText(/连接成功/)).toBeVisible()}
- await dialog.getByRole('button',{name:'创建并进入第一步',exact:true}).click()
+ await dialog.getByRole('button',{name:'创建并进入第 1 轮',exact:true}).click()
  await expect(page.getByText('项目理解',{exact:true}).first()).toBeVisible()
 }
 
@@ -45,7 +45,7 @@ async function complete(page:Page,request:APIRequestContext,name:string,mode:'ca
  await review(page,'开始问题分析',ai?null:values.problem)
  await review(page,'开始形成需求规格',ai?null:values.spec)
  await review(page,'开始设计工程意图',ai?null:values.intent)
- await page.getByRole('button',{name:mode==='case'?'记录基线，进入示例变更':'记录基线，开始外部变更',exact:true}).click()
+ await page.getByRole('button',{name:mode==='case'?'记录修改前版本，进入示例变更':'记录修改前版本，开始外部变更',exact:true}).click()
  const projects=await (await request.get('/api/projects')).json();const project=projects.find((p:any)=>p.name===name)
  const path=join(project.repository,'enrollment.py');let code=readFileSync(path,'utf8').replace('import time','import time\nimport threading')
  code=code.replace('self.members = set()','self.members = set()\n        self._lock = threading.Lock()').replace('    def enroll(self, user):','    def enroll(self, user):\n        with self._lock:\n            return self._enroll(user)\n\n    def _enroll(self, user):')
@@ -63,8 +63,8 @@ async function complete(page:Page,request:APIRequestContext,name:string,mode:'ca
 
 test('Manual Mode completes the eight-step browser workflow',async({page,request})=>{await complete(page,request,'Manual '+Date.now(),'case')})
 test('智能模式使用智谱兼容结构化建议和人工确认',async({page,request})=>{await complete(page,request,'智能 '+Date.now(),'case',true)})
-test('Benchmark Mode starts only from manifest, repository and visible evidence',async({page,request})=>{
- const root=resolve('test-results','benchmark-'+Date.now());mkdirSync(join(root,'tests'),{recursive:true});writeFileSync(join(root,'enrollment.py'),readFileSync(resolve('..','..','examples','campus-activity-half-finished','enrollment.py')));writeFileSync(join(root,'auth.py'),'def login(): return True\n');writeFileSync(join(root,'tests','test_basic.py'),'import unittest\nclass T(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n')
+test('Benchmark Mode starts only from manifest, repository and visible evidence',async({page,request},testInfo)=>{
+ const root=testInfo.outputPath('benchmark');mkdirSync(join(root,'tests'),{recursive:true});writeFileSync(join(root,'enrollment.py'),readFileSync(resolve('..','..','examples','campus-activity-half-finished','enrollment.py')));writeFileSync(join(root,'auth.py'),'def login(): return True\n');writeFileSync(join(root,'tests','test_basic.py'),'import unittest\nclass T(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n')
  execFileSync('git',['init','-b','main'],{cwd:root});execFileSync('git',['add','.'],{cwd:root});execFileSync('git',['-c','user.name=E2E','-c','user.email=e2e@local','commit','-m','base'],{cwd:root})
  const manifest=join(root,'manifest.json');writeFileSync(manifest,JSON.stringify({dataset_name:'e2e',instance_id:'visible-1',project_name:'Benchmark',repo_url:root,base_commit:'HEAD',language:'Python',task_type:'bugfix',problem_statement:'Concurrent enrollment exceeds capacity',setup_command:[],test_command:['{python}','-m','unittest','discover','-s','tests'],raw_materials:[{title:'Issue',type:'Issue',content:'capacity 30, observed 34'}],evaluation_only:{gold_patch:'MUST_NOT_LEAK'}}))
  await complete(page,request,'Benchmark '+Date.now(),'benchmark',false,manifest)
