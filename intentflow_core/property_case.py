@@ -153,8 +153,10 @@ def run_replay(service, pid):
     change = service.artifact(pid, verification.sources[0], "ChangeRecord")
     def replay_at(ref):
         with tempfile.TemporaryDirectory(prefix="intentflow-property-replay-") as temp:
-            snapshot(root, ref, Path(temp))
-            result = bounded_run([sys.executable, "-B", "replay.py"], temp, threading.Event(), timeout=20)
+            replay_root = Path(temp)
+            checkout = replay_root / "snapshot"
+            snapshot(root, ref, checkout, allowed_destination_root=replay_root)
+            result = bounded_run([sys.executable, "-B", "replay.py"], checkout, threading.Event(), timeout=20)
             if result["execution_status"] != "FINISHED" or result["exit_code"] != 0:
                 raise ValueError("工单回放未完成，请检查代码和运行输出")
             return json.loads(result["output"])

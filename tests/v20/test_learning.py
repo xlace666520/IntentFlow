@@ -15,6 +15,27 @@ def test_learning_notes_are_persistent_scoped_and_not_engineering_evidence(clien
     assert client.get(base + '/artifacts').json() == before
 
 
+def test_learning_note_accepts_and_restores_bounded_teaching_assessment(client):
+    pid = client.post('/api/projects', json={'name': '带练记录', 'mode': 'blank'}).json()['id']
+    attempt = {
+        'score': 75, 'level': '基本完整',
+        'dimensions': [{'name': '问题判断', 'score': 20, 'comment': '已经写明对象和边界。'}],
+        'next': '补充一条可复现证据。', 'sourceHint': '核对访谈记录。',
+        'referencePoints': ['指出主要使用者'], 'signature': '["判断","证据","反思",[]]',
+        'submittedAt': '2026-09-18T10:00:00.000Z', 'number': 1,
+    }
+    content = {'attempt': '我的判断', 'evidence': '访谈记录', 'reflection': '继续验证',
+               'checked': ['核对来源'], 'assessment': attempt, 'attempts': [attempt]}
+    response = client.put(f'/api/projects/{pid}/learning/project-context',
+                          json={'revision': 0, 'content': content})
+    assert response.status_code == 200, response.text
+    stored = client.get(f'/api/projects/{pid}/learning').json()[0]['content']
+    assert stored == content
+    invalid = {**content, 'attempts': [{**attempt, 'score': 101}]}
+    assert client.put(f'/api/projects/{pid}/learning/problem-evidence',
+                      json={'revision': 0, 'content': invalid}).status_code == 422
+
+
 def test_learning_note_conflicts_do_not_overwrite_work(client):
     pid = client.post('/api/projects', json={'name': '冲突检查', 'mode': 'blank'}).json()['id']
     url = f'/api/projects/{pid}/learning/specification'

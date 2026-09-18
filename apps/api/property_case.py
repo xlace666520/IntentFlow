@@ -126,8 +126,10 @@ def install_property_case(app, factory, data_root, root):
         def run(svc, v):
             p = svc.project(pid)
             with tempfile.TemporaryDirectory(prefix="intentflow-property-check-") as temp:
-                ref = snapshot(p.repository, p.details["base_commit"], Path(temp))
-                result = bounded_run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-v"], temp, threading.Event())
+                root = Path(temp)
+                checkout = root / "snapshot"
+                ref = snapshot(p.repository, p.details["base_commit"], checkout, allowed_destination_root=root)
+                result = bounded_run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-v"], checkout, threading.Event())
             item = EngineeringDraft(project_id=pid, baseline_id=v.ensure(pid).baseline_id, kind="PROPERTY_CHECK", status="CONFIRMED",
                 content={"code_commit": ref, "source": "初始版本真实测试", **result})
             svc.s.add(item); svc.s.flush()

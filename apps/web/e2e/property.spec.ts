@@ -10,7 +10,7 @@ async function review(page:Page,name:string){
  await expect(dialog).not.toBeVisible()
 }
 
-test('物业完整体验：材料、分析、角色流转、需求取舍、修改、验证、回放和复盘',async({page,request})=>{
+test('物业完整体验：材料、分析、角色流转、需求取舍、修改、验证、回放和复盘',async({page,request},testInfo)=>{
  const created=await (await request.post('/api/projects',{data:{name:'物业完整流程回归',mode:'property'}})).json()
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
  await page.goto('/')
@@ -54,7 +54,7 @@ test('物业完整体验：材料、分析、角色流转、需求取舍、修�
  await page.getByRole('button',{name:'确认维修完成',exact:true}).click()
  await expect(page.getByRole('cell',{name:'已关闭',exact:true})).toBeVisible()
  await page.getByRole('button',{name:'保存方案讨论',exact:true}).click()
- await page.screenshot({path:'test-results/property-prototype.png',fullPage:true})
+ await page.screenshot({path:testInfo.outputPath('property-prototype.png'),fullPage:true})
  await page.getByRole('button',{name:'继续明确工程设计',exact:true}).click()
  await review(page,'开始设计工程意图')
  await page.getByRole('button',{name:'记录修改前版本',exact:true}).click()
@@ -70,7 +70,7 @@ test('物业完整体验：材料、分析、角色流转、需求取舍、修�
  await page.getByRole('button',{name:'回放工单并保存运行证据',exact:true}).click()
  await page.getByRole('button',{name:'运行并保存',exact:true}).click()
  await expect(page.getByRole('row').filter({hasText:'正确显示联系时间'})).toContainText('6')
- await page.screenshot({path:'test-results/property-outcome.png',fullPage:true})
+ await page.screenshot({path:testInfo.outputPath('property-outcome.png'),fullPage:true})
  await review(page,'开始效果评估')
  await expect(page.getByRole('heading',{name:'回顾本轮，准备下一轮改进',exact:true})).toBeVisible()
  const projects=await (await request.get('/api/projects')).json()

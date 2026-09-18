@@ -31,10 +31,12 @@ test('自建项目提供支架、具体反馈与长期学习记录，阶段之�
  expect(notes[0].stage).toBe('project-context')
  await page.setViewportSize({width:390,height:844})
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ await expect(page.locator('.floating-evidence')).not.toBeVisible()
+ await expect(coach.getByRole('button',{name:'添加原始证据',exact:true})).toBeVisible()
  await page.screenshot({path:testInfo.outputPath('student-own-mobile.png')})
 })
 
-test('物业案例先尝试再参考，十一项角色带练覆盖正常、越权、状态和输入边界',async({page,request})=>{
+test('物业案例先尝试再参考，十一项角色带练覆盖正常、越权、状态和输入边界',async({page,request},testInfo)=>{
  const project=await (await request.post('/api/projects',{data:{name:'学生物业带练',mode:'property'}})).json()
  await page.goto('/')
  await page.getByRole('button',{name:'体验物业管理完整示例',exact:true}).click()
@@ -71,7 +73,7 @@ test('物业案例先尝试再参考，十一项角色带练覆盖正常、越�
  const state=await (await request.get(`/api/projects/${project.id}/property`)).json()
  const session=state.drafts.find((d:any)=>d.kind==='PROPERTY_PROTOTYPE')
  expect(session.content.events.filter((e:any)=>!e.accepted)).toHaveLength(3)
- await page.screenshot({path:'test-results/student-prototype.png',fullPage:true})
+ await page.screenshot({path:testInfo.outputPath('student-prototype.png'),fullPage:true})
  await page.reload()
  await expect(tutor.getByRole('heading',{name:'正常与边界场景带练已完成'})).toBeVisible()
 })

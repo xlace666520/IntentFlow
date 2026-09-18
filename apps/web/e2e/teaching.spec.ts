@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test'
 
-test('预约时钟、跨日保存、正常与冲突操作、旧预览及教学入口',async({page,request})=>{
+test('预约时钟、跨日保存、正常与冲突操作、旧预览及教学入口',async({page,request},testInfo)=>{
  await page.goto('/')
  await page.getByText('其他小型练习',{exact:true}).click()
  await page.getByRole('button',{name:'打开预约冲突案例',exact:true}).click()
@@ -48,15 +48,15 @@ test('预约时钟、跨日保存、正常与冲突操作、旧预览及教学�
  await expect(page.getByRole('button',{name:'开始需求变更实践'})).toBeDisabled()
  await expect(page.getByRole('heading',{name:'版本与操作时间线'})).toBeVisible()
  await expect(page.locator('main')).not.toContainText(/\d{4}-\d{2}-\d{2}T\d{2}:/)
- await page.screenshot({path:'test-results/teaching-history.png',fullPage:true})
+ await page.screenshot({path:testInfo.outputPath('teaching-history.png'),fullPage:true})
  await page.getByRole('navigation',{name:'项目流程'}).getByRole('button',{name:/需求与原型/}).click()
  await page.locator('.learning-board summary').click()
- await page.screenshot({path:'test-results/teaching-board.png',fullPage:true})
+ await page.screenshot({path:testInfo.outputPath('teaching-board.png'),fullPage:true})
  await page.setViewportSize({width:390,height:844})
  await expect(page.getByRole('region',{name:'学习引导'})).toBeVisible()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
- await page.screenshot({path:'test-results/teaching-mobile.png',fullPage:true})
- await page.screenshot({path:'test-results/teaching-mobile-viewport.png'})
+ await page.screenshot({path:testInfo.outputPath('teaching-mobile.png'),fullPage:true})
+ await page.screenshot({path:testInfo.outputPath('teaching-mobile-viewport.png')})
 })
 
 test('库存取消审批、候补递补与表格式指标填写',async({page})=>{
