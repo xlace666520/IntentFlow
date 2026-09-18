@@ -1,6 +1,7 @@
 """Local single-user API. Start with python -m uvicorn apps.api.main:app."""
 import os
 import subprocess
+import threading
 import httpx
 from pathlib import Path
 from typing import Literal, Annotated
@@ -88,18 +89,36 @@ class SubmitInput(Strict):
 class ExplainInput(Strict):
     verification_id: str
 
-def create_app(url=None, data_root=None, provider_client=None):
+def create_app(url=None, data_root=None, provider_client=None, *, allow_database_migration=None,
+               allow_repository_path_repair=None):
     data = Path(data_root or os.environ.get("INTENTFLOW_DATA_DIR", ROOT / ".intentflow-data")).resolve()
     data.mkdir(parents=True, exist_ok=True)
-    engine, factory = database(url or os.environ.get("INTENTFLOW_DATABASE_URL", "sqlite:///" + (data / "intentflow.db").as_posix()))
+    if allow_database_migration is None:
+        allow_database_migration = os.environ.get("INTENTFLOW_ALLOW_DATABASE_MIGRATION") == "1"
+    engine, factory = database(
+        url or os.environ.get("INTENTFLOW_DATABASE_URL", "sqlite:///" + (data / "intentflow.db").as_posix()),
+        allow_migration=allow_database_migration,
+    )
     app = FastAPI(title="IntentFlow", version=VERSION)
     app.state.engine = engine
 
-    # Repository paths are stored as absolute paths, so moving or copying the project
-    # folder leaves every project pointing at the previous location. Re-point them before
-    # serving requests instead of failing later with "Repository directory does not exist".
-    from intentflow_core.projects import repair_repository_paths
-    repaired = repair_repository_paths(factory, data)
+    # Moving a local data directory can leave stored absolute repository paths stale.
+    # Detect that condition on startup, but never rewrite records without explicit consent.
+    from intentflow_core.projects import rebase_repository_path, repair_repository_paths
+    repair_candidates = 0
+    repositories_root = data / "repositories"
+    if repositories_root.is_dir():
+        with factory() as session:
+            for project in session.scalars(select(Project)):
+                stored = str(project.repository or "").strip()
+                candidate = rebase_repository_path(stored, repositories_root)
+                if stored and not Path(stored).is_dir() and candidate is not None and candidate.is_dir():
+                    repair_candidates += 1
+    if allow_repository_path_repair is None:
+        allow_repository_path_repair = os.environ.get("INTENTFLOW_ALLOW_REPOSITORY_PATH_REPAIR") == "1"
+    repaired = repair_repository_paths(factory, data) if allow_repository_path_repair else 0
+    app.state.repository_paths = {"repair_candidates": repair_candidates, "repaired": repaired,
+                                  "automatic_repair": bool(allow_repository_path_repair)}
     if repaired:
         print(f"IntentFlow: repaired {repaired} stale repository path(s) under {data}")
 
@@ -139,7 +158,7 @@ def create_app(url=None, data_root=None, provider_client=None):
     def health():
         return {"status": "ok", "application": "IntentFlow", "version": VERSION,
                 "release_stage": RELEASE_STAGE, "ai": "project-configured", "engineering_workspace": True,
-                "formal_hidden_evaluation": False}
+                "formal_hidden_evaluation": False, "repository_paths": app.state.repository_paths}
 
     @app.get("/api/ai/providers")
     def ai_providers():
@@ -299,4 +318,23 @@ def create_app(url=None, data_root=None, provider_client=None):
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")
     return app
 
-app = create_app()
+class LazyApplication:
+    """Delay local database and directory creation until the ASGI server actually starts."""
+
+    def __init__(self, factory=create_app):
+        self._factory = factory
+        self._app = None
+        self._lock = threading.Lock()
+
+    def _get(self):
+        if self._app is None:
+            with self._lock:
+                if self._app is None:
+                    self._app = self._factory()
+        return self._app
+
+    async def __call__(self, scope, receive, send):
+        await self._get()(scope, receive, send)
+
+
+app = LazyApplication()

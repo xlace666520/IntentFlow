@@ -43,8 +43,9 @@ def iteration_plan(count=4, length_weeks=2, goals=None):
             item["goal"] = supplied[index][:1000]
         item["length_weeks"] = length_weeks
         rounds.append(item)
-    return {"method": "agile", "current_iteration": 1, "iteration_count": count,
-            "length_weeks": length_weeks, "iterations": rounds}
+    return {"method": "agile", "plan_type": "teaching_route",
+            "progress_semantics": "planned_not_measured", "current_iteration": 1,
+            "iteration_count": count, "length_weeks": length_weeks, "iterations": rounds}
 
 def _normalize_output(skill_id, value):
     """Accept V0.2 drafts while storing the richer V1.0 contract."""

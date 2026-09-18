@@ -1,13 +1,17 @@
 """V1.1/V1.2 acceptance: historic facts survive; stale approvals cannot pass."""
 import sqlite3
+import importlib
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 
 from apps.api.main import create_app
-from intentflow_core.models import Artifact, Baseline, Revision, database
+from intentflow_core.models import (
+    Artifact, Baseline, DatabaseMigrationError, DatabaseMigrationRequired,
+    Project, Revision, database,
+)
 from intentflow_core.service import Service
 from intentflow_core.versioning import Versioning
 from intentflow_core.behavior import transition
@@ -45,6 +49,8 @@ def test_projects_have_configurable_agile_plan_with_four_round_minimum(client):
         "iteration_goals": ["先验证核心价值"]}).json()
     agile = created["details"]["agile"]
     assert agile["method"] == "agile"
+    assert agile["plan_type"] == "teaching_route"
+    assert agile["progress_semantics"] == "planned_not_measured"
     assert agile["iteration_count"] == 6
     assert agile["length_weeks"] == 3
     assert agile["iterations"][0]["goal"] == "先验证核心价值"
@@ -78,7 +84,9 @@ def test_revision_history_and_stale_confirmation(client):
     current = workspace(client, pid)
     oid = current["objects"][0]["id"]
     assert current["generation"] == 1
-    assert change(client, pid, old["baseline_id"]).status_code == 409
+    stale = change(client, pid, old["baseline_id"])
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "STALE_BASELINE"
     assert len(workspace(client, pid)["objects"]) == 1
     response = change(client, pid, current["baseline_id"], {"domain": "campus", "capacity": 3}, oid)
     assert response.status_code == 200, response.text
@@ -157,7 +165,9 @@ def test_legacy_sqlite_backup_precedes_schema_upgrade(tmp_path):
     with sqlite3.connect(path) as db:
         db.execute("CREATE TABLE projects (id VARCHAR(36) PRIMARY KEY, name TEXT, description TEXT, repository TEXT, created_at TEXT)")
         db.execute("INSERT INTO projects VALUES ('old', '旧项目', '说明', '', '2025')")
-    engine, factory = database("sqlite:///" + path.as_posix())
+    with pytest.raises(DatabaseMigrationRequired):
+        database("sqlite:///" + path.as_posix())
+    engine, factory = database("sqlite:///" + path.as_posix(), allow_migration=True)
     backups = list((tmp_path / "backups").glob("*.sqlite"))
     assert len(backups) == 1
     with sqlite3.connect(backups[0]) as db:
@@ -169,6 +179,102 @@ def test_legacy_sqlite_backup_precedes_schema_upgrade(tmp_path):
     engine2, _ = database("sqlite:///" + path.as_posix())
     assert len(list((tmp_path / "backups").glob("*.sqlite"))) == 1
     engine2.dispose()
+
+
+def test_database_initialization_and_migration_failure_are_atomic(tmp_path, monkeypatch):
+    empty = tmp_path / "empty.sqlite"
+    engine, _ = database("sqlite:///" + empty.as_posix())
+    assert "projects" in inspect(engine).get_table_names()
+    assert not (tmp_path / "backups").exists()
+    engine.dispose()
+
+    legacy = tmp_path / "legacy.sqlite"
+    with sqlite3.connect(legacy) as db:
+        db.execute("CREATE TABLE projects (id VARCHAR(36) PRIMARY KEY, name TEXT, description TEXT, repository TEXT, created_at TEXT)")
+        db.execute("INSERT INTO projects VALUES ('old', '旧项目', '说明', '', '2025')")
+    from intentflow_core import models
+    original_migrate = models._migrate
+
+    def interrupted(bind):
+        original_migrate(bind)
+        raise RuntimeError("simulated interruption")
+
+    monkeypatch.setattr(models, "_migrate", interrupted)
+    with pytest.raises(DatabaseMigrationError, match="未保留半完成结构"):
+        database("sqlite:///" + legacy.as_posix(), allow_migration=True)
+    with sqlite3.connect(legacy) as db:
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert db.execute("SELECT name FROM projects").fetchone()[0] == "旧项目"
+        assert not db.execute("SELECT name FROM sqlite_master WHERE name='project_version_state'").fetchone()
+
+
+def test_backup_failure_does_not_modify_legacy_database(tmp_path, monkeypatch):
+    legacy = tmp_path / "backup-failure.sqlite"
+    with sqlite3.connect(legacy) as db:
+        db.execute("CREATE TABLE projects (id VARCHAR(36) PRIMARY KEY, name TEXT, description TEXT, repository TEXT, created_at TEXT)")
+        db.execute("INSERT INTO projects VALUES ('old', '旧项目', '说明', '', '2025')")
+    before = legacy.read_bytes()
+    from intentflow_core import models
+
+    def fail_backup(source, destination):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(models, "_backup_sqlite", fail_backup)
+    with pytest.raises(DatabaseMigrationError):
+        database("sqlite:///" + legacy.as_posix(), allow_migration=True)
+    assert legacy.read_bytes() == before
+    assert not (tmp_path / "backups").exists()
+
+
+def test_nonempty_partial_schema_is_not_treated_as_a_new_database(tmp_path):
+    partial = tmp_path / "partial.sqlite"
+    with sqlite3.connect(partial) as db:
+        db.execute("CREATE TABLE unexpected_existing_data (value TEXT)")
+        db.execute("INSERT INTO unexpected_existing_data VALUES ('keep')")
+    before = partial.read_bytes()
+    with pytest.raises(DatabaseMigrationRequired):
+        database("sqlite:///" + partial.as_posix())
+    assert partial.read_bytes() == before
+
+
+def test_repository_path_repair_requires_explicit_authorization(tmp_path):
+    data = tmp_path / "data"
+    current = data / "repositories" / "project-a"
+    current.mkdir(parents=True)
+    url = "sqlite:///" + (tmp_path / "paths.sqlite").as_posix()
+    engine, factory = database(url)
+    with factory.begin() as session:
+        session.add(Project(id="project-a", name="路径测试",
+                            repository="Z:/moved/repositories/project-a"))
+    engine.dispose()
+
+    application = create_app(url, data)
+    assert application.state.repository_paths == {
+        "repair_candidates": 1, "repaired": 0, "automatic_repair": False,
+    }
+    with factory() as session:
+        assert session.get(Project, "project-a").repository.startswith("Z:")
+    application.state.engine.dispose()
+
+    allowed = create_app(url, data, allow_repository_path_repair=True)
+    assert allowed.state.repository_paths == {
+        "repair_candidates": 1, "repaired": 1, "automatic_repair": True,
+    }
+    with factory() as session:
+        assert Path(session.get(Project, "project-a").repository) == current
+    allowed.state.engine.dispose()
+
+
+def test_api_module_exposes_lazy_app_without_initializing_default_data(tmp_path, monkeypatch):
+    target = tmp_path / "import-only"
+    monkeypatch.setenv("INTENTFLOW_DATA_DIR", str(target))
+    module = importlib.reload(importlib.import_module("apps.api.main"))
+    assert module.app._app is None
+    assert not target.exists()
+    with TestClient(module.app) as lazy_client:
+        assert lazy_client.get("/api/health").status_code == 200
+    assert target.is_dir()
+    module.app._get().state.engine.dispose()
 
 
 def test_prototype_capacity_cancel_approval_and_waitlist():

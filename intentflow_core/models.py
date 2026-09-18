@@ -1,7 +1,12 @@
 """SQLAlchemy persistence; immutable versioned objects and explicit provenance."""
 import uuid
+import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
+from pathlib import Path
+
 from sqlalchemy import JSON, String, Text, ForeignKey, Integer, UniqueConstraint, create_engine, inspect, text, event
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 def uid():
@@ -175,44 +180,129 @@ for _record in (Revision, Baseline, Iteration, TypedRelation, EngineeringEvent, 
     event.listen(_record, "before_update", _immutable)
     event.listen(_record, "before_delete", _immutable)
 
-def _migrate(engine):
-    """Small built-in migration for V0.2 local databases."""
-    existing = inspect(engine).get_table_names()
+_ADDITIVE_COLUMNS = {
+    "projects": {"source_type": "VARCHAR(30) NOT NULL DEFAULT 'blank'", "details": "JSON NOT NULL DEFAULT '{}'"},
+    "artifacts": {"status": "VARCHAR(30) NOT NULL DEFAULT 'CONFIRMED'", "workflow_step": "VARCHAR(50) NOT NULL DEFAULT ''"},
+    "skill_runs": {"workflow_step": "VARCHAR(50) NOT NULL DEFAULT ''"},
+}
+
+
+class DatabaseMigrationRequired(RuntimeError):
+    """An existing database needs an explicitly authorised schema upgrade."""
+
+
+class DatabaseMigrationError(RuntimeError):
+    """A database upgrade could not complete safely."""
+
+
+def _schema_gaps(bind):
+    inspector = inspect(bind)
+    existing = set(inspector.get_table_names())
+    if not existing:
+        return {"tables": [], "columns": {}}
+    missing_tables = sorted(set(Base.metadata.tables) - existing)
+    missing_columns = {}
+    for table, columns in _ADDITIVE_COLUMNS.items():
+        if table not in existing:
+            continue
+        found = {column["name"] for column in inspector.get_columns(table)}
+        absent = sorted(set(columns) - found)
+        if absent:
+            missing_columns[table] = absent
+    return {"tables": missing_tables, "columns": missing_columns}
+
+
+def _migrate(bind):
+    """Apply the small additive migration inside the caller's transaction."""
+    existing = inspect(bind).get_table_names()
     if "projects" not in existing:
         return
-    additions = {
-        "projects": {"source_type": "VARCHAR(30) NOT NULL DEFAULT 'blank'", "details": "JSON NOT NULL DEFAULT '{}'"},
-        "artifacts": {"status": "VARCHAR(30) NOT NULL DEFAULT 'CONFIRMED'", "workflow_step": "VARCHAR(50) NOT NULL DEFAULT ''"},
-        "skill_runs": {"workflow_step": "VARCHAR(50) NOT NULL DEFAULT ''"},
-    }
-    with engine.begin() as connection:
-        for table, columns in additions.items():
-            found = {column["name"] for column in inspect(engine).get_columns(table)}
-            for name, ddl in columns.items():
-                if name not in found:
-                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+    for table, columns in _ADDITIVE_COLUMNS.items():
+        if table not in existing:
+            continue
+        found = {column["name"] for column in inspect(bind).get_columns(table)}
+        for name, ddl in columns.items():
+            if name not in found:
+                bind.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
 
-def database(url):
+
+def _sqlite_path(url):
+    parsed = make_url(url)
+    if not parsed.drivername.startswith("sqlite") or not parsed.database or parsed.database == ":memory:":
+        return None
+    return Path(parsed.database).expanduser().resolve()
+
+
+def _backup_sqlite(source, destination):
+    """Create and verify a backup without leaving a partial backup file."""
+    partial = destination.with_suffix(destination.suffix + ".partial")
+    try:
+        with closing(sqlite3.connect(f"file:{source.as_posix()}?mode=ro", uri=True)) as original, \
+                closing(sqlite3.connect(partial)) as copy:
+            original.backup(copy)
+            if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise DatabaseMigrationError("数据库备份校验失败，已停止升级")
+        partial.replace(destination)
+    except Exception:
+        partial.unlink(missing_ok=True)
+        raise
+
+
+def _restore_sqlite(source, backup):
+    """Restore the pre-upgrade image after a failed migration."""
+    with closing(sqlite3.connect(backup)) as original, closing(sqlite3.connect(source)) as restored:
+        original.backup(restored)
+        if restored.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise DatabaseMigrationError("数据库升级失败，且自动恢复后的完整性校验未通过")
+
+
+def database(url, *, allow_migration=False):
+    """Open the database, requiring explicit consent before upgrading an old schema."""
+    source = _sqlite_path(url)
+    source_existed = bool(source and source.is_file())
     engine = create_engine(url, connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
-    # Back up an existing SQLite database BEFORE the first additive V2 migration.
-    # The online SQLite backup API includes committed WAL data; copying the main
-    # file alone is not a reliable backup of an open database.
-    tables = inspect(engine).get_table_names()
-    if "projects" in tables and "project_version_state" not in tables:
-        from pathlib import Path
-        import sqlite3
-        path = engine.url.database
-        if engine.dialect.name == "sqlite" and path and path != ":memory:":
-            source = Path(path).resolve()
+    backup = None
+    backup_directory_created = False
+    try:
+        gaps = _schema_gaps(engine)
+        migration_required = bool(gaps["tables"] or gaps["columns"])
+        if migration_required and not allow_migration:
+            raise DatabaseMigrationRequired(
+                "现有数据库需要升级；请先备份并显式设置 INTENTFLOW_ALLOW_DATABASE_MIGRATION=1"
+            )
+        if migration_required and source is not None:
             backups = source.parent / "backups"
+            backup_directory_created = not backups.exists()
             backups.mkdir(parents=True, exist_ok=True)
             backup = backups / (source.name + ".pre-v2-" + uid() + ".sqlite")
-            with sqlite3.connect(source) as original, sqlite3.connect(backup) as copy:
-                original.backup(copy)
-                if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                    raise ValueError("数据库备份校验失败，已停止升级")
-    Base.metadata.create_all(engine)
-    _migrate(engine)
+            _backup_sqlite(source, backup)
+        with engine.begin() as connection:
+            Base.metadata.create_all(connection)
+            _migrate(connection)
+    except DatabaseMigrationRequired:
+        engine.dispose()
+        raise
+    except Exception as exc:
+        engine.dispose()
+        if backup is not None and backup.is_file() and source is not None:
+            try:
+                _restore_sqlite(source, backup)
+            except Exception as restore_exc:
+                raise DatabaseMigrationError(
+                    f"数据库升级失败，自动恢复也失败；原始备份保留在 {backup}"
+                ) from restore_exc
+        elif source is not None and not source_existed:
+            source.unlink(missing_ok=True)
+            Path(str(source) + "-wal").unlink(missing_ok=True)
+            Path(str(source) + "-shm").unlink(missing_ok=True)
+        if backup_directory_created and backup is not None and not backup.exists():
+            try:
+                backup.parent.rmdir()
+            except OSError:
+                pass
+        if isinstance(exc, DatabaseMigrationError):
+            raise
+        raise DatabaseMigrationError("数据库初始化或升级失败，未保留半完成结构") from exc
     return engine, sessionmaker(engine, expire_on_commit=False)
 
 def serialize(obj):
