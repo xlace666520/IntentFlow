@@ -1,8 +1,13 @@
 """Local deterministic OpenAI-compatible server fixture for browser AI E2E."""
 import json
+import os
 import tempfile
 from pathlib import Path
 import httpx
+_tmp=Path(tempfile.mkdtemp(prefix="intentflow-e2e-"))
+# Importing the module creates its default app too. Keep that incidental app
+# away from the user's live database, as well as the actual browser fixture.
+os.environ.setdefault("INTENTFLOW_DATA_DIR", str(_tmp / "incidental-app"))
 from apps.api.main import create_app
 
 CONTEXT={"stakeholders":["students"],"system_boundary":"campus enrollment","core_modules":["enrollment"],"business_objects":["activity","member"],"repository_structure":["enrollment.py","tests/"],"workflow":"browse then enroll","constraints":["preserve auth"],"unknown_questions":["peak concurrency"]}
@@ -19,5 +24,4 @@ def handler(request:httpx.Request):
         output=CONTEXT if '"stakeholders"' in system else PROBLEM if '"problem_statement"' in system else SPEC if '"user_need"' in system else INTENT if '"allowed_scope"' in system else OUTCOME
     return httpx.Response(200,json={"choices":[{"message":{"content":json.dumps(output)}}]})
 
-_tmp=Path(tempfile.mkdtemp(prefix="intentflow-e2e-"))
 app=create_app("sqlite:///"+(_tmp/"db.sqlite").as_posix(),_tmp/"data",httpx.Client(transport=httpx.MockTransport(handler)))

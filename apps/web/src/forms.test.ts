@@ -1,6 +1,10 @@
 import {describe,it,expect} from 'vitest'
-import {decodeField,encodeField} from './forms'
+import {decodeField,encodeField,editableFields} from './forms'
 describe('human wizard values',()=>{
+ it('shows the acceptance alias once without dropping a standalone criterion',()=>{
+  expect(editableFields({properties:{acceptance:{},acceptance_criteria:{},goal:{}}}).map(([key])=>key)).toEqual(['acceptance','goal'])
+  expect(editableFields({properties:{acceptance_criteria:{}}}).map(([key])=>key)).toEqual(['acceptance_criteria'])
+ })
  it('preserves command argument arrays and spaces',()=>{
   const schema={type:'array',items:{type:'array'}}
   const commands=[['{python}','-m','unittest'],['tool','a b']]

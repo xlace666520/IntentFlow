@@ -93,11 +93,13 @@ def verify(root, baseline, final, contract):
         for level, command, clause in commands:
             argv = [sys.executable if value == "{python}" else value for value in command]
             try:
-                proc = subprocess.run(argv, cwd=snapshot, shell=False, capture_output=True,
-                                      encoding="utf-8", errors="replace", timeout=60,
-                                      env={**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"})
-                result = {"command": command, "exit_code": proc.returncode,
-                          "output": (proc.stdout + proc.stderr)[-16000:]}
+                from adapters.execution import bounded_run
+                import threading
+                execution = bounded_run(argv, snapshot, threading.Event(), timeout=60)
+                empty = "Ran 0 tests" in execution["output"] or "no tests ran" in execution["output"].lower()
+                result = {"command": command, "exit_code": execution["exit_code"]
+                          if execution["execution_status"] == "FINISHED" and not empty else -1,
+                          "output": execution["output"][-16000:], "execution_status": execution["execution_status"]}
             except (OSError, subprocess.TimeoutExpired) as exc:
                 result = {"command": command, "exit_code": -1, "output": str(exc)}
             report[level].append(result)

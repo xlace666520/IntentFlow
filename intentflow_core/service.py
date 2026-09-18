@@ -13,10 +13,38 @@ from intentflow_core.projects import import_manifest
 from intentflow_core.workflow.input_builder import build
 from intentflow_core.workflow.readiness import workflow_state
 from intentflow_core.workflow.next_action import describe
+from intentflow_core.versioning import Versioning, VersionConflict
 
 KINDS = {"Evidence", "Context", "Problem", "Requirement", "ChangeProposal", "Specification",
          "EngineeringIntent", "ChangeRecord", "Verification", "RuntimeEvidence",
          "EngineeringEvaluation", "CandidateProblem", "VerificationPlan"}
+
+DEFAULT_ITERATION_PLAN = [
+    {"number": 1, "title": "最小可用原型", "goal": "用最小范围跑通核心业务流程，交付可演示、可验证的版本。"},
+    {"number": 2, "title": "前向部署与用户访谈", "goal": "把原型交给目标用户试用，通过访谈记录真实阻力、误解与新增需求。"},
+    {"number": 3, "title": "从数据中获取需求", "goal": "分析运行指标、用户行为与异常数据，用证据确定下一批需求。"},
+    {"number": 4, "title": "运行与维护", "goal": "处理业务变更、故障、性能与持续维护，并形成后续迭代计划。"},
+]
+
+
+def iteration_plan(count=4, length_weeks=2, goals=None):
+    """Create a project-level agile delivery plan with four required foundation rounds."""
+    count = max(4, min(int(count or 4), 8))
+    length_weeks = max(1, min(int(length_weeks or 2), 4))
+    supplied = [str(item).strip() for item in (goals or [])]
+    rounds = []
+    for index in range(count):
+        if index < len(DEFAULT_ITERATION_PLAN):
+            item = dict(DEFAULT_ITERATION_PLAN[index])
+        else:
+            item = {"number": index + 1, "title": f"持续改进 {index + 1}",
+                    "goal": "根据上一轮反馈与运行证据，交付下一项可验证改进。"}
+        if index < len(supplied) and supplied[index]:
+            item["goal"] = supplied[index][:1000]
+        item["length_weeks"] = length_weeks
+        rounds.append(item)
+    return {"method": "agile", "current_iteration": 1, "iteration_count": count,
+            "length_weeks": length_weeks, "iterations": rounds}
 
 def _normalize_output(skill_id, value):
     """Accept V0.2 drafts while storing the richer V1.0 contract."""
@@ -67,13 +95,19 @@ class Service:
                        sources=list(sources), actor=actor, workflow_step=workflow_step)
         self.s.add(obj)
         self.s.flush()
+        Versioning(self.s).record_artifact(obj)
         return obj
 
     def create_project(self, name, description="", mode="blank", repo_path="", *, branch="",
                        base_commit="HEAD", problem_statement="", raw_materials=None,
-                       manifest_path="", ai=None):
+                       manifest_path="", ai=None, iteration_count=4,
+                       iteration_length_weeks=2, iteration_goals=None):
+        agile = iteration_plan(iteration_count, iteration_length_weeks, iteration_goals)
+        if mode == "property":
+            from intentflow_core.property_case import create_property
+            return create_property(self, name, description, ai, agile)
         repo = ""
-        details = {}
+        details = {"agile": agile}
         source_type = "benchmark" if mode == "case" else mode
         imported_materials = list(raw_materials or [])
         if mode in {"git", "blank"} and repo_path:
@@ -144,6 +178,7 @@ class Service:
         p = Project(name=name, description=description, repository=repo, source_type=source_type, details=details)
         self.s.add(p)
         self.s.flush()
+        Versioning(self.s).ensure(p.id)
         if mode == "case":
             material_titles = {"interview-notes.md": "访谈记录", "operation-records.csv": "运营记录",
                                "runtime-log.txt": "运行日志", "user-feedback.md": "用户反馈"}
@@ -174,7 +209,19 @@ class Service:
 
     def project_context(self, project_id):
         p = self.project(project_id)
-        return {"project": serialize(p), "repository": context(p.repository) if p.repository else {}}
+        state = Versioning(self.s).ensure(project_id)
+        return {"project": serialize(p), "repository": context(p.repository) if p.repository else {},
+                "engineering": {"objects": Versioning(self.s).objects(project_id),
+                    "boundary": "已人工确认的结构化规则与设计约束；模型建议不得直接改变它们"},
+                "version_basis": {"baseline_id": state.baseline_id, "iteration_id": state.iteration_id}}
+
+    def update_project_description(self, project_id, description):
+        project = self.project(project_id)
+        project.description = description.strip()
+        if not project.description:
+            raise ValueError("Project description is required")
+        self.s.flush()
+        return project
 
     def link_repository(self, project_id, path):
         p = self.project(project_id)
@@ -199,7 +246,7 @@ class Service:
             raise ValueError("AI assistance is unavailable; continue in manual mode")
         return create_provider(config, SecretStore(self.data_root / ".intentflow-secrets"), client)
 
-    def start_workflow_skill(self, project_id, step_id, mode=None, provider=None):
+    def start_workflow_skill(self, project_id, step_id, mode=None, provider=None, defer=False):
         assembled = build(self, project_id, step_id)
         if not assembled["ready"]:
             raise ValueError("Missing workflow input: " + ", ".join(assembled["missing"]))
@@ -210,12 +257,15 @@ class Service:
         selected_mode = mode or ("llm" if configured else "manual")
         return self.start_skill(project_id, skill_id, [item["id"] for item in assembled["sources"]],
                                 selected_mode, provider or (self.project_provider(project_id) if selected_mode == "llm" else None),
-                                workflow_step=step_id, prebuilt=assembled)
+                                workflow_step=step_id, prebuilt=assembled, defer=defer)
 
     def start_skill(self, project_id, skill_id, sources, mode="manual", provider=None,
-                    workflow_step="", prebuilt=None):
+                    workflow_step="", prebuilt=None, defer=False):
         skill = load(skill_id)
         objects = [self.artifact(project_id, i) for i in dict.fromkeys(sources)]
+        current_ids = {o.id for o in Versioning(self.s).current_artifacts(project_id)}
+        if any(o.id not in current_ids for o in objects):
+            raise VersionConflict("所选正式产物属于旧轮次，请使用当前轮次的资料")
         kinds = {o.kind for o in objects}
         required = skill["requires_sources"]
         if skill_id == "evidence-analysis":
@@ -231,19 +281,25 @@ class Service:
             raise ValueError("Unknown skill mode")
         suggestion = {}
         rationale = ""
+        if mode == "manual" and self.project(project_id).details.get("example_kind") == "property-management":
+            from intentflow_core.property_case import reference_draft
+            suggestion = reference_draft(skill_id, self, project_id)
+            validate(skill["output_schema"], suggestion)
+            inputs["draft_source"] = "案例参考草稿，需逐项核对后确认"
         if mode == "llm":
             if provider is None:
                 raise ValueError("No LLM configured; manual mode is fully available")
-            response = provider.suggest(skill, inputs)
-            suggestion, rationale = response if isinstance(response, tuple) else (response, "")
-            suggestion = _normalize_output(skill_id, suggestion)
-            validate(skill["output_schema"], suggestion)
+            if not defer:
+                response = provider.suggest(skill, inputs)
+                suggestion, rationale = response if isinstance(response, tuple) else (response, "")
+                suggestion = _normalize_output(skill_id, suggestion)
+                validate(skill["output_schema"], suggestion)
         run = SkillRun(project_id=project_id, skill_id=skill_id, version=skill["version"],
                        mode=mode, sources=[o.id for o in objects], inputs=inputs, suggestion=suggestion,
-                       workflow_step=workflow_step)
+                       workflow_step=workflow_step, status="GENERATING" if defer and mode == "llm" else "DRAFT")
         self.s.add(run)
         self.s.flush()
-        if mode == "llm":
+        if mode == "llm" and not defer:
             identity = getattr(provider, "identity", None)
             snapshot = json.dumps(inputs, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
             self.s.add(AISuggestion(project_id=project_id, workflow_step=workflow_step or skill_id,
@@ -252,6 +308,23 @@ class Service:
                                     input_snapshot_hash=hashlib.sha256(snapshot).hexdigest(), output=suggestion,
                                     rationale=rationale, status="GENERATED"))
             self.s.flush()
+        return run
+
+    def complete_suggestion(self, project_id, run_id, response, provider):
+        run = self.s.get(SkillRun, run_id)
+        if not run or run.project_id != project_id or run.status != "GENERATING":
+            raise VersionConflict("候选生成任务已经中断或处理")
+        suggestion, rationale = response if isinstance(response, tuple) else (response, "")
+        suggestion = _normalize_output(run.skill_id, suggestion)
+        validate(load(run.skill_id)["output_schema"], suggestion)
+        run.suggestion, run.status = suggestion, "DRAFT"
+        identity = getattr(provider, "identity", None)
+        snapshot = json.dumps(run.inputs, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+        self.s.add(AISuggestion(project_id=project_id, workflow_step=run.workflow_step or run.skill_id,
+            skill_run_id=run.id, provider=getattr(identity, "provider", "configured"),
+            model=getattr(identity, "model", "configured"), input_snapshot_hash=hashlib.sha256(snapshot).hexdigest(),
+            output=suggestion, rationale=rationale, status="GENERATED"))
+        self.s.flush()
         return run
 
     def evaluation_preview(self, project_id, objects):
@@ -296,6 +369,10 @@ class Service:
             return []
         if decision != "accept":
             raise ValueError("Review decision must be accept or reject")
+        basis = run.inputs.get("project_context", {}).get("version_basis")
+        current = Versioning(self.s).ensure(project_id)
+        if (basis and basis.get("iteration_id") != current.iteration_id) or (not basis and current.generation > 0):
+            raise VersionConflict("这份候选生成后需求版本已变化，请重新分析并确认")
         skill = load(run.skill_id)
         if len(checklist) != len(skill["checklist"]) or not all(checklist):
             raise ValueError("Complete all human review checks")
@@ -440,7 +517,15 @@ class Service:
         return {"changed": True, "commit": commit(root, "HEAD")}
 
     def submit_change(self, project_id, change_id, final_ref):
+        prepared = self.prepare_change(project_id, change_id, final_ref)
+        result = verify(prepared["repository"], prepared["baseline_commit"], prepared["final_commit"], prepared["contract"])
+        return self.complete_change(project_id, change_id, prepared, result)
+
+    def prepare_change(self, project_id, change_id, final_ref):
         change = self.artifact(project_id, change_id, "ChangeRecord")
+        v = Versioning(self.s)
+        if change.id not in {o.id for o in v.current_artifacts(project_id)}:
+            raise VersionConflict("变更合同属于旧轮次，请在当前轮次重新确认")
         if change.data["status"] != "OPEN":
             raise ValueError("Change already submitted; begin a new change")
         claimed = self.s.execute(update(Artifact).where(
@@ -450,7 +535,16 @@ class Service:
             raise ValueError("Change is already being verified")
         p = self.project(project_id)
         intent = self.artifact(project_id, change.sources[0], "EngineeringIntent")
-        result = verify(p.repository, change.data["baseline_commit"], final_ref, intent.data)
+        return {"repository": p.repository, "baseline_commit": change.data["baseline_commit"],
+                "final_commit": commit(repository(p.repository), final_ref), "contract": intent.data,
+                "iteration_id": v.ensure(project_id).iteration_id}
+
+    def complete_change(self, project_id, change_id, prepared, result):
+        change = self.artifact(project_id, change_id, "ChangeRecord")
+        if change.data["status"] != "VERIFYING":
+            raise VersionConflict("验证任务已中断或被处理")
+        if Versioning(self.s).ensure(project_id).iteration_id != prepared["iteration_id"]:
+            raise VersionConflict("执行过程中需求已变化，本次结果不能恢复当前轮次结论")
         result["traceability"] = list(change.sources)
         change.data = {**change.data, "final_commit": result["final_commit"], "status": "VERIFIED"}
         return self.put(project_id, "Verification", "版本与测试：" + ("通过" if result["status"] == "PASS" else "拒绝"),

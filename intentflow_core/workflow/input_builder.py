@@ -5,9 +5,8 @@ from .steps import step
 from .trace import ancestors
 
 def _all(service, project_id):
-    return list(service.s.scalars(
-        select(Artifact).where(Artifact.project_id == project_id).order_by(Artifact.created_at, Artifact.id)
-    ))
+    from intentflow_core.versioning import Versioning
+    return Versioning(service.s).current_artifacts(project_id)
 
 def _latest(objects, kind, predicate=lambda item: True):
     return next((item for item in reversed(objects) if item.kind == kind and item.status == "CONFIRMED" and predicate(item)), None)

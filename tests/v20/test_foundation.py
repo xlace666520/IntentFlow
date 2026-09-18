@@ -1,0 +1,224 @@
+"""V1.1/V1.2 acceptance: historic facts survive; stale approvals cannot pass."""
+import sqlite3
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from apps.api.main import create_app
+from intentflow_core.models import Artifact, Baseline, Revision, database
+from intentflow_core.service import Service
+from intentflow_core.versioning import Versioning
+from intentflow_core.behavior import transition
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def client(tmp_path):
+    app = create_app("sqlite:///" + (tmp_path / "test.sqlite").as_posix(), tmp_path / "data")
+    with TestClient(app) as value:
+        yield value
+
+
+def project(client):
+    response = client.post("/api/projects", json={"name": "版本测试", "description": "已有项目"})
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def test_v21_project_description_can_unblock_first_stage(client):
+    created = client.post("/api/projects", json={"name": "待补说明", "mode": "blank"}).json()
+    pid = created["id"]
+    assert not client.get(f"/api/projects/{pid}/workflow/project-context/input").json()["ready"]
+    updated = client.patch(f"/api/projects/{pid}", json={"description": "面向学生的预约流程改进"})
+    assert updated.status_code == 200
+    assert updated.json()["description"] == "面向学生的预约流程改进"
+    assert client.get(f"/api/projects/{pid}/workflow/project-context/input").json()["ready"]
+    assert client.patch(f"/api/projects/{pid}", json={"description": "  "}).status_code == 400
+
+
+def test_projects_have_configurable_agile_plan_with_four_round_minimum(client):
+    created = client.post("/api/projects", json={"name": "敏捷计划", "mode": "blank",
+        "iteration_count": 6, "iteration_length_weeks": 3,
+        "iteration_goals": ["先验证核心价值"]}).json()
+    agile = created["details"]["agile"]
+    assert agile["method"] == "agile"
+    assert agile["iteration_count"] == 6
+    assert agile["length_weeks"] == 3
+    assert agile["iterations"][0]["goal"] == "先验证核心价值"
+    assert [item["title"] for item in agile["iterations"][:4]] == [
+        "最小可用原型", "前向部署与用户访谈", "从数据中获取需求", "运行与维护"]
+    assert client.post("/api/projects", json={"name": "轮数不足", "iteration_count": 3}).status_code == 422
+
+
+def test_health_reports_v3(client):
+    health = client.get("/api/health").json()
+    assert health["version"] == "3.0.0"
+    assert health["release_stage"] == "local-release"
+
+
+def workspace(client, pid):
+    return client.get(f"/api/projects/{pid}/engineering").json()
+
+
+def change(client, pid, bid, content=None, oid=None):
+    return client.post(f"/api/projects/{pid}/engineering/confirm", json={
+        "expected_baseline_id": bid, "confirmed": True, "title": "确认报名规则",
+        "changes": [{"id": oid, "kind": "RULE", "title": "报名规则",
+                     "content": content or {"domain": "campus", "capacity": 2}}]})
+
+
+def test_revision_history_and_stale_confirmation(client):
+    pid = project(client)
+    old = workspace(client, pid)
+    response = change(client, pid, old["baseline_id"])
+    assert response.status_code == 200, response.text
+    current = workspace(client, pid)
+    oid = current["objects"][0]["id"]
+    assert current["generation"] == 1
+    assert change(client, pid, old["baseline_id"]).status_code == 409
+    assert len(workspace(client, pid)["objects"]) == 1
+    response = change(client, pid, current["baseline_id"], {"domain": "campus", "capacity": 3}, oid)
+    assert response.status_code == 200, response.text
+    history = client.get(f"/api/projects/{pid}/engineering/objects/{oid}/history").json()
+    assert [r["content"]["capacity"] for r in history] == [2, 3]
+    assert history[1]["parent_id"] == history[0]["id"]
+
+
+def test_cross_project_and_malformed_batch_roll_back(client):
+    a, b = project(client), project(client)
+    assert change(client, a, workspace(client, a)["baseline_id"]).status_code == 200
+    astate, bstate = workspace(client, a), workspace(client, b)
+    oid = astate["objects"][0]["id"]
+    assert change(client, b, bstate["baseline_id"], oid=oid).status_code == 400
+    assert client.get(f"/api/projects/{b}/engineering/objects/{oid}/history").status_code == 400
+    response = client.post(f"/api/projects/{a}/engineering/confirm", json={
+        "expected_baseline_id": astate["baseline_id"], "confirmed": True, "title": "原子批次",
+        "changes": [{"kind": "RULE", "title": "正常", "content": {"domain": "campus", "capacity": 5}},
+                    {"kind": "RULE", "title": "错误", "content": {"domain": "campus", "capacity": -1}}]})
+    assert response.status_code == 400
+    assert workspace(client, a)["baseline_id"] == astate["baseline_id"]
+    assert len(workspace(client, a)["objects"]) == 1
+
+
+def test_draft_cancel_and_expired_draft_do_not_change_baseline(client):
+    pid = project(client)
+    base = workspace(client, pid)["baseline_id"]
+    body = {"expected_baseline_id": base, "title": "候选", "changes": [
+        {"kind": "RULE", "title": "规则", "content": {"domain": "inventory", "capacity": 5}}]}
+    draft = client.post(f"/api/projects/{pid}/engineering/drafts", json=body).json()
+    assert workspace(client, pid)["baseline_id"] == base
+    assert client.post(f"/api/projects/{pid}/engineering/drafts/{draft['id']}/cancel").status_code == 200
+    assert workspace(client, pid)["objects"] == []
+    draft = client.post(f"/api/projects/{pid}/engineering/drafts", json=body).json()
+    assert change(client, pid, base).status_code == 200
+    assert client.post(f"/api/projects/{pid}/engineering/drafts/{draft['id']}/confirm", json={
+        "expected_baseline_id": base, "confirmed": True}).status_code == 409
+
+
+def test_old_outputs_do_not_complete_new_iteration(tmp_path):
+    engine, factory = database("sqlite:///" + (tmp_path / "workflow.sqlite").as_posix())
+    with factory.begin() as s:
+        service = Service(s, tmp_path / "data", ROOT)
+        p = service.create_project("项目", "说明")
+        service.put(p.id, "Context", "上下文", {})
+        service.put(p.id, "Problem", "问题", {})
+        service.put(p.id, "Specification", "需求", {})
+        before = service.workflow(p.id)
+        assert next(x for x in before["steps"] if x["id"] == "specification")["status"] == "completed"
+        v = Versioning(s)
+        v.confirm(p.id, v.ensure(p.id).baseline_id, [{"kind": "RULE", "title": "规则",
+                  "content": {"domain": "campus", "capacity": 2}}], "新轮次")
+        after = service.workflow(p.id)
+        assert next(x for x in after["steps"] if x["id"] == "specification")["status"] == "blocked"
+        assert len(list(s.scalars(select(Artifact)))) == 3
+        assert next(x for x in after["steps"] if x["id"] == "project-context")["status"] == "completed"
+    engine.dispose()
+
+
+def test_formal_revision_and_baseline_are_immutable(tmp_path):
+    engine, factory = database("sqlite:///" + (tmp_path / "immutable.sqlite").as_posix())
+    with factory.begin() as s:
+        svc = Service(s, tmp_path, ROOT)
+        p = svc.create_project("不可变", "说明")
+        svc.put(p.id, "Evidence", "证据", {"content": "真实事实"})
+    for model in (Revision, Baseline):
+        with pytest.raises(ValueError, match="不可覆盖"):
+            with factory.begin() as s:
+                row = s.scalars(select(model)).first()
+                row.title = "覆盖旧内容"
+    engine.dispose()
+
+
+def test_legacy_sqlite_backup_precedes_schema_upgrade(tmp_path):
+    path = tmp_path / "old.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE projects (id VARCHAR(36) PRIMARY KEY, name TEXT, description TEXT, repository TEXT, created_at TEXT)")
+        db.execute("INSERT INTO projects VALUES ('old', '旧项目', '说明', '', '2025')")
+    engine, factory = database("sqlite:///" + path.as_posix())
+    backups = list((tmp_path / "backups").glob("*.sqlite"))
+    assert len(backups) == 1
+    with sqlite3.connect(backups[0]) as db:
+        assert db.execute("SELECT name FROM projects").fetchone()[0] == "旧项目"
+        assert not db.execute("SELECT name FROM sqlite_master WHERE name='project_version_state'").fetchone()
+    with factory.begin() as s:
+        assert Versioning(s).ensure("old").generation == 0
+    engine.dispose()
+    engine2, _ = database("sqlite:///" + path.as_posix())
+    assert len(list((tmp_path / "backups").glob("*.sqlite"))) == 1
+    engine2.dispose()
+
+
+def test_prototype_capacity_cancel_approval_and_waitlist():
+    rule = {"domain": "campus", "capacity": 1, "cancel_requires_approval": True, "waitlist_enabled": True}
+    state = transition(rule, {}, {"event": "enroll", "user": "甲"})["state"]
+    state = transition(rule, state, {"event": "enroll", "user": "乙"})["state"]
+    assert [e["status"] for e in state["entries"]] == ["enrolled", "waiting"]
+    state = transition(rule, state, {"event": "cancel", "user": "甲"})["state"]
+    assert [e["status"] for e in state["entries"]] == ["pending_cancel", "waiting"]
+    state = transition(rule, state, {"event": "approve", "user": "甲"})["state"]
+    assert [e["status"] for e in state["entries"]] == ["cancelled", "enrolled"]
+
+
+def test_inventory_quantity_and_reservation_boundaries():
+    rule = {"domain": "inventory", "capacity": 3}
+    state = transition(rule, {}, {"event": "enroll", "user": "甲", "quantity": 2})["state"]
+    assert not transition(rule, state, {"event": "enroll", "user": "乙", "quantity": 2})["accepted"]
+    rule = {"domain": "reservation", "capacity": 1}
+    state = transition(rule, {}, {"event": "enroll", "user": "甲", "start": 0, "end": 60})["state"]
+    assert transition(rule, state, {"event": "enroll", "user": "乙", "start": 60, "end": 120})["accepted"]
+    assert not transition(rule, state, {"event": "enroll", "user": "乙", "start": 59, "end": 120})["accepted"]
+
+
+def test_prototype_refresh_and_stale_session(client):
+    pid = project(client)
+    assert change(client, pid, workspace(client, pid)["baseline_id"]).status_code == 200
+    state = workspace(client, pid)
+    session = client.post(f"/api/projects/{pid}/engineering/prototypes", json={
+        "rule_id": state["objects"][0]["id"], "expected_baseline_id": state["baseline_id"]}).json()
+    url = f"/api/projects/{pid}/engineering/prototypes/{session['id']}/actions"
+    response = client.post(url, json={"event": "enroll", "user": "甲"})
+    assert response.status_code == 200, response.text
+    assert response.json()["outcome"]["evidence_type"] == "prototype_simulation"
+    saved = client.get(f"/api/projects/{pid}/engineering/drafts").json()
+    assert saved[0]["content"]["state"]["entries"][0]["user"] == "甲"
+    assert change(client, pid, state["baseline_id"], oid=state["objects"][0]["id"]).status_code == 200
+    assert client.post(url, json={"event": "cancel", "user": "甲"}).status_code == 409
+
+
+def test_concurrent_confirmations_publish_exactly_one_revision(client):
+    from concurrent.futures import ThreadPoolExecutor
+    pid = project(client)
+    assert change(client, pid, workspace(client, pid)["baseline_id"]).status_code == 200
+    state = workspace(client, pid)
+    oid = state["objects"][0]["id"]
+    def attempt(capacity):
+        return change(client, pid, state["baseline_id"], {"domain": "campus", "capacity": capacity}, oid).status_code
+    with ThreadPoolExecutor(2) as pool:
+        statuses = list(pool.map(attempt, [4, 5]))
+    assert sorted(statuses) == [200, 409]
+    history = client.get(f"/api/projects/{pid}/engineering/objects/{oid}/history").json()
+    assert [r["number"] for r in history] == [1, 2]
+    assert workspace(client, pid)["generation"] == 2

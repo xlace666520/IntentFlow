@@ -15,6 +15,9 @@ from skill_runtime import catalog
 from adapters.llm import public_catalog
 from adapters.llm.openai_compatible import OpenAICompatibleProvider
 from adapters.llm.providers import PROVIDERS
+from intentflow_core.versioning import VersionConflict, Versioning
+from apps.api.engineering import install_engineering
+from intentflow_core.release import VERSION, RELEASE_STAGE
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -24,7 +27,7 @@ class Strict(BaseModel):
 class NewProject(Strict):
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
-    mode: Literal["blank", "git", "case", "benchmark"] = "blank"
+    mode: Literal["blank", "git", "case", "property", "benchmark"] = "blank"
     repository: str = ""
     branch: str = ""
     base_commit: str = "HEAD"
@@ -35,6 +38,9 @@ class NewProject(Strict):
     ai_provider: Literal["bigmodel", "siliconflow"] = "bigmodel"
     ai_model: str = "glm-4-flash-250414"
     api_key: SecretStr | None = None
+    iteration_count: int = Field(default=4, ge=4, le=8)
+    iteration_length_weeks: int = Field(default=2, ge=1, le=4)
+    iteration_goals: list[str] = Field(default_factory=list, max_length=8)
 
 class EvidenceInput(Strict):
     title: str = Field(min_length=1, max_length=300)
@@ -49,6 +55,9 @@ class RuntimeInput(Strict):
 
 class RepositoryInput(Strict):
     repository: str = Field(min_length=1)
+
+class ProjectDescriptionInput(Strict):
+    description: str = Field(min_length=1, max_length=10000)
 
 class RunInput(Strict):
     skill_id: str
@@ -83,8 +92,16 @@ def create_app(url=None, data_root=None, provider_client=None):
     data = Path(data_root or os.environ.get("INTENTFLOW_DATA_DIR", ROOT / ".intentflow-data")).resolve()
     data.mkdir(parents=True, exist_ok=True)
     engine, factory = database(url or os.environ.get("INTENTFLOW_DATABASE_URL", "sqlite:///" + (data / "intentflow.db").as_posix()))
-    app = FastAPI(title="IntentFlow", version="1.0.0")
+    app = FastAPI(title="IntentFlow", version=VERSION)
     app.state.engine = engine
+
+    # Repository paths are stored as absolute paths, so moving or copying the project
+    # folder leaves every project pointing at the previous location. Re-point them before
+    # serving requests instead of failing later with "Repository directory does not exist".
+    from intentflow_core.projects import repair_repository_paths
+    repaired = repair_repository_paths(factory, data)
+    if repaired:
+        print(f"IntentFlow: repaired {repaired} stale repository path(s) under {data}")
 
     @app.middleware("http")
     async def local_origin(request: Request, call_next):
@@ -102,6 +119,10 @@ def create_app(url=None, data_root=None, provider_client=None):
     async def invalid(request, exc):
         return JSONResponse({"detail": str(exc)}, status_code=400)
 
+    @app.exception_handler(VersionConflict)
+    async def version_conflict(request, exc):
+        return JSONResponse({"detail": str(exc), "code": "STALE_BASELINE"}, status_code=409)
+
     @app.exception_handler(subprocess.TimeoutExpired)
     async def git_timeout(request, exc):
         return JSONResponse({"detail": "Git operation timed out; check repository size and accessibility"}, status_code=400)
@@ -116,7 +137,9 @@ def create_app(url=None, data_root=None, provider_client=None):
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "version": "1.0.0", "ai": "project-configured"}
+        return {"status": "ok", "application": "IntentFlow", "version": VERSION,
+                "release_stage": RELEASE_STAGE, "ai": "project-configured", "engineering_workspace": True,
+                "formal_hidden_evaluation": False}
 
     @app.get("/api/ai/providers")
     def ai_providers():
@@ -144,11 +167,17 @@ def create_app(url=None, data_root=None, provider_client=None):
         return operation(lambda svc: serialize(svc.create_project(body.name, body.description, body.mode,
             body.repository, branch=body.branch, base_commit=body.base_commit,
             problem_statement=body.problem_statement, raw_materials=body.raw_materials,
-            manifest_path=body.manifest_path, ai=ai)))
+            manifest_path=body.manifest_path, ai=ai, iteration_count=body.iteration_count,
+            iteration_length_weeks=body.iteration_length_weeks,
+            iteration_goals=body.iteration_goals)))
 
     @app.get("/api/projects/{pid}/context")
     def project_context(pid: str):
         return operation(lambda svc: svc.project_context(pid))
+
+    @app.patch("/api/projects/{pid}")
+    def update_project(pid: str, body: ProjectDescriptionInput):
+        return operation(lambda svc: serialize(svc.update_project_description(pid, body.description)))
 
     @app.post("/api/projects/{pid}/repository")
     def link_repository(pid: str, body: RepositoryInput):
@@ -158,7 +187,9 @@ def create_app(url=None, data_root=None, provider_client=None):
     def artifacts(pid: str):
         def run(svc):
             svc.project(pid)
-            return [serialize(o) for o in svc.s.scalars(select(Artifact).where(Artifact.project_id == pid).order_by(Artifact.created_at))]
+            current = {o.id for o in Versioning(svc.s).current_artifacts(pid)}
+            return [{**serialize(o), "current_iteration": o.id in current} for o in svc.s.scalars(
+                select(Artifact).where(Artifact.project_id == pid).order_by(Artifact.created_at))]
         return operation(run)
 
     @app.get("/api/projects/{pid}/workflow")
@@ -172,9 +203,25 @@ def create_app(url=None, data_root=None, provider_client=None):
     @app.post("/api/projects/{pid}/workflow/{step_id}/runs", status_code=201)
     def workflow_run(pid: str, step_id: str, body: WorkflowRunInput):
         def run(svc):
-            provider = svc.project_provider(pid, provider_client) if body.mode == "llm" else None
-            return serialize(svc.start_workflow_skill(pid, step_id, body.mode, provider))
-        return operation(run)
+            selected = body.mode or ("llm" if svc.project(pid).details.get("ai", {}).get("enabled") else "manual")
+            provider = svc.project_provider(pid, provider_client) if selected == "llm" else None
+            return serialize(svc.start_workflow_skill(pid, step_id, selected, provider, defer=True)), provider
+        return generate_outside_transaction(pid, run)
+
+    def generate_outside_transaction(pid, prepare):
+        item, provider = operation(prepare)
+        if item["mode"] != "llm":
+            return item
+        try:
+            from skill_runtime import load
+            response = provider.suggest(load(item["skill_id"]), item["inputs"])
+            return operation(lambda svc: serialize(svc.complete_suggestion(pid, item["id"], response, provider)))
+        except Exception:
+            with factory.begin() as s:
+                pending = s.get(SkillRun, item["id"])
+                if pending and pending.status == "GENERATING":
+                    pending.status = "ERROR"
+            raise
 
     @app.get("/api/projects/{pid}/traceability")
     def trace(pid: str):
@@ -204,8 +251,8 @@ def create_app(url=None, data_root=None, provider_client=None):
     def start_run(pid: str, body: RunInput):
         def run(svc):
             provider = svc.project_provider(pid, provider_client) if body.mode == "llm" else None
-            return serialize(svc.start_skill(pid, body.skill_id, body.sources, body.mode, provider))
-        return operation(run)
+            return serialize(svc.start_skill(pid, body.skill_id, body.sources, body.mode, provider, defer=True)), provider
+        return generate_outside_transaction(pid, run)
 
     @app.post("/api/projects/{pid}/runs/{rid}/review")
     def review(pid: str, rid: str, body: ReviewInput):
@@ -225,13 +272,28 @@ def create_app(url=None, data_root=None, provider_client=None):
 
     @app.post("/api/projects/{pid}/changes/{cid}/verify")
     def verify_change(pid: str, cid: str, body: SubmitInput):
-        return operation(lambda svc: serialize(svc.submit_change(pid, cid, body.final_commit)))
+        prepared = operation(lambda svc: svc.prepare_change(pid, cid, body.final_commit))
+        try:
+            from adapters.git import verify
+            result = verify(prepared["repository"], prepared["baseline_commit"], prepared["final_commit"], prepared["contract"])
+            return operation(lambda svc: serialize(svc.complete_change(pid, cid, prepared, result)))
+        except Exception:
+            with factory.begin() as s:
+                change = s.get(Artifact, cid)
+                if change and change.data.get("status") == "VERIFYING":
+                    change.data = {**change.data, "status": "OPEN"}
+            raise
 
     @app.post("/api/projects/{pid}/verification/explain")
     def explain(pid: str, body: ExplainInput):
         return operation(lambda svc: svc.explain_verification(pid, body.verification_id,
             svc.project_provider(pid, provider_client)))
 
+    install_engineering(app, factory, data, ROOT)
+    from apps.api.property_case import install_property_case
+    install_property_case(app, factory, data, ROOT)
+    from apps.api.learning import install_learning
+    install_learning(app, factory)
     dist = ROOT / "apps" / "web" / "dist"
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")

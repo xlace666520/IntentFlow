@@ -3,6 +3,8 @@ from .input_builder import build
 from .steps import STEPS
 
 def workflow_state(service, project_id):
+    from intentflow_core.versioning import Versioning
+    current_objects = Versioning(service.s).current_artifacts(project_id)
     states = []
     current = STEPS[-1].id
     first_ready = None
@@ -17,13 +19,9 @@ def workflow_state(service, project_id):
         completed = bool(output_kinds and any(
             source["kind"] in output_kinds for source in assembled["sources"]
         ))
-        # The latest output may be consumed and therefore not in input_builder; query project artifacts.
+        # Historic outputs never complete a new iteration.
         if output_kinds:
-            from sqlalchemy import select
-            from intentflow_core.models import Artifact
-            completed = service.s.scalar(select(Artifact.id).where(
-                Artifact.project_id == project_id, Artifact.kind.in_(output_kinds)
-            ).limit(1)) is not None
+            completed = any(obj.kind in output_kinds and obj.status == "CONFIRMED" for obj in current_objects)
         status = "completed" if completed else ("ready" if assembled["ready"] else "blocked")
         if first_ready is None and status == "ready":
             first_ready = definition.id
