@@ -32,7 +32,10 @@ def validate(source, destination):
         original.backup(copy)
         if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise ValueError("副本完整性校验失败，停止迁移")
-    engine, factory = database("sqlite:///" + destination.as_posix())
+    # The destination is a newly-created disposable copy. Explicitly authorize
+    # migration there; the source stays open read-only and is verified again
+    # below. Production startup must still require its separate opt-in flag.
+    engine, factory = database("sqlite:///" + destination.as_posix(), allow_migration=True)
     try:
         with factory.begin() as s:
             for pid in s.scalars(select(Project.id)):

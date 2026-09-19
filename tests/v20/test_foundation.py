@@ -181,6 +181,26 @@ def test_legacy_sqlite_backup_precedes_schema_upgrade(tmp_path):
     engine2.dispose()
 
 
+def test_migration_validation_runs_only_on_new_copy_and_preserves_source(tmp_path):
+    source = tmp_path / "source.sqlite"
+    destination = tmp_path / "migrated.sqlite"
+    with sqlite3.connect(source) as db:
+        db.execute("CREATE TABLE projects (id VARCHAR(36) PRIMARY KEY, name TEXT, description TEXT, repository TEXT, created_at TEXT)")
+        db.execute("INSERT INTO projects VALUES ('old', '旧项目', '说明', '', '2025')")
+    before = source.read_bytes()
+
+    from scripts.validate_v2_migration import validate
+    result = validate(source, destination)
+
+    assert result["status"] == "PASS"
+    assert result["source_unchanged"] is True
+    assert result["preserved_rows"] == {"projects": 1}
+    assert source.read_bytes() == before
+    with sqlite3.connect(destination) as db:
+        assert db.execute("SELECT name FROM projects").fetchone()[0] == "旧项目"
+        assert db.execute("SELECT name FROM sqlite_master WHERE name='project_version_state'").fetchone()
+
+
 def test_database_initialization_and_migration_failure_are_atomic(tmp_path, monkeypatch):
     empty = tmp_path / "empty.sqlite"
     engine, _ = database("sqlite:///" + empty.as_posix())

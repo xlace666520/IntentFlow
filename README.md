@@ -2,9 +2,20 @@
 
 当前应用为 IntentFlow V3（构建版本 `3.0.0`）。八个项目阶段贯通项目理解、证据分析、需求与原型、工程设计、代码变更、验证与复验、运行评估和过程复盘。
 
-打开首页即可选择已有项目，或创建校园报名、库存扣减、预约冲突案例。所有项目共用一个流程；规则与架构约束进入同一项目的分析上下文，运行观察绑定当前基线和真实复验证据。案例创建独立代码副本，不需要模型密钥；现有项目与密钥配置不会被替换。新版操作步骤、实施状态和后续里程碑统一记录在下面的学生指南中。
+打开首页即可选择已有项目，或创建物业管理完整示例、校园报名、库存扣减和预约冲突案例。所有项目共用一个流程；规则与架构约束进入同一项目的分析上下文，运行观察绑定当前基线和真实复验证据。案例创建独立代码副本，不需要模型密钥；现有项目与密钥配置不会被替换。当前功能与使用边界以 [IntentFlow V3 功能说明](docs/IntentFlow-V3-功能说明.md) 为准。
 
 IntentFlow 是一个本地工程工作台：AI 帮助理解和分析，Core 固化正式工程事实，Git 记录真实变化，确定性证据决定验证结果，Human 负责最终确认。
+
+## 版本口径
+
+| 名称 | 当前值 | 含义 |
+|---|---|---|
+| IntentFlow 产品代际 | V3 | 当前教学与工程工作台的产品代际 |
+| IntentFlow 应用构建版本 | `3.0.0` | API、前端包和本地启动器共同核对的应用版本 |
+| IntentFlow 工作流 | 八阶段 | 项目内流程结构，不是独立的软件包版本号 |
+| Specify CLI 软件包 | `1.0.5.dev0` | 仓库保留的上游 Spec Kit / Specify CLI 包版本，与 IntentFlow V3 独立 |
+
+分支名称不决定产品版本。`docs/IntentFlow-V1.0-操作手册.md`、`docs/IntentFlow-V2.0-开发计划.md` 和根 `CHANGELOG.md` 分别保存旧版 IntentFlow 或上游 Spec Kit 的历史语义，不代表当前 IntentFlow 应用版本。
 
 完整流程：
 
@@ -27,7 +38,7 @@ Windows 双击 `start-intentflow.cmd`，或运行：
 
 默认地址为 http://127.0.0.1:8765。`-CheckOnly` 只检查环境、依赖、构建和端口，不修复或启动服务。默认启动不会删除或重建 `.venv`、安装依赖、构建 Web、迁移数据库、修复仓库路径或停止已有进程；需要这些操作时，须按提示显式使用 `-AllowEnvironmentRepair`、`-AllowDependencyInstall`、`-AllowWebBuild`、`-AllowDatabaseMigration`、`-AllowRepositoryPathRepair` 或 `-AllowStopExisting`。未知程序占用端口时始终拒绝终止。保持启动窗口运行，按 Ctrl+C 停止。
 
-学生从理解 V1.0 到开发 V2.0，只需从这份 [学生指南（含逐步提示词、小版本与里程碑）](docs/IntentFlow-V2.0-开发计划.md) 开始。项目介绍、操作要点及原有 37 项开发任务已合并其中，每步都有可复制的 ChatGPT 提示词；不安排学习练习、考核或固定工期。日常使用的完整按钮说明仍保留在 [V1.0 中文操作手册](docs/IntentFlow-V1.0-操作手册.md)。
+应用数据默认保存在项目根目录的 `.intentflow-data`。可以使用 `-DataDirectory <目录>` 将应用数据定向到独立目录，并使用 `-LogDirectory <目录>` 单独指定日志目录；这两个参数不会授权迁移、修复、安装或停止进程。首次使用和教学流程请先阅读 [IntentFlow V3 功能说明](docs/IntentFlow-V3-功能说明.md)。V1/V2 文档仅供理解历史演进和维护旧版本。
 
 ## 三种项目来源
 
@@ -74,17 +85,21 @@ Evidence Matrix 将每条 Intent Clause 映射到验证证据与 PASS/REJECT。A
 
 ## 开发与验收
 
-第一次使用请参阅 [`docs/IntentFlow-V1.0-操作手册.md`](docs/IntentFlow-V1.0-操作手册.md)，其中包含中文示例项目的完整七阶段演练和常见问题。
+以下命令只使用已经存在的 Python 和前端依赖；不会自动安装依赖。数据库、缓存、构建、浏览器报告和截图应定向到系统临时目录。完整仓库测试还需要按 `pyproject.toml` 安装 Specify CLI 的测试依赖；当前仅安装 IntentFlow 运行依赖的环境应将其记录为环境限制，不能把未收集的测试算作通过。
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\v10 tests\v02 -q
+$testRoot = Join-Path $env:TEMP 'intentflow-verification'
+$env:INTENTFLOW_DATA_DIR = Join-Path $testRoot 'data'
+$env:PYTHONPYCACHEPREFIX = Join-Path $testRoot 'python-cache'
+.\.venv\Scripts\python.exe -m pytest tests\v10\test_v10_workflow.py tests\v20 tests\v02\test_workbench.py --confcutdir=tests\v20 -p no:cacheprovider
 cd apps\web
-npm ci
-npm run build
 npm test
-npm run test:e2e
+.\node_modules\.bin\vue-tsc.cmd --noEmit
+.\node_modules\.bin\vite.cmd build --outDir (Join-Path $testRoot 'web-dist') --emptyOutDir
+$env:PLAYWRIGHT_HTML_OUTPUT_DIR = Join-Path $testRoot 'playwright-report'
+.\node_modules\.bin\playwright.cmd test --output (Join-Path $testRoot 'playwright-results')
 ```
 
-Playwright 包含手工、智能模拟和基准案例三条完整闭环；智能模拟只用于可重复的自动化测试。真实智谱调用需用户自己的有效接口密钥。
+Playwright 包含手工、智能本地模拟、Benchmark、工程工作区、物业案例和学习支架等回归。自动化中的智能结果由本地模拟服务提供，不访问真实模型服务。真实模型调用需用户自己的有效接口密钥，不属于离线验收的一部分。
 
-本项目源自 [GitHub Spec Kit](https://github.com/github/spec-kit)，保留上游历史与 MIT License。V1.0 不修改 `specify_cli` 核心。
+本项目源自 [GitHub Spec Kit](https://github.com/github/spec-kit)，保留上游历史、Specify CLI 包和 MIT License。IntentFlow 应用版本与 Specify CLI 包版本分别维护。
