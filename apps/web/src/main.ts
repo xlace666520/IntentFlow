@@ -7,4 +7,5 @@ import './style.css'
 import './workflow.css'
 import './unified.css'
 import './usability.css'
+import './tokens.css'
 createApp(App).use(ElementPlus,{locale:zhCn}).mount('#app')
