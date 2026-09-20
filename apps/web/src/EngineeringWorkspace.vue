@@ -158,9 +158,9 @@ onBeforeUnmount(()=>{if(timer)clearInterval(timer)})
 </script>
 
 <template>
- <section class="engineering" :class="`eng-tab-${tab}`" v-loading="busy">
+ <section class="engineering" :class="`eng-tab-${tab}`" v-loading="busy" :aria-busy="busy||running">
   <div v-if="!embedded" class="eng-title"><div><p class="eng-eyebrow">IntentFlow 软件工程实践</p><h1>需求与工程证据工作区</h1><p>先理解和确认规则，再用真实代码与测试检验。原型演示不等于代码验证。</p></div><el-button v-if="projectId" @click="act(reload)">刷新当前版本</el-button></div>
-  <el-alert v-if="error" :title="error" type="error" show-icon :closable="false"/>
+  <el-alert v-if="error" :title="error" type="error" role="alert" show-icon :closable="false"/><span class="motion-status" role="status" aria-live="polite">{{busy?'正在更新工程数据…':running?'真实复验正在运行…':''}}</span>
   <div v-if="!projectId" class="eng-cases"><strong>从可运行案例开始</strong><el-button v-for="c in cases" :key="c.domain" @click="createCase(c.domain)">打开{{c.title}}案例</el-button><span>每个案例包含规则、代码和测试，可直接开始学习。</span></div>
   <el-alert v-if="!projectId" title="请选择已有项目，或点击上面的领域案例。案例包含已确认初始规则、代码与测试。" type="info" :closable="false"/>
   <template v-else-if="state.baseline">

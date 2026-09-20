@@ -75,6 +75,13 @@
   --if-control-height-lg: 3.125rem;
   --if-z-sticky: 100;
   --if-z-overlay: 2000;
+  --if-motion-fast: 160ms;
+  --if-motion-standard: 220ms;
+  --if-motion-slow: 480ms;
+  --if-motion-enter: 560ms;
+  --if-motion-distance: 10px;
+  --if-ease-standard: cubic-bezier(.2, .8, .2, 1);
+  --if-ease-exit: cubic-bezier(.4, 0, 1, 1);
 
   /* Element Plus semantic mapping. */
   --el-color-primary: var(--if-primary);
@@ -190,7 +197,7 @@ header,.trace-links,.source-panel,.trace-row,.review-dialog .el-dialog__footer {
 }
 
 /* Element Plus controls and their non-default states. */
-.el-button {min-height:var(--if-control-height);border-radius:var(--if-radius-sm);transition:color 160ms ease,background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease}
+.el-button {min-height:var(--if-control-height);border-radius:var(--if-radius-sm);transition:color var(--if-motion-fast) var(--if-ease-standard),background-color var(--if-motion-fast) var(--if-ease-standard),border-color var(--if-motion-fast) var(--if-ease-standard),box-shadow var(--if-motion-fast) var(--if-ease-standard),transform var(--if-motion-fast) var(--if-ease-standard)}
 .el-button--primary:not(.is-disabled) {color:var(--if-text-on-primary)!important;background:var(--if-primary)!important;border-color:var(--if-primary)!important}
 .el-button--primary:not(.is-disabled):hover,.el-button--primary:not(.is-disabled):focus-visible {background:var(--if-primary-hover)!important;border-color:var(--if-primary-hover)!important}
 .el-button--primary:not(.is-disabled):active {background:var(--if-primary-active)!important;border-color:var(--if-primary-active)!important}
@@ -224,4 +231,4 @@ header,.trace-links,.source-panel,.trace-row,.review-dialog .el-dialog__footer {
   main,header,.panel,.stage-card,.unified-analysis,.el-dialog,.el-drawer {min-width:0;max-width:100%}
   .actions>.el-input,.actions>.el-select {min-width:0;max-width:100%}
 }
-@media (prefers-reduced-motion:reduce) {.el-button {transition:none}}
+@media (prefers-reduced-motion:reduce) {.el-button {transition-duration:1ms}}

@@ -1,5 +1,6 @@
 /* Phase two: home, collapsible desktop sidebar, and the engineering slice. */
-.shell > aside {z-index:var(--if-z-sticky)}
+.shell > aside {z-index:var(--if-z-sticky);transition:width var(--if-motion-standard) var(--if-ease-standard),padding var(--if-motion-standard) var(--if-ease-standard)}
+.shell > main {transition:width var(--if-motion-standard) var(--if-ease-standard),margin-left var(--if-motion-standard) var(--if-ease-standard)}
 .sidebar-toggle {align-self:flex-end;margin:-12px -6px 18px;padding:7px 10px;border:1px solid var(--if-sidebar-border);border-radius:var(--if-radius-sm);color:var(--if-sidebar-text);background:transparent;font:inherit;font-size:12px;cursor:pointer}
 .sidebar-toggle:hover,.sidebar-toggle:focus-visible {background:var(--if-sidebar-surface)}
 .collapsed-sidebar-actions {display:none}
@@ -16,14 +17,16 @@
 .home-section-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--if-space-4);margin-bottom:var(--if-space-5)}
 .home-section-heading h2 {margin:6px 0 0;font-size:var(--if-font-size-xl)}
 .home-project-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--if-space-4)}
-.home-project-card {display:flex;min-width:0;min-height:230px;flex-direction:column;padding:var(--if-space-5);border:1px solid var(--if-border-subtle);border-radius:var(--if-radius-md);background:var(--if-surface-secondary)}
+.home-project-card {display:flex;min-width:0;min-height:230px;flex-direction:column;padding:var(--if-space-5);border:1px solid var(--if-border-subtle);border-radius:var(--if-radius-md);background:var(--if-surface-secondary);transition:transform var(--if-motion-standard) var(--if-ease-standard),border-color var(--if-motion-fast) var(--if-ease-standard),box-shadow var(--if-motion-standard) var(--if-ease-standard)}
+.home-project-card:hover,.home-project-card:focus-within {transform:translateY(-2px);border-color:var(--if-primary);box-shadow:var(--if-shadow-md)}
 .home-project-card > div {display:flex;align-items:center;justify-content:space-between;gap:var(--if-space-2);color:var(--if-text-muted);font-size:var(--if-font-size-xs)}
 .home-project-card h3 {margin:var(--if-space-5) 0 var(--if-space-2);font-size:var(--if-font-size-lg);overflow-wrap:anywhere}
 .home-project-card p {display:-webkit-box;overflow:hidden;-webkit-line-clamp:3;-webkit-box-orient:vertical}
 .home-project-card .el-button {align-self:flex-start;margin-top:auto}
 .home-project-empty {padding:var(--if-space-8);border:1px dashed var(--if-border-default);border-radius:var(--if-radius-md);text-align:center;background:var(--if-surface-secondary)}
 .home-secondary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--if-space-3);padding:var(--if-space-4)}
-.home-secondary > button,.home-secondary > details {min-width:0;padding:var(--if-space-5);border:1px solid var(--if-border-subtle);border-radius:var(--if-radius-md);background:var(--if-surface-secondary);color:var(--if-text-primary);text-align:left;font:inherit}
+.home-secondary > button,.home-secondary > details {min-width:0;padding:var(--if-space-5);border:1px solid var(--if-border-subtle);border-radius:var(--if-radius-md);background:var(--if-surface-secondary);color:var(--if-text-primary);text-align:left;font:inherit;transition:border-color var(--if-motion-fast) var(--if-ease-standard),background-color var(--if-motion-fast) var(--if-ease-standard),box-shadow var(--if-motion-fast) var(--if-ease-standard)}
+.home-secondary > button:hover,.home-secondary > button:focus-visible,.home-secondary > details:hover,.home-secondary > details:focus-within {border-color:var(--if-primary);background:var(--if-primary-subtle);box-shadow:var(--if-shadow-sm)}
 .home-secondary > button {cursor:pointer}
 .home-secondary > button:disabled {cursor:not-allowed;color:var(--if-text-disabled)}
 .home-secondary b,.home-secondary span {display:block}
@@ -73,6 +76,7 @@
  .home-secondary {grid-template-columns:1fr}
 }
 @media (max-width:700px) {
+ .shell > aside,.shell > main {transition:none}
  .sidebar-toggle,.collapsed-sidebar-actions {display:none!important}
  .home-view {margin:var(--if-space-4) auto;gap:var(--if-space-4)}
  .home-hero,.home-projects {padding:var(--if-space-5)}
