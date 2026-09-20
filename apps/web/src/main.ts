@@ -10,4 +10,5 @@ import './usability.css'
 import './tokens.css'
 import './phase2.css'
 import './phase3.css'
+import './phase4.css'
 createApp(App).use(ElementPlus,{locale:zhCn}).mount('#app')

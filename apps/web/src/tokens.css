@@ -33,43 +33,53 @@
   --if-surface-primary: #fff;
   --if-surface-secondary: #fafaff;
   --if-surface-muted: #f0f1f7;
-  --if-surface-selected: #ececff;
+  --if-surface-selected: #e5efff;
+  --if-surface-brand: #f3f7ff;
+  --if-surface-raised: #fff;
+  --if-surface-inverse: #24243d;
   --if-text-primary: #20243a;
   --if-text-secondary: #51566f;
-  --if-text-muted: #747990;
+  --if-text-muted: #70758b;
   --if-text-disabled: #989cad;
   --if-text-on-primary: #fff;
   --if-border-subtle: #e1e3ec;
   --if-border-default: #cdd0dc;
   --if-border-strong: #aeb3c4;
 
-  --if-primary: #5b5bd6;
-  --if-primary-hover: #4f46c7;
-  --if-primary-active: #4338b8;
-  --if-primary-disabled: #aaa9dc;
-  --if-primary-subtle: #eeeeff;
-  --if-primary-soft: #e2e1ff;
-  --if-link: #4c4fbd;
-  --if-link-hover: #3f3a9e;
-  --if-focus: #6d5ce7;
-  --if-focus-ring: rgba(109, 92, 231, .28);
+  --if-primary: #2f66c9;
+  --if-primary-hover: #285ebc;
+  --if-primary-active: #2256ad;
+  --if-primary-disabled: #9fb8df;
+  --if-primary-subtle: #eef4ff;
+  --if-primary-soft: #dce9ff;
+  --if-primary-border: #abc6ef;
+  --if-primary-emphasis: #204f9a;
+  --if-link: #285fb5;
+  --if-link-hover: #204c91;
+  --if-focus: #356fce;
+  --if-focus-ring: rgba(53, 111, 206, .28);
   --if-info: #315fba;
   --if-info-subtle: #edf4ff;
   --if-success: #26734d;
   --if-success-subtle: #edf8f1;
+  --if-success-border: #9fcbb2;
   --if-warning: #946200;
   --if-warning-subtle: #fff7df;
+  --if-warning-border: #d8b45a;
   --if-danger: #b42332;
   --if-danger-subtle: #fff0f1;
+  --if-danger-border: #e4a0a8;
 
-  --if-sidebar-bg: #282741;
-  --if-sidebar-surface: #373650;
-  --if-sidebar-text: #f5f4ff;
-  --if-sidebar-muted: #c7c6da;
-  --if-sidebar-border: #54536d;
+  --if-sidebar-bg: #254f87;
+  --if-sidebar-bg-deep: #1c3964;
+  --if-sidebar-surface: #3569aa;
+  --if-sidebar-text: #f5f8ff;
+  --if-sidebar-muted: #cfdef2;
+  --if-sidebar-border: #5279aa;
   --if-shadow-sm: 0 1px 2px rgba(32, 36, 58, .08);
   --if-shadow-md: 0 8px 24px rgba(45, 45, 91, .1);
   --if-shadow-dialog: 0 18px 48px rgba(32, 36, 58, .18);
+  --if-shadow-card: 0 12px 32px rgba(46, 44, 91, .08);
   --if-mask: rgba(26, 27, 43, .56);
   --if-control-height: 2.625rem;
   --if-control-height-lg: 3.125rem;
@@ -85,10 +95,10 @@
 
   /* Element Plus semantic mapping. */
   --el-color-primary: var(--if-primary);
-  --el-color-primary-light-3: #7c7ce0;
-  --el-color-primary-light-5: #9d9de9;
-  --el-color-primary-light-7: #c3c2f2;
-  --el-color-primary-light-8: #d7d6f7;
+  --el-color-primary-light-3: #628bd6;
+  --el-color-primary-light-5: #8fabe0;
+  --el-color-primary-light-7: #bed0ee;
+  --el-color-primary-light-8: #d6e2f6;
   --el-color-primary-light-9: var(--if-primary-subtle);
   --el-color-primary-dark-2: var(--if-primary-active);
   --el-color-success: var(--if-success);
@@ -149,7 +159,7 @@ nav button {color:var(--if-sidebar-muted);border-radius:var(--if-radius-md)}
 nav button:hover,.sidebar-help:hover,.sidebar-help:focus-visible {color:var(--if-sidebar-text);background:var(--if-sidebar-surface)}
 nav button.active {color:#34328f;background:var(--if-primary-soft)}
 .new-project,.sidebar-help {border-color:var(--if-sidebar-border)!important}
-.dot {background:#9d9de9}
+.dot {background:#91b7ee}
 header,.trace-links,.source-panel,.trace-row,.review-dialog .el-dialog__footer {border-color:var(--if-border-subtle)}
 
 .overview>div,.empty-state,.panel,.stage-card,.action-context,.next-panel,.unified-analysis,
