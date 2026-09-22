@@ -6,6 +6,7 @@ describe('phase two layout helpers',()=>{
   const projects=[{id:'first'},{id:'second'},{id:'third'},{id:'fourth'}]
   expect(homeProjects(projects).map(project=>project.id)).toEqual(['first','second','third'])
   expect(homeProjects(projects.slice(0,1))).toEqual([{id:'first'}])
+  expect(homeProjects(projects,true)).toEqual(projects)
  })
 
  it('stores only the sidebar boolean preference',()=>{

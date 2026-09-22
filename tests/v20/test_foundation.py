@@ -61,7 +61,7 @@ def test_projects_have_configurable_agile_plan_with_four_round_minimum(client):
 
 def test_health_reports_v3(client):
     health = client.get("/api/health").json()
-    assert health["version"] == "3.0.0"
+    assert health["version"] == "3.0.5"
     assert health["release_stage"] == "local-release"
 
 
@@ -283,6 +283,26 @@ def test_repository_path_repair_requires_explicit_authorization(tmp_path):
     with factory() as session:
         assert Path(session.get(Project, "project-a").repository) == current
     allowed.state.engine.dispose()
+
+
+def test_launcher_path_repair_entry_point_updates_moved_managed_repositories(tmp_path):
+    from intentflow_core.projects import repair_repository_paths_in_data_root
+
+    data = tmp_path / "moved-data"
+    current = data / "repositories" / "project-a"
+    current.mkdir(parents=True)
+    url = "sqlite:///" + (data / "intentflow.db").as_posix()
+    engine, factory = database(url)
+    with factory.begin() as session:
+        session.add(Project(id="project-a", name="路径测试",
+                            repository="Z:/old-location/repositories/project-a"))
+    engine.dispose()
+
+    assert repair_repository_paths_in_data_root(data, url) == 1
+    engine, factory = database(url)
+    with factory() as session:
+        assert Path(session.get(Project, "project-a").repository) == current
+    engine.dispose()
 
 
 def test_api_module_exposes_lazy_app_without_initializing_default_data(tmp_path, monkeypatch):

@@ -1,7 +1,10 @@
 from pathlib import Path
 import pytest
+from sqlalchemy import select
 from tests.v20.test_foundation import client
 from intentflow_core.property_behavior import MaintenanceSystem
+from intentflow_core.property_case import LEGACY_PROBLEM_STATEMENT, PROPERTY_PROBLEM_STATEMENT, reference_draft, refresh_legacy_reference_drafts
+from intentflow_core.models import Project, SkillRun, database
 
 
 def post(client, url, body):
@@ -12,6 +15,30 @@ def post(client, url, body):
 
 def new_case(client):
     return post(client, "/api/projects", {"name": "完整物业案例", "mode": "property"})
+
+
+def test_problem_reference_uses_actual_expected_gap_statement():
+    draft = reference_draft("evidence-analysis", None, None)
+    assert draft["problem_statement"] == PROPERTY_PROBLEM_STATEMENT
+
+
+def test_legacy_pending_reference_is_refreshed_without_overwriting_user_text(tmp_path):
+    engine, factory = database("sqlite:///" + (tmp_path / "drafts.sqlite").as_posix())
+    with factory.begin() as session:
+        project = Project(name="旧物业案例", details={"example_kind": "property-management"})
+        session.add(project); session.flush()
+        session.add_all([
+            SkillRun(project_id=project.id, skill_id="evidence-analysis", version="1", mode="manual",
+                     status="DRAFT", sources=[], inputs={}, suggestion={"problem_statement": LEGACY_PROBLEM_STATEMENT}),
+            SkillRun(project_id=project.id, skill_id="evidence-analysis", version="1", mode="manual",
+                     status="DRAFT", sources=[], inputs={}, suggestion={"problem_statement": "用户自己修改的内容"}),
+        ])
+    assert refresh_legacy_reference_drafts(factory) == 1
+    assert refresh_legacy_reference_drafts(factory) == 0
+    with factory() as session:
+        values = [run.suggestion["problem_statement"] for run in session.scalars(select(SkillRun)).all()]
+    engine.dispose()
+    assert values == [PROPERTY_PROBLEM_STATEMENT, "用户自己修改的内容"]
 
 
 def review(client, pid, step):

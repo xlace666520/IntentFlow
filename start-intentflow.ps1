@@ -19,9 +19,24 @@ $python = Join-Path $repoRoot '.venv\Scripts\python.exe'
 
 function Get-PortListener {
     param([int]$LocalPort)
-    return Get-NetTCPConnection -LocalPort $LocalPort -State Listen -ErrorAction SilentlyContinue |
+    $listener = Get-NetTCPConnection -LocalPort $LocalPort -State Listen -ErrorAction SilentlyContinue |
         Where-Object { $_.OwningProcess -and $_.OwningProcess -ne $PID } |
         Select-Object -First 1
+    if ($listener) { return $listener }
+
+    # Get-NetTCPConnection can be denied for a standard Windows user. netstat's
+    # numeric table exposes the same listener PID without requiring elevation.
+    try {
+        foreach ($line in & netstat.exe -ano -p tcp 2>$null) {
+            if ($line -match "^\s*TCP\s+\S+:$LocalPort\s+\S+\s+LISTENING\s+(\d+)\s*$") {
+                $owner = [int]$Matches[1]
+                if ($owner -and $owner -ne $PID) {
+                    return [pscustomobject]@{ OwningProcess = $owner }
+                }
+            }
+        }
+    } catch {}
+    return $null
 }
 
 function Resolve-PortPolicy {
@@ -217,6 +232,15 @@ function Invoke-IntentFlow {
     Push-Location $repoRoot
     try {
         Write-Host 'IntentFlow V3 - Software Engineering Workspace' -ForegroundColor Green
+        $url = "http://127.0.0.1:$Port"
+        # A second launch should reopen the healthy existing service immediately,
+        # even if this checkout's local environment has since moved or become stale.
+        if (-not $CheckOnly -and -not $AllowStopExisting) {
+            if (-not (Stop-PreviousIntentFlow $Port $url)) {
+                if (-not $NoBrowser) { Start-Process $url }
+                return
+            }
+        }
         $machinePython = Get-MachinePython
         if (-not $machinePython) { throw 'No usable Python interpreter was found (see the detection diagnostics above). Install Python 3.11 or newer and retry.' }
         if ([version]$machinePython.Version -lt [version]'3.11') {
@@ -281,7 +305,17 @@ function Invoke-IntentFlow {
             } finally { Pop-Location }
         }
 
-        $url = "http://127.0.0.1:$Port"
+        if ($DataDirectory) { $env:INTENTFLOW_DATA_DIR = [System.IO.Path]::GetFullPath($DataDirectory) }
+        if ($AllowDatabaseMigration) { $env:INTENTFLOW_ALLOW_DATABASE_MIGRATION = '1' } else { Remove-Item Env:INTENTFLOW_ALLOW_DATABASE_MIGRATION -ErrorAction SilentlyContinue }
+        if ($AllowRepositoryPathRepair) {
+            $env:INTENTFLOW_ALLOW_REPOSITORY_PATH_REPAIR = '1'
+            $dataRoot = if ($DataDirectory) { [System.IO.Path]::GetFullPath($DataDirectory) } else { Join-Path $repoRoot '.intentflow-data' }
+            $repairCode = 'from intentflow_core.projects import repair_repository_paths_in_data_root as repair; import sys; count = repair(sys.argv[1]); print(f''Repository paths repaired: {count}'')'
+            Invoke-Checked $python @('-B', '-c', $repairCode, $dataRoot)
+        } else {
+            Remove-Item Env:INTENTFLOW_ALLOW_REPOSITORY_PATH_REPAIR -ErrorAction SilentlyContinue
+        }
+
         $listener = Get-PortListener $Port
         if ($CheckOnly) {
             if ($listener) {
@@ -291,11 +325,11 @@ function Invoke-IntentFlow {
             }
             return
         }
-        if (-not (Stop-PreviousIntentFlow $Port $url -AllowStop:$AllowStopExisting)) { return }
+        if (-not (Stop-PreviousIntentFlow $Port $url -AllowStop:$AllowStopExisting)) {
+            if (-not $NoBrowser) { Start-Process $url }
+            return
+        }
 
-        if ($DataDirectory) { $env:INTENTFLOW_DATA_DIR = [System.IO.Path]::GetFullPath($DataDirectory) }
-        if ($AllowDatabaseMigration) { $env:INTENTFLOW_ALLOW_DATABASE_MIGRATION = '1' } else { Remove-Item Env:INTENTFLOW_ALLOW_DATABASE_MIGRATION -ErrorAction SilentlyContinue }
-        if ($AllowRepositoryPathRepair) { $env:INTENTFLOW_ALLOW_REPOSITORY_PATH_REPAIR = '1' } else { Remove-Item Env:INTENTFLOW_ALLOW_REPOSITORY_PATH_REPAIR -ErrorAction SilentlyContinue }
         $logDir = if ($LogDirectory) { [System.IO.Path]::GetFullPath($LogDirectory) } elseif ($DataDirectory) { [System.IO.Path]::GetFullPath($DataDirectory) } else { Join-Path $repoRoot '.intentflow-data' }
         New-Item -ItemType Directory -Path $logDir -Force | Out-Null
         $health = $null

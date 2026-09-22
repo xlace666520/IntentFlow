@@ -10,17 +10,39 @@ import threading
 from sqlalchemy import select
 from adapters.git import git, commit, repository
 from adapters.execution import snapshot, bounded_run
-from intentflow_core.models import Artifact, EngineeringDraft, uid
+from intentflow_core.models import Artifact, EngineeringDraft, Project, SkillRun, uid
 from intentflow_core.rules import matches
 
 MARKER = "        # CONTACT_DISPLAY: pending implementation"
 REPLACEMENT = '        "contact_time": ticket.get("expected_contact") if ticket["status"] in {"assigned", "processing"} else None,'
+LEGACY_PROBLEM_STATEMENT = "内部已有预计联系时间，但居民详情未返回该信息。"
+PROPERTY_PROBLEM_STATEMENT = "实际：后端已存储预计联系时间，但详情接口未下发。期望：居民端能正常显示该时间。差距：居民看不到，导致反复咨询。"
 PROPERTY_ITERATION_GOALS = [
     "跑通居民提交、客服派单、维修处理和居民确认的最小可用报修原型。",
     "将原型前向部署给居民、客服和维修人员，通过角色体验与访谈记录真实反馈。",
     "分析 12 条模拟工单、催办记录与运行日志，从数据中确定联系时间展示需求。",
     "在运行维护中处理状态规则、旧工单兼容、权限保护与后续业务变更。",
 ]
+
+
+def refresh_legacy_reference_drafts(session_factory):
+    """Refresh only untouched legacy reference text in pending property drafts."""
+    refreshed = 0
+    with session_factory.begin() as session:
+        runs = session.scalars(select(SkillRun).where(
+            SkillRun.skill_id == "evidence-analysis",
+            SkillRun.mode == "manual",
+            SkillRun.status == "DRAFT",
+        )).all()
+        for run in runs:
+            project = session.get(Project, run.project_id)
+            suggestion = dict(run.suggestion or {})
+            if (project and project.details.get("example_kind") == "property-management"
+                    and suggestion.get("problem_statement") == LEGACY_PROBLEM_STATEMENT):
+                suggestion["problem_statement"] = PROPERTY_PROBLEM_STATEMENT
+                run.suggestion = suggestion
+                refreshed += 1
+    return refreshed
 
 
 def require_property(service, pid):
@@ -66,7 +88,7 @@ def reference_draft(skill_id, service, pid):
             "workflow": "居民提交、客服受理和派单、维修处理、居民确认；派单前可取消，维修后可退回继续处理。",
             "constraints": ["居民只看本人报修", "维修人员只处理本人任务", "旧工单字段缺失仍可查询"],
             "unknown_questions": ["真实催办量和时间填写率仍需现场试用核验"]},
-        "evidence-analysis": {"title": "居民无法得知已安排的联系时间", "problem_statement": "内部已有预计联系时间，但居民详情未返回该信息。",
+        "evidence-analysis": {"title": "居民无法得知已安排的联系时间", "problem_statement": PROPERTY_PROBLEM_STATEMENT,
             "supporting_evidence": ["居民访谈反映重复询问", "模拟日志记录王师傅填写10:30后居民详情仍无时间", "readmodel.py 尚未组装联系时间字段"],
             "affected_area": "居民报修详情", "unknown_questions": ["是否降低真实电话催办量不能由模拟数据证明"],
             "rationale": "访谈与日志指出信息缺口，代码检查可进一步验证字段遗漏。",

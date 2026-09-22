@@ -16,8 +16,15 @@ test('首页按API稳定顺序展示最多三个项目并保留全部入口',asy
   await expect(page.getByText('其他小型练习',{exact:true})).toBeVisible()
   await expect(page.getByText('最近活动',{exact:true})).toHaveCount(0)
   await expect(page.getByText(/完成百分比|完成率/)).toHaveCount(0)
-  if(count===4)await expect(page.getByRole('button',{name:'查看全部项目（4）'})).toBeVisible()
-  else await expect(page.getByRole('button',{name:/查看全部项目/})).toHaveCount(0)
+  if(count===4){
+   const showAll=page.getByRole('button',{name:'查看全部项目（4）'})
+   await expect(showAll).toBeVisible()
+   await showAll.click()
+   await expect(page.locator('.home-project-card')).toHaveCount(4)
+   await expect(page.getByRole('button',{name:'收起项目'})).toHaveAttribute('aria-expanded','true')
+   await page.getByRole('button',{name:'收起项目'}).click()
+   await expect(page.locator('.home-project-card')).toHaveCount(3)
+  }else await expect(page.getByRole('button',{name:/查看全部项目/})).toHaveCount(0)
   await page.unroute('**/api/projects')
  }
 })

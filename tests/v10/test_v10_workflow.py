@@ -56,6 +56,35 @@ def test_eight_step_contract_and_automatic_inputs(tmp_path):
         assert run["sources"] == [] and run["workflow_step"] == "project-context"
 
 
+def test_repeated_confirmation_keeps_one_current_result_and_preserves_history(tmp_path):
+    with TestClient(create_app("sqlite:///" + (tmp_path / "db.sqlite").as_posix(), tmp_path / "data")) as client:
+        project = client.post("/api/projects", json={"name": "Repeat", "description": "A real project"}).json()
+        base = f"/api/projects/{project['id']}"
+
+        def confirm(output):
+            run = client.post(base + "/workflow/project-context/runs", json={"mode": "manual"}).json()
+            response = client.post(base + f"/runs/{run['id']}/review", json={
+                "decision": "accept", "output": output, "checklist": [True] * 3,
+            })
+            assert response.status_code == 200, response.text
+
+        confirm(CONTEXT)
+        confirm(CONTEXT)
+        artifacts = client.get(base + "/artifacts").json()
+        contexts = [item for item in artifacts if item["kind"] == "Context"]
+        assert len(contexts) == 2
+        assert [item["status"] for item in contexts].count("CONFIRMED") == 1
+        assert [item["status"] for item in contexts].count("SUPERSEDED") == 1
+        assert [item["current_result"] for item in contexts].count(True) == 1
+
+        confirm({**CONTEXT, "system_boundary": "changed boundary"})
+        contexts = [item for item in client.get(base + "/artifacts").json() if item["kind"] == "Context"]
+        assert len(contexts) == 3
+        assert [item["status"] for item in contexts].count("CONFIRMED") == 1
+        assert [item["status"] for item in contexts].count("SUPERSEDED") == 2
+        assert [item["current_result"] for item in contexts].count(True) == 1
+
+
 def test_ai_secret_never_enters_api_or_formal_data(tmp_path):
     key = "sk-secret-never-return-this"
     app = create_app("sqlite:///" + (tmp_path / "db.sqlite").as_posix(), tmp_path / "data", mock_client())

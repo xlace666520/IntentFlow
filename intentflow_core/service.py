@@ -4,7 +4,7 @@ import json
 import shutil
 import hashlib
 from sqlalchemy import select, update
-from intentflow_core.models import Project, Artifact, SkillRun, AISuggestion, serialize, uid
+from intentflow_core.models import ArtifactScope, Project, Artifact, SkillRun, AISuggestion, serialize, uid
 from intentflow_core.rules import target_passed
 from adapters.git import repository, clone_repository, context, commit, git, verify
 from adapters.llm import SecretStore, create_provider
@@ -19,6 +19,11 @@ KINDS = {"Evidence", "Context", "Problem", "Requirement", "ChangeProposal", "Spe
          "EngineeringIntent", "ChangeRecord", "Verification", "RuntimeEvidence",
          "EngineeringEvaluation", "CandidateProblem", "VerificationPlan"}
 
+SINGLETON_FORMAL_KINDS = {
+    "Context", "Problem", "Requirement", "ChangeProposal", "Specification",
+    "EngineeringIntent", "ChangeRecord", "Verification", "EngineeringEvaluation",
+    "CandidateProblem", "VerificationPlan",
+}
 DEFAULT_ITERATION_PLAN = [
     {"number": 1, "title": "最小可用原型", "goal": "用最小范围跑通核心业务流程，交付可演示、可验证的版本。"},
     {"number": 2, "title": "前向部署与用户访谈", "goal": "把原型交给目标用户试用，通过访谈记录真实阻力、误解与新增需求。"},
@@ -92,11 +97,25 @@ class Service:
         self.project(project_id)
         for source in sources:
             self.artifact(project_id, source)
+        versioning = Versioning(self.s)
+        state = versioning.ensure(project_id)
+        if workflow_step and kind in SINGLETON_FORMAL_KINDS:
+            current = list(self.s.scalars(
+                select(Artifact).join(ArtifactScope, ArtifactScope.artifact_id == Artifact.id).where(
+                    Artifact.project_id == project_id,
+                    Artifact.kind == kind,
+                    Artifact.workflow_step == workflow_step,
+                    Artifact.status == "CONFIRMED",
+                    ArtifactScope.iteration_id == state.iteration_id,
+                ).order_by(Artifact.created_at.desc(), Artifact.id.desc())
+            ))
+            for item in current:
+                item.status = "SUPERSEDED"
         obj = Artifact(project_id=project_id, kind=kind, title=title, data=data,
                        sources=list(sources), actor=actor, workflow_step=workflow_step)
         self.s.add(obj)
         self.s.flush()
-        Versioning(self.s).record_artifact(obj)
+        versioning.record_artifact(obj, state)
         return obj
 
     def create_project(self, name, description="", mode="blank", repo_path="", *, branch="",

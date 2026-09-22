@@ -1,6 +1,6 @@
 # IntentFlow V3
 
-当前应用为 IntentFlow V3（构建版本 `3.0.0`）。八个项目阶段贯通项目理解、证据分析、需求与原型、工程设计、代码变更、验证与复验、运行评估和过程复盘。
+当前应用为 IntentFlow V3（构建版本 `3.0.5`）。八个项目阶段贯通项目理解、证据分析、需求与原型、工程设计、代码变更、验证与复验、运行评估和过程复盘。
 
 打开首页即可选择已有项目，或创建物业管理完整示例、校园报名、库存扣减和预约冲突案例。所有项目共用一个流程；规则与架构约束进入同一项目的分析上下文，运行观察绑定当前基线和真实复验证据。案例创建独立代码副本，不需要模型密钥；现有项目与密钥配置不会被替换。当前功能与使用边界以 [IntentFlow V3 功能说明](docs/IntentFlow-V3-功能说明.md) 为准。
 
@@ -11,7 +11,7 @@ IntentFlow 是一个本地工程工作台：AI 帮助理解和分析，Core 固�
 | 名称 | 当前值 | 含义 |
 |---|---|---|
 | IntentFlow 产品代际 | V3 | 当前教学与工程工作台的产品代际 |
-| IntentFlow 应用构建版本 | `3.0.0` | API、前端包和本地启动器共同核对的应用版本 |
+| IntentFlow 应用构建版本 | `3.0.5` | API、前端包和本地启动器共同核对的应用版本 |
 | IntentFlow 工作流 | 八阶段 | 项目内流程结构，不是独立的软件包版本号 |
 | Specify CLI 软件包 | `1.0.5.dev0` | 仓库保留的上游 Spec Kit / Specify CLI 包版本，与 IntentFlow V3 独立 |
 
@@ -27,7 +27,9 @@ IntentFlow 是一个本地工程工作台：AI 帮助理解和分析，Core 固�
 
 ## 一键启动
 
-Windows 双击 `start-intentflow.cmd`，或运行：
+新电脑首次使用和后续日常使用统一双击 `start-intentflow.cmd`。首次启动时，它会按需在项目目录创建或修复 `.venv`、安装缺少的 Python/前端依赖、生成前端构建，然后启动应用；下载缺少的依赖时需要网络。使用前请先安装 Python 3.11+ 和受支持的 Node.js。
+
+也可以从终端运行：
 
 ```powershell
 .\start-intentflow.cmd
@@ -36,7 +38,7 @@ Windows 双击 `start-intentflow.cmd`，或运行：
 .\start-intentflow.cmd -CheckOnly
 ```
 
-默认地址为 http://127.0.0.1:8765。`-CheckOnly` 只检查环境、依赖、构建和端口，不修复或启动服务。默认启动不会删除或重建 `.venv`、安装依赖、构建 Web、迁移数据库、修复仓库路径或停止已有进程；需要这些操作时，须按提示显式使用 `-AllowEnvironmentRepair`、`-AllowDependencyInstall`、`-AllowWebBuild`、`-AllowDatabaseMigration`、`-AllowRepositoryPathRepair` 或 `-AllowStopExisting`。未知程序占用端口时始终拒绝终止。保持启动窗口运行，按 Ctrl+C 停止。
+默认地址为 http://127.0.0.1:8765。`start-intentflow.cmd` 会自动授权环境修复、依赖安装、Web 构建，以及项目目录搬迁后的内部仓库路径修复；路径修复只会把已失效的旧路径重新指向当前 `.intentflow-data/repositories` 下确实存在的同名仓库。它不会迁移数据库、停止已有进程或连接外部模型服务。第二次启动若发现服务已运行，会直接重新打开浏览器。`-CheckOnly` 会跳过所有自动准备操作，只检查环境、依赖、构建和端口，不修复或启动服务。数据库迁移或停止已确认的 IntentFlow 进程仍须显式使用 `-AllowDatabaseMigration` 或 `-AllowStopExisting`；未知程序占用端口时始终拒绝终止。保持首次启动窗口运行，按 Ctrl+C 停止。
 
 应用数据默认保存在项目根目录的 `.intentflow-data`。可以使用 `-DataDirectory <目录>` 将应用数据定向到独立目录，并使用 `-LogDirectory <目录>` 单独指定日志目录；这两个参数不会授权迁移、修复、安装或停止进程。首次使用和教学流程请先阅读 [IntentFlow V3 功能说明](docs/IntentFlow-V3-功能说明.md)。V1/V2 文档仅供理解历史演进和维护旧版本。
 

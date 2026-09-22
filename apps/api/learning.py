@@ -24,10 +24,20 @@ class GradeDimension(BaseModel):
     score: int = Field(ge=0, le=25)
     comment: str = Field(max_length=1000)
 
+class QuestionGrade(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: Literal['attempt', 'evidence', 'reflection']
+    title: str = Field(max_length=200)
+    score: int = Field(ge=0, le=35)
+    maximum: int = Field(ge=1, le=35)
+    status: Literal['达到要求', '需要补充']
+    comment: str = Field(max_length=1000)
+
 class GradeAttempt(BaseModel):
     model_config = ConfigDict(extra='forbid')
     score: int = Field(ge=0, le=100)
     level: str = Field(max_length=100)
+    questions: list[QuestionGrade] = Field(default_factory=list, max_length=3)
     dimensions: list[GradeDimension] = Field(max_length=10)
     next: str = Field(max_length=2000)
     sourceHint: str = Field(max_length=2000)
@@ -50,8 +60,14 @@ def install_learning(app, factory):
         value = body.content.model_dump()
         if value['assessment'] is None:
             value.pop('assessment')
+        elif not value['assessment']['questions']:
+            value['assessment'].pop('questions')
         if not value['attempts']:
             value.pop('attempts')
+        else:
+            for attempt in value['attempts']:
+                if not attempt['questions']:
+                    attempt.pop('questions')
         return value
 
     def project(s, pid):

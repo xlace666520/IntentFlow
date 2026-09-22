@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict, SecretStr
 from sqlalchemy import select
 from intentflow_core.models import database, Project, Artifact, SkillRun, serialize
-from intentflow_core.service import Service
+from intentflow_core.service import Service, SINGLETON_FORMAL_KINDS
 from skill_runtime import catalog
 from adapters.llm import public_catalog
 from adapters.llm.openai_compatible import OpenAICompatibleProvider
@@ -101,6 +101,11 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     )
     app = FastAPI(title="IntentFlow", version=VERSION)
     app.state.engine = engine
+
+    # Built-in reference copy may be corrected between releases. Refresh only
+    # untouched legacy text in pending example drafts; user edits are preserved.
+    from intentflow_core.property_case import refresh_legacy_reference_drafts
+    app.state.reference_drafts_refreshed = refresh_legacy_reference_drafts(factory)
 
     # Moving a local data directory can leave stored absolute repository paths stale.
     # Detect that condition on startup, but never rewrite records without explicit consent.
@@ -207,8 +212,17 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
         def run(svc):
             svc.project(pid)
             current = {o.id for o in Versioning(svc.s).current_artifacts(pid)}
-            return [{**serialize(o), "current_iteration": o.id in current} for o in svc.s.scalars(
-                select(Artifact).where(Artifact.project_id == pid).order_by(Artifact.created_at))]
+            items = list(svc.s.scalars(select(Artifact).where(Artifact.project_id == pid)
+                                       .order_by(Artifact.created_at, Artifact.id)))
+            active = {}
+            for item in items:
+                if (item.id in current and item.kind in SINGLETON_FORMAL_KINDS
+                        and item.status == "CONFIRMED"):
+                    active[(item.workflow_step, item.kind)] = item.id
+            return [{**serialize(item), "current_iteration": item.id in current,
+                     "current_result": item.kind not in SINGLETON_FORMAL_KINDS or
+                     active.get((item.workflow_step, item.kind)) == item.id}
+                    for item in items]
         return operation(run)
 
     @app.get("/api/projects/{pid}/workflow")

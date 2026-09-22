@@ -5,8 +5,8 @@ type PreferenceStorage={
  setItem(key:string,value:string):void
 }
 
-export function homeProjects<T>(projects:T[]):T[]{
- return projects.slice(0,3)
+export function homeProjects<T>(projects:T[],showAll=false):T[]{
+ return showAll?[...projects]:projects.slice(0,3)
 }
 
 export function readSidebarCollapsed(storage:PreferenceStorage|null):boolean{

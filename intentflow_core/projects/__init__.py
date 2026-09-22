@@ -1,5 +1,6 @@
 """Project import helpers."""
 
+import os
 from pathlib import Path
 
 from sqlalchemy import select
@@ -8,7 +9,8 @@ from .benchmark import BenchmarkProjectManifest, import_manifest
 from intentflow_core.models import Project
 
 __all__ = ["BenchmarkProjectManifest", "import_manifest",
-           "rebase_repository_path", "repair_repository_paths"]
+           "rebase_repository_path", "repair_repository_paths",
+           "repair_repository_paths_in_data_root"]
 
 
 def rebase_repository_path(stored, repositories_root):
@@ -56,3 +58,27 @@ def repair_repository_paths(session_factory, data_root):
                 project.repository = str(candidate)
                 repaired += 1
     return repaired
+
+
+def repair_repository_paths_in_data_root(data_root, url=None):
+    """Repair managed repository paths in the configured application database.
+
+    This is the launcher-facing entry point.  It is safe to run while an existing
+    local server is active: each API operation opens its own short-lived database
+    session, so subsequent requests see the repaired paths.
+    """
+    from intentflow_core.models import database
+
+    data = Path(data_root).resolve()
+    data.mkdir(parents=True, exist_ok=True)
+    database_url = url or os.environ.get(
+        "INTENTFLOW_DATABASE_URL", "sqlite:///" + (data / "intentflow.db").as_posix()
+    )
+    engine, factory = database(
+        database_url,
+        allow_migration=os.environ.get("INTENTFLOW_ALLOW_DATABASE_MIGRATION") == "1",
+    )
+    try:
+        return repair_repository_paths(factory, data)
+    finally:
+        engine.dispose()

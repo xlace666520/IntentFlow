@@ -194,6 +194,36 @@ def test_startup_policy_requires_explicit_authorization(tmp_path):
     assert not (harness / ".intentflow-data").exists()
 
 
+def test_unified_launcher_only_auto_authorizes_bounded_setup_actions():
+    source = Path(__file__).resolve().parents[2] / "start-intentflow.cmd"
+    script = source.read_text(encoding="utf-8").lower()
+
+    assert '"%script_dir%start-intentflow.ps1" %setup_args% %*' in script
+    for switch in ("-allowenvironmentrepair", "-allowdependencyinstall", "-allowwebbuild",
+                   "-allowrepositorypathrepair"):
+        assert switch in script
+    for switch in ("-allowdatabasemigration", "-allowstopexisting"):
+        assert switch not in script
+    assert 'if /i "%%~a"=="-checkonly" set "setup_args="' in script
+
+
+def test_existing_intentflow_is_reopened_in_browser_without_stopping_it():
+    script = (Path(__file__).resolve().parents[2] / "start-intentflow.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+
+    existing_branch = script.split(
+        "if (-not (Stop-PreviousIntentFlow $Port $url -AllowStop:$AllowStopExisting)) {", 1
+    )[1].split("}", 1)[0]
+    assert "Start-Process $url" in existing_branch
+    assert "if (-not $NoBrowser)" in existing_branch
+    invoke_body = script.split("function Invoke-IntentFlow {", 1)[1]
+    assert invoke_body.index("if (-not $CheckOnly -and -not $AllowStopExisting)") < invoke_body.index(
+        "$machinePython = Get-MachinePython"
+    )
+    assert "netstat.exe -ano -p tcp" in script
+
+
 @pytest.mark.skipif(os.name != "nt" or shutil.which("powershell.exe") is None,
                     reason="Windows PowerShell port policy test")
 def test_startup_port_policy_never_stops_unknown_or_unapproved_process(tmp_path):

@@ -11,7 +11,7 @@ IntentFlow V3 是一个本地运行的软件工程教学与实践工作台。它
 - 测试结果由实际代码和测试执行决定，智能辅助不能改变判定。
 - 案例中的人员、访谈、工单和运行记录均为虚构教学材料，不代表真实业务结果。
 
-当前产品代际为 **V3**，应用构建版本为 `3.0.0`。仓库中的 Specify CLI 包使用独立版本号，历史 V1/V2 文档也保留原有名称；二者都不改变当前 IntentFlow V3 口径。
+当前产品代际为 **V3**，应用构建版本为 `3.0.5`。仓库中的 Specify CLI 包使用独立版本号，历史 V1/V2 文档也保留原有名称；二者都不改变当前 IntentFlow V3 口径。
 
 ## 2. 项目类型
 
@@ -158,11 +158,11 @@ IntentFlow V3 是本地单用户应用。项目、学习记录、分析成果和
 
 ## 11. 启动方式
 
-Windows 用户可以双击项目根目录中的 `start-intentflow.cmd`。默认访问地址为 `http://127.0.0.1:8765`。启动窗口需要保持运行，关闭窗口或按 `Ctrl+C` 会停止本地服务。
+Windows 用户首次使用和后续日常使用都可以双击项目根目录中的 `start-intentflow.cmd`。首次启动会按需准备本地环境、安装缺少的依赖并构建前端。默认访问地址为 `http://127.0.0.1:8765`。启动窗口需要保持运行，关闭窗口或按 `Ctrl+C` 会停止本地服务。
 
 首次运行需要 Python 3.11 或以上版本，以及符合项目要求的 Node.js 和 Git 环境。
 
-启动器默认采用保守策略：不会静默删除或重建 `.venv`、安装依赖、重新构建前端、迁移数据库、修复仓库路径或停止已有进程。`-CheckOnly` 只检查现有环境、依赖、构建和端口。需要高副作用操作时，必须分别使用 `-AllowEnvironmentRepair`、`-AllowDependencyInstall`、`-AllowWebBuild`、`-AllowDatabaseMigration`、`-AllowRepositoryPathRepair` 或 `-AllowStopExisting` 显式授权。
+统一启动器会自动授权创建或修复 `.venv`、安装缺少的依赖、重新构建前端，以及将搬迁后失效的内部仓库路径重新指向当前数据目录下确实存在的同名仓库，但不会迁移数据库或停止已有进程。服务已经运行时，再次启动会重新打开浏览器而不终止服务。`-CheckOnly` 会跳过自动准备，只检查现有环境、依赖、构建和端口。数据库迁移或停止已确认的 IntentFlow 进程仍必须分别使用 `-AllowDatabaseMigration` 或 `-AllowStopExisting` 显式授权。
 
 应用数据默认写入项目根目录的 `.intentflow-data`。验证、教学演示或其他不应接触正式数据的运行，应使用 `-DataDirectory` 指向独立临时目录，并可用 `-LogDirectory` 将日志一并隔离。参数本身不会授权数据库迁移或仓库路径修复。
 

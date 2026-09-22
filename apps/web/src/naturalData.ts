@@ -3,7 +3,7 @@ const labels:Record<string,string>={
  observation:'观察结果',effect_gap:'实际效果与目标差距',new_problem:'新发现的问题',recommended_action:'建议行动',
  stakeholders:'相关人员',system_boundary:'系统边界',core_modules:'核心模块',business_objects:'业务对象',
  repository_structure:'项目结构',workflow:'业务流程',constraints:'约束条件',unknown_questions:'待确认问题',
- problem_statement:'问题说明',supporting_evidence:'支持证据',affected_area:'影响范围',affected_users:'受影响人员',
+ problem_statement:'问题陈述',supporting_evidence:'支持证据',affected_area:'影响范围',affected_users:'受影响人员',
  current_state:'当前情况',expected_state:'期望情况',sufficiency:'证据充分性',impact:'影响',user_need:'用户需要',
  functional_requirements:'功能要求',quality_requirements:'质量要求',business_rules:'业务规则',success_criteria:'成功标准',
  why_change:'变更原因',allowed_scope:'允许修改',protected_scope:'不可修改',protected_behavior:'必须保留的行为',
