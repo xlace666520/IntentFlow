@@ -10,3 +10,15 @@ export function writeSession(key: string, value: unknown): boolean {
 export function removeSession(key: string) {
   try { sessionStorage.removeItem(`intentflow:${key}`) } catch { /* Storage may be disabled. */ }
 }
+
+export function removeProjectSession(projectId: string) {
+  try {
+    const keys = Object.keys(sessionStorage)
+    for (const key of keys) {
+      if (key.startsWith('intentflow:') && key.split(':').includes(projectId)) {
+        sessionStorage.removeItem(key)
+      }
+    }
+    if (readSession<{projectId: string}>('location')?.projectId === projectId) removeSession('location')
+  } catch { /* Storage may be disabled. */ }
+}

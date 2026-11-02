@@ -19,6 +19,7 @@ from adapters.llm.providers import PROVIDERS
 from intentflow_core.versioning import VersionConflict, Versioning
 from apps.api.engineering import install_engineering
 from intentflow_core.release import VERSION, RELEASE_STAGE
+from intentflow_core.projects.deletion import ProjectBusy
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -101,6 +102,9 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     )
     app = FastAPI(title="IntentFlow", version=VERSION)
     app.state.engine = engine
+    project_activity_lock = threading.Lock()
+    active_requests = {}
+    deleting_projects = set()
 
     # Built-in reference copy may be corrected between releases. Refresh only
     # untouched legacy text in pending example drafts; user edits are preserved.
@@ -134,7 +138,27 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
             return JSONResponse({"detail": "Cross-origin access refused"}, status_code=403)
         if request.headers.get("host", "").split(":")[0] not in {"localhost", "127.0.0.1", "testserver"}:
             return JSONResponse({"detail": "Local host required"}, status_code=403)
-        response = await call_next(request)
+        parts = request.url.path.strip("/").split("/")
+        pid = parts[2] if len(parts) >= 3 and parts[:2] == ["api", "projects"] else None
+        mutating = pid is not None and request.method in {"POST", "PUT", "PATCH", "DELETE"}
+        deleting = mutating and request.method == "DELETE" and len(parts) == 3
+        if mutating:
+            with project_activity_lock:
+                if pid in deleting_projects or (deleting and active_requests.get(pid, 0)):
+                    return JSONResponse({"detail": "项目有操作正在执行，请等待操作结束后重试。"}, status_code=409)
+                active_requests[pid] = active_requests.get(pid, 0) + 1
+                if deleting:
+                    deleting_projects.add(pid)
+        try:
+            response = await call_next(request)
+        finally:
+            if mutating:
+                with project_activity_lock:
+                    active_requests[pid] -= 1
+                    if not active_requests[pid]:
+                        del active_requests[pid]
+                    if deleting:
+                        deleting_projects.discard(pid)
         if request.url.path == "/" or request.url.path.endswith(".html"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -142,6 +166,10 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     @app.exception_handler(ValueError)
     async def invalid(request, exc):
         return JSONResponse({"detail": str(exc)}, status_code=400)
+
+    @app.exception_handler(ProjectBusy)
+    async def project_busy(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.exception_handler(VersionConflict)
     async def version_conflict(request, exc):
@@ -202,6 +230,15 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     @app.patch("/api/projects/{pid}")
     def update_project(pid: str, body: ProjectDescriptionInput):
         return operation(lambda svc: serialize(svc.update_project_description(pid, body.description)))
+
+    @app.delete("/api/projects/{pid}")
+    def delete_project(pid: str):
+        def run(svc):
+            result = svc.delete_project(pid)
+            if result is None:
+                raise HTTPException(status_code=404, detail="项目不存在或已被删除。")
+            return result
+        return operation(run)
 
     @app.post("/api/projects/{pid}/repository")
     def link_repository(pid: str, body: RepositoryInput):

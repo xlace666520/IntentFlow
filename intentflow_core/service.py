@@ -87,6 +87,10 @@ class Service:
             raise ValueError("Project not found")
         return p
 
+    def delete_project(self, project_id):
+        from intentflow_core.projects.deletion import delete_project
+        return delete_project(self.s, project_id)
+
     def artifact(self, project_id, artifact_id, kind=None):
         obj = self.s.get(Artifact, artifact_id)
         if not obj or obj.project_id != project_id or (kind and obj.kind != kind):
