@@ -14,6 +14,14 @@ export const propertyIterationGoals=[
  '在运行维护中处理状态规则、旧工单兼容、权限保护与后续业务变更。',
 ]
 
+// Reading guides for planned rounds; selecting a round does not mark it complete.
+export const iterationReading:Record<number,{focus:string[];propertyFiles:string[]}>= {
+ 1:{focus:['核对项目背景、角色和现有业务规则。','完成本轮八阶段交付并保留验证证据。'],propertyFiles:['01-project-brief.md','02-roles-and-journey.md','05-business-rules.md']},
+ 2:{focus:['对照居民、客服与维修人员的访谈，识别角色差异。','记录前向试用中发现的问题，并区分模拟材料与真实反馈。'],propertyFiles:['02-roles-and-journey.md','03-resident-interview.md','04-staff-interview.md','08-priority-and-conflicts.md']},
+ 3:{focus:['对照问题单、运行日志和工单样本寻找可复现差距。','用验收口径核对需求优先级，避免从单条数据直接推断实际效果。'],propertyFiles:['06-support-log.md','07-runtime-log.md','work-orders.json','10-acceptance-plan.md']},
+ 4:{focus:['核对状态、权限和历史工单的维护边界。','阅读观察口径与下一轮变更请求，形成后续验证计划。'],propertyFiles:['05-business-rules.md','09-design-map.md','11-observation-plan.md','12-next-iteration.md']},
+}
+
 export function iterationGoals(count:number,current:string[]=[]){
  return Array.from({length:Math.max(4,Math.min(count||4,8))},(_,index)=>
   current[index]||requiredIterations[index]?.goal||'根据上一轮反馈与运行证据，交付下一项可验证改进。')

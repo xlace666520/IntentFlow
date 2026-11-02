@@ -1,4 +1,4 @@
-import {test,expect,Page} from '@playwright/test'
+import {test,expect,Page,APIRequestContext,TestInfo} from '@playwright/test'
 
 async function review(page:Page,name:string){
  await page.getByRole('button',{name,exact:true}).click()
@@ -10,12 +10,34 @@ async function review(page:Page,name:string){
  await expect(dialog).not.toBeVisible()
 }
 
-test('物业完整体验：材料、分析、角色流转、需求取舍、修改、验证、回放和复盘',async({page,request},testInfo)=>{
- const created=await (await request.post('/api/projects',{data:{name:'物业完整流程回归',mode:'property'}})).json()
+async function completeProperty(page:Page,request:APIRequestContext,testInfo:TestInfo,ai=false){
+ let created:any
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
  await page.goto('/')
  await expect(page.getByRole('button',{name:'体验物业管理完整示例',exact:true})).toBeVisible()
- await page.getByRole('button',{name:'体验物业管理完整示例',exact:true}).click()
+ if(ai){
+  await page.getByRole('button',{name:'开始新的物业智能演示',exact:true}).click()
+  const dialog=page.getByRole('dialog').filter({hasText:'创建 IntentFlow 项目'})
+  const task='居民希望看到已填写的预计联系时间；请核对证据，提出保留权限和状态规则的修复方案。'
+  await dialog.getByRole('textbox',{name:'本次用户请求'}).fill(task)
+  await dialog.locator('.el-form-item').filter({hasText:'智谱接口密钥'}).locator('input').fill('test-key-local-only')
+  await dialog.getByRole('button',{name:'测试连接'}).click()
+  await expect(dialog.getByText(/连接成功/)).toBeVisible()
+  await dialog.getByRole('button',{name:'创建并进入第 1 轮',exact:true}).click()
+  await expect(dialog).not.toBeVisible()
+  created=(await (await request.get('/api/projects')).json()).find((p:any)=>p.description===task)
+  expect(created).toBeTruthy()
+ }else{
+  const name=`物业完整流程回归 ${Date.now()}`
+  await page.getByRole('button',{name:'开始新的物业智能演示',exact:true}).click()
+  const dialog=page.getByRole('dialog').filter({hasText:'创建 IntentFlow 项目'})
+  await dialog.getByRole('textbox',{name:'项目名称'}).fill(name)
+  await dialog.locator('.el-switch').click()
+  await dialog.getByRole('button',{name:'创建并进入第 1 轮',exact:true}).click()
+  await expect(dialog).not.toBeVisible()
+  created=(await (await request.get('/api/projects')).json()).find((p:any)=>p.name===name)
+  expect(created).toBeTruthy()
+ }
  await expect(page.getByRole('heading',{name:'让居民看清报修进度和联系安排',exact:true})).toBeVisible()
  await expect(page.locator('main')).not.toContainText(/教材|第\s*\d+\.\d+.*节/)
  await page.getByRole('button',{name:'居民访谈记录 阅读材料',exact:true}).click()
@@ -75,6 +97,14 @@ test('物业完整体验：材料、分析、角色流转、需求取舍、修�
  await page.getByRole('button',{name:'运行并保存',exact:true}).click()
  await expect(page.getByRole('row').filter({hasText:'正确显示联系时间'})).toContainText('6')
  await page.screenshot({path:testInfo.outputPath('property-outcome.png'),fullPage:true})
+ const journey=page.getByRole('navigation',{name:'当前迭代的项目流程'})
+ const outcomeStep=journey.getByRole('button',{name:/7 运行评估/})
+ await journey.getByRole('button',{name:/6 验证与复验/}).click()
+ await expect(outcomeStep).toHaveClass(/ready/)
+ await expect(outcomeStep).toHaveCSS('background-color','rgb(229, 239, 255)')
+ await outcomeStep.click()
+ await expect(outcomeStep).toHaveCSS('background-color','rgb(47, 102, 201)')
+ await expect(outcomeStep.locator('b')).toHaveCSS('color','rgb(255, 255, 255)')
  await review(page,'开始效果评估')
  await expect(page.getByRole('heading',{name:'回顾本轮，准备下一轮改进',exact:true})).toBeVisible()
  const projects=await (await request.get('/api/projects')).json()
@@ -82,10 +112,60 @@ test('物业完整体验：材料、分析、角色流转、需求取舍、修�
  const facts=await (await request.get(`/api/projects/${p.id}/artifacts`)).json()
  expect(facts.find((a:any)=>a.kind==='EngineeringEvaluation').data.recommended_action).toBe('OBSERVE')
  expect(facts.find((a:any)=>a.kind==='RuntimeEvidence').data.metrics.contact_visible).toBe(6)
+ if(ai){
+  const suggestions=await (await request.get(`/api/projects/${p.id}/suggestions`)).json()
+  const runs=await (await request.get(`/api/projects/${p.id}/runs`)).json()
+  expect(suggestions).toHaveLength(5)
+  expect(suggestions.every((s:any)=>['ACCEPTED','EDITED'].includes(s.status)&&s.input_snapshot_hash&&s.rationale)).toBe(true)
+  expect(runs.filter((r:any)=>r.mode==='llm'&&r.status==='ACCEPTED')).toHaveLength(5)
+  await page.getByRole('button',{name:'查看全过程追溯',exact:true}).click()
+  const trace=page.getByRole('dialog',{name:'项目全过程追溯'})
+  await expect(trace.locator('.agent-run-card')).toHaveCount(5)
+  await expect(trace.locator('.agent-run-trace')).toContainText('收到任务')
+  await expect(trace.locator('.agent-run-trace')).toContainText('人工审阅')
+  await expect(trace.locator('.agent-run-trace')).toContainText('正式结果')
+  await trace.getByRole('button',{name:'关闭'}).click()
+ }
  await page.getByRole('button',{name:'操作帮助',exact:true}).click()
  await expect(page.getByRole('dialog').filter({hasText:'软件工程学习与操作指南'})).not.toContainText(/教材|第\s*\d+\.\d+.*节/)
  await page.getByRole('dialog').filter({hasText:'软件工程学习与操作指南'}).getByRole('button',{name:'关闭此对话框',exact:true}).click()
  await page.setViewportSize({width:390,height:844})
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
  expect(errors).toEqual([])
+}
+
+test('物业完整体验：材料、分析、角色流转、需求取舍、修改、验证、回放和复盘',async({page,request},testInfo)=>{await completeProperty(page,request,testInfo)})
+test('物业智能模式：模拟模型建议、人工确认、模块协同与完整回放',async({page,request},testInfo)=>{await completeProperty(page,request,testInfo,true)})
+
+test('第二至第四轮可选中并阅读对应案例材料，完成步骤保持蓝色',async({page})=>{
+ await page.goto('/')
+ await page.getByRole('button',{name:'开始新的物业智能演示',exact:true}).click()
+ const dialog=page.getByRole('dialog').filter({hasText:'创建 IntentFlow 项目'})
+ await dialog.getByRole('textbox',{name:'项目名称'}).fill(`迭代材料预览 ${Date.now()}`)
+ await dialog.locator('.el-switch').click()
+ await dialog.getByRole('button',{name:'创建并进入第 1 轮',exact:true}).click()
+ await expect(dialog).not.toBeVisible()
+
+ const roadmap=page.getByRole('region',{name:'敏捷迭代计划'})
+ const preview=roadmap.locator('#iteration-preview')
+ for(const [round,title,material,excerpt] of [
+  [2,'前向部署与用户访谈','居民访谈记录','大约几点会联系'],
+  [3,'从数据中获取需求','12 条模拟工单与字段样本','QH-001'],
+  [4,'运行与维护','下一轮变更请求','预计时间过后页面仍显示原时间'],
+ ] as const){
+  const button=roadmap.getByRole('button',{name:new RegExp(`第 ${round} 轮`)})
+  await button.click()
+  await expect(button).toHaveAttribute('aria-pressed','true')
+  await expect(preview.getByRole('heading',{name:title})).toBeVisible()
+  const source=preview.locator('details').filter({hasText:material}).first()
+  await expect(source).toBeVisible()
+  await source.locator('summary').click()
+  await expect(source).toContainText(excerpt)
+ }
+ await expect(roadmap).toContainText('实际执行第 1 轮')
+
+ await review(page,'开始项目理解')
+ const completed=page.locator('.workflow-bar button.completed').first()
+ await expect(completed).toBeVisible()
+ await expect(completed).toHaveCSS('background-color','rgb(238, 244, 255)')
 })

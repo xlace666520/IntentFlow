@@ -9,6 +9,7 @@ _tmp=Path(tempfile.mkdtemp(prefix="intentflow-e2e-"))
 # away from the user's live database, as well as the actual browser fixture.
 os.environ.setdefault("INTENTFLOW_DATA_DIR", str(_tmp / "incidental-app"))
 from apps.api.main import create_app
+from intentflow_core.property_case import reference_draft
 
 CONTEXT={"stakeholders":["students"],"system_boundary":"campus enrollment","core_modules":["enrollment"],"business_objects":["activity","member"],"repository_structure":["enrollment.py","tests/"],"workflow":"browse then enroll","constraints":["preserve auth"],"unknown_questions":["peak concurrency"]}
 PROBLEM={"title":"Capacity race","problem_statement":"Concurrent enrollment exceeds capacity","supporting_evidence":["recorded 34 for capacity 30"],"affected_area":"enrollment","unknown_questions":["production concurrency"],"rationale":"records and code show a check-write race","observation":"34 members at capacity 30","affected_users":"students","current_state":"overbooked","expected_state":"at most capacity","sufficiency":"reproducible with concurrent test","impact":"insufficient seats"}
@@ -21,7 +22,13 @@ def handler(request:httpx.Request):
     if "Return exactly" in messages[-1]["content"]: output={"connection":"ok"}
     else:
         system=messages[0]["content"]
-        output=CONTEXT if '"stakeholders"' in system else PROBLEM if '"problem_statement"' in system else SPEC if '"user_need"' in system else INTENT if '"allowed_scope"' in system else OUTCOME
+        inputs=json.loads(messages[-1]["content"])
+        property_case=inputs.get("project_context",{}).get("project",{}).get("details",{}).get("example_kind")=="property-management"
+        skill="project-understanding" if '"stakeholders"' in system else "evidence-analysis" if '"problem_statement"' in system else "requirement-engineering" if '"user_need"' in system else "intent-design" if '"allowed_scope"' in system else "outcome-evaluation"
+        if property_case:
+            output={**reference_draft(skill,None,None),"_rationale":"依据本次项目请求、案例材料及已确认的阶段产物整理；正式结论需人工核对。"}
+        else:
+            output=CONTEXT if skill=="project-understanding" else PROBLEM if skill=="evidence-analysis" else SPEC if skill=="requirement-engineering" else INTENT if skill=="intent-design" else OUTCOME
     return httpx.Response(200,json={"choices":[{"message":{"content":json.dumps(output)}}]})
 
 app=create_app("sqlite:///"+(_tmp/"db.sqlite").as_posix(),_tmp/"data",httpx.Client(transport=httpx.MockTransport(handler)))

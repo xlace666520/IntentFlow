@@ -29,22 +29,22 @@
   --if-radius-lg: .875rem;
   --if-radius-pill: 999px;
 
-  --if-bg-page: #f6f7fb;
+  --if-bg-page: #f5f8fc;
   --if-surface-primary: #fff;
-  --if-surface-secondary: #fafaff;
-  --if-surface-muted: #f0f1f7;
+  --if-surface-secondary: #f8faff;
+  --if-surface-muted: #eef3f9;
   --if-surface-selected: #e5efff;
   --if-surface-brand: #f3f7ff;
   --if-surface-raised: #fff;
-  --if-surface-inverse: #24243d;
-  --if-text-primary: #20243a;
-  --if-text-secondary: #51566f;
-  --if-text-muted: #70758b;
-  --if-text-disabled: #989cad;
+  --if-surface-inverse: #1e3553;
+  --if-text-primary: #1c2c43;
+  --if-text-secondary: #4e6078;
+  --if-text-muted: #6c7d91;
+  --if-text-disabled: #9aa9b8;
   --if-text-on-primary: #fff;
-  --if-border-subtle: #e1e3ec;
-  --if-border-default: #cdd0dc;
-  --if-border-strong: #aeb3c4;
+  --if-border-subtle: #e1e8f0;
+  --if-border-default: #cbd6e4;
+  --if-border-strong: #a9bad0;
 
   --if-primary: #2f66c9;
   --if-primary-hover: #285ebc;
@@ -111,16 +111,16 @@
   --el-bg-color-overlay: var(--if-surface-primary);
   --el-fill-color: var(--if-surface-muted);
   --el-fill-color-light: var(--if-surface-secondary);
-  --el-fill-color-lighter: #fcfcff;
+  --el-fill-color-lighter: #fbfdff;
   --el-fill-color-blank: var(--if-surface-primary);
   --el-text-color-primary: var(--if-text-primary);
   --el-text-color-regular: var(--if-text-secondary);
   --el-text-color-secondary: var(--if-text-muted);
-  --el-text-color-placeholder: #888da2;
+  --el-text-color-placeholder: #8392a5;
   --el-text-color-disabled: var(--if-text-disabled);
   --el-border-color: var(--if-border-default);
   --el-border-color-light: var(--if-border-subtle);
-  --el-border-color-lighter: #eceef4;
+  --el-border-color-lighter: #eaf0f7;
   --el-border-color-dark: var(--if-border-strong);
   --el-border-radius-base: var(--if-radius-sm);
   --el-border-radius-round: var(--if-radius-pill);
@@ -157,7 +157,7 @@ aside {background:var(--if-sidebar-bg);color:var(--if-sidebar-text)}
 .workspace-label,.project-meta,.sidebar-footer,.sidebar-footer small {color:var(--if-sidebar-muted)}
 nav button {color:var(--if-sidebar-muted);border-radius:var(--if-radius-md)}
 nav button:hover,.sidebar-help:hover,.sidebar-help:focus-visible {color:var(--if-sidebar-text);background:var(--if-sidebar-surface)}
-nav button.active {color:#34328f;background:var(--if-primary-soft)}
+nav button.active {color:var(--if-primary-emphasis);background:var(--if-primary-soft)}
 .new-project,.sidebar-help {border-color:var(--if-sidebar-border)!important}
 .dot {background:#91b7ee}
 header,.trace-links,.source-panel,.trace-row,.review-dialog .el-dialog__footer {border-color:var(--if-border-subtle)}
@@ -177,7 +177,7 @@ header,.trace-links,.source-panel,.trace-row,.review-dialog .el-dialog__footer {
 .overview span,.method-line,.source-item small,.output-item small,.field-help,.source-description,.help-list span,
 .natural-data,.markdown-content,.markdown-content p,.draft-status,.analysis-auto,.text-entry-empty,.grading-dimensions span {color:var(--if-text-secondary)}
 
-/* Selection is indigo; success, warning and danger retain independent meaning. */
+/* Selection uses brand blue; success, warning and danger retain independent meaning. */
 .workflow-bar button,.source-item {color:var(--if-text-secondary);background:var(--if-surface-primary);border-color:var(--if-border-default);border-radius:var(--if-radius-md)}
 .workflow-bar button:hover,.source-item:hover {border-color:var(--if-primary);background:var(--if-primary-subtle);transform:none}
 .workflow-bar button b,.source-item,.matrix-row em,.success-text,.coach-copy strong,
@@ -185,7 +185,7 @@ header,.trace-links,.source-panel,.trace-row,.review-dialog .el-dialog__footer {
 .workflow-bar button.active,.iteration-roadmap li.current {
   outline-color:var(--if-focus);border-color:var(--if-primary);background:var(--if-primary-subtle);box-shadow:0 0 0 3px var(--if-focus-ring)
 }
-.workflow-bar button.completed {color:var(--if-success);background:var(--if-success-subtle);border-color:#9fcbb2}
+.workflow-bar button.completed {color:var(--if-primary-emphasis);background:var(--if-primary-subtle);border-color:var(--if-primary-border)}
 .workflow-bar button.blocked,.workflow-bar button.blocked:hover {color:var(--if-text-muted);background:var(--if-surface-muted);border-color:var(--if-border-subtle)}
 .coach,.iteration-roadmap,.analysis-walkthrough {background:var(--if-surface-secondary);border-color:var(--if-primary-soft);border-radius:var(--if-radius-lg)}
 .coach-icon,.analysis-phase-list .active span,.analysis-phase-list .done span,.analysis-progress i {

@@ -2,7 +2,7 @@
 setlocal
 
 set "SCRIPT_DIR=%~dp0"
-set "SETUP_ARGS=-AllowEnvironmentRepair -AllowDependencyInstall -AllowWebBuild -AllowRepositoryPathRepair"
+set "SETUP_ARGS=-AllowEnvironmentRepair -AllowDependencyInstall -AllowWebBuild -AllowRepositoryPathRepair -AllowStopExisting"
 
 rem Check-only mode must remain read-only, so it skips automatic setup.
 for %%A in (%*) do (

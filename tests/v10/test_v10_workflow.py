@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from apps.api.main import create_app
+from adapters.llm.openai_compatible import OpenAICompatibleProvider
 from intentflow_core.models import Artifact
 
 
@@ -19,6 +20,33 @@ CONTEXT = {
     "repository_structure": ["app.py"], "workflow": "inspect, change, verify",
     "constraints": ["preserve tests"], "unknown_questions": ["runtime environment"],
 }
+
+
+def test_provider_ignores_extra_schema_metadata_but_reports_it():
+    def handler(request):
+        return httpx.Response(200, json={"choices": [{"message": {
+            "content": json.dumps({"title": "候选", "required": ["title"]})}}]})
+    provider = OpenAICompatibleProvider("bigmodel", "https://example.invalid/chat", "test-model", "test-key",
+                                        httpx.Client(transport=httpx.MockTransport(handler)))
+    output, rationale = provider.suggest({"instructions": "", "output_schema": {
+        "properties": {"title": {"type": "string"}}}}, {"sources": []})
+    assert output == {"title": "候选"}
+    assert "required" in rationale
+
+
+def test_provider_retries_invalid_candidate_before_returning():
+    calls = []
+    def handler(request):
+        calls.append(request)
+        output = {"title": 42} if len(calls) == 1 else {"title": "已修正"}
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(output)}}]})
+    provider = OpenAICompatibleProvider("bigmodel", "https://example.invalid/chat", "test-model", "test-key",
+                                        httpx.Client(transport=httpx.MockTransport(handler)))
+    output, rationale = provider.suggest({"instructions": "", "output_schema": {
+        "properties": {"title": {"type": "string"}}, "required": ["title"]}}, {"sources": []})
+    assert output == {"title": "已修正"}
+    assert len(calls) == 2
+    assert "重新生成 1 次" in rationale
 
 
 def git(root: Path, *args: str):

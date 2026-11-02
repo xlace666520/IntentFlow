@@ -61,7 +61,7 @@ def test_projects_have_configurable_agile_plan_with_four_round_minimum(client):
 
 def test_health_reports_v3(client):
     health = client.get("/api/health").json()
-    assert health["version"] == "3.0.5"
+    assert health["version"] == "3.1.0"
     assert health["release_stage"] == "local-release"
 
 

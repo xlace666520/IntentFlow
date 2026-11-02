@@ -48,9 +48,12 @@ body {margin:0;overflow-x:visible}
 }
 .iteration-roadmap,.coach,.property-brief,.student-heading {background:var(--if-surface-brand)}
 .eyebrow,.workspace-label,.kind-label,.step-label {color:var(--if-primary-emphasis)}
-.workflow-bar button.active,.eng-nav button.active,.analysis-modules button.active {border-color:var(--if-primary);background:var(--if-primary);color:var(--if-text-on-primary)}
-.workflow-bar button.completed {border-color:var(--if-success-border);background:var(--if-success-subtle);color:var(--if-success)}
+.eng-nav button.active,.analysis-modules button.active {border-color:var(--if-primary);background:var(--if-primary);color:var(--if-text-on-primary)}
+.workflow-bar button.ready {border-color:var(--if-primary-border);background:var(--if-surface-selected);color:var(--if-primary-emphasis)}
+.workflow-bar button.completed {border-color:var(--if-primary-border);background:var(--if-primary-subtle);color:var(--if-primary-emphasis)}
 .workflow-bar button.blocked {border-color:var(--if-border-subtle);background:var(--if-surface-muted);color:var(--if-text-muted)}
+.workflow-bar button.active,.workflow-bar button.active:hover {border-color:var(--if-primary);background:var(--if-primary);color:var(--if-text-on-primary)}
+.workflow-bar button.active b,.workflow-bar button.active span,.workflow-bar button.active small {color:var(--if-text-on-primary)}
 .engineering .eng-nav,.analysis-modules,.student-steps {max-width:100%;overflow-x:auto;scrollbar-width:thin}
 .engineering .eng-table-wrap,.property-table,.evidence-matrix,.matrix-table,.review-source-panel {max-width:100%;overflow-x:auto}
 .engineering table,.property-table table,.evidence-matrix table,.matrix-table table {width:100%;min-width:680px;border-collapse:collapse}

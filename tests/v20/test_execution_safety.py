@@ -170,8 +170,8 @@ def test_startup_policy_requires_explicit_authorization(tmp_path):
         "(Resolve-PortPolicy $false $false $false)); "
         "$values -join ','"
     )
-    result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command],
-                            capture_output=True, text=True, timeout=20, check=True)
+    result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command],
+                            capture_output=True, text=True, encoding="utf-8", timeout=20, check=True)
     assert result.stdout.strip() == (
         "BLOCKED,BLOCKED,BLOCKED,BLOCKED,BLOCKED,BLOCKED,AUTHORIZED,READY,"
         "REFUSE_UNKNOWN,USE_EXISTING,STOP_VERIFIED,AVAILABLE"
@@ -186,7 +186,7 @@ def test_startup_policy_requires_explicit_authorization(tmp_path):
     harness.mkdir()
     harness_script = harness / "start-intentflow.ps1"
     harness_script.write_text(script, encoding="utf-8")
-    checked = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-File", str(harness_script),
+    checked = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(harness_script),
                               "-CheckOnly", "-NoBrowser", "-Port", "18766"],
                              capture_output=True, text=True, timeout=30)
     assert checked.returncode == 1
@@ -194,39 +194,34 @@ def test_startup_policy_requires_explicit_authorization(tmp_path):
     assert not (harness / ".intentflow-data").exists()
 
 
-def test_unified_launcher_only_auto_authorizes_bounded_setup_actions():
+def test_unified_launcher_auto_restarts_its_own_service():
     source = Path(__file__).resolve().parents[2] / "start-intentflow.cmd"
     script = source.read_text(encoding="utf-8").lower()
 
     assert '"%script_dir%start-intentflow.ps1" %setup_args% %*' in script
     for switch in ("-allowenvironmentrepair", "-allowdependencyinstall", "-allowwebbuild",
-                   "-allowrepositorypathrepair"):
+                   "-allowrepositorypathrepair", "-allowstopexisting"):
         assert switch in script
-    for switch in ("-allowdatabasemigration", "-allowstopexisting"):
+    for switch in ("-allowdatabasemigration",):
         assert switch not in script
     assert 'if /i "%%~a"=="-checkonly" set "setup_args="' in script
 
 
-def test_existing_intentflow_is_reopened_in_browser_without_stopping_it():
+def test_restart_waits_until_after_environment_preparation():
     script = (Path(__file__).resolve().parents[2] / "start-intentflow.ps1").read_text(
         encoding="utf-8-sig"
     )
 
-    existing_branch = script.split(
-        "if (-not (Stop-PreviousIntentFlow $Port $url -AllowStop:$AllowStopExisting)) {", 1
-    )[1].split("}", 1)[0]
-    assert "Start-Process $url" in existing_branch
-    assert "if (-not $NoBrowser)" in existing_branch
     invoke_body = script.split("function Invoke-IntentFlow {", 1)[1]
-    assert invoke_body.index("if (-not $CheckOnly -and -not $AllowStopExisting)") < invoke_body.index(
-        "$machinePython = Get-MachinePython"
+    assert invoke_body.index("$machinePython = Get-MachinePython") < invoke_body.index(
+        "Stop-PreviousIntentFlow $Port $url -AllowStop:$AllowStopExisting"
     )
     assert "netstat.exe -ano -p tcp" in script
 
 
 @pytest.mark.skipif(os.name != "nt" or shutil.which("powershell.exe") is None,
                     reason="Windows PowerShell port policy test")
-def test_startup_port_policy_never_stops_unknown_or_unapproved_process(tmp_path):
+def test_startup_port_policy_never_stops_unknown_process(tmp_path):
     source = Path(__file__).resolve().parents[2] / "start-intentflow.ps1"
     copied = tmp_path / "start-intentflow.ps1"
     copied.write_text(source.read_text(encoding="utf-8-sig"), encoding="utf-8")
@@ -264,7 +259,7 @@ def test_startup_port_policy_never_stops_unknown_or_unapproved_process(tmp_path)
         unknown_port = reserve_port()
         unknown = server(unknown_port, False)
         processes.append(unknown)
-        refused = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
+        refused = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
             f". '{copied}'; try {{ Stop-PreviousIntentFlow {unknown_port} 'http://127.0.0.1:{unknown_port}' | Out-Null }} catch {{ exit 23 }}"],
             timeout=20)
         assert refused.returncode == 23 and unknown.poll() is None
@@ -272,18 +267,18 @@ def test_startup_port_policy_never_stops_unknown_or_unapproved_process(tmp_path)
         known_port = reserve_port()
         known = server(known_port, True)
         processes.append(known)
-        kept = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
+        kept = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
             f". '{copied}'; $result=Stop-PreviousIntentFlow {known_port} 'http://127.0.0.1:{known_port}'; if ($result -ne $false) {{ exit 24 }}"],
             timeout=20)
         assert kept.returncode == 0 and known.poll() is None
 
-        stopped = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
+        stopped = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
             f". '{copied}'; $result=Stop-PreviousIntentFlow {known_port} 'http://127.0.0.1:{known_port}' -AllowStop; if ($result -ne $true) {{ exit 25 }}"],
             timeout=20)
         known.wait(timeout=5)
         assert stopped.returncode == 0 and known.returncode is not None
         print(f"unknown_pid={unknown.pid} unknown_port={unknown_port} kept=true")
-        print(f"intentflow_pid={known.pid} intentflow_port={known_port} stopped_with_explicit_consent=true")
+        print(f"intentflow_pid={known.pid} intentflow_port={known_port} stopped_when_identity_verified=true")
     finally:
         for process in processes:
             if process.poll() is None:
