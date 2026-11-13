@@ -38,17 +38,8 @@ def assert_active(service, pid):
             raise VersionConflict("本轮已结束；请显式开启下一轮，或按历史轮次回看")
 
 def load_materials(service, pid, number):
-    base = service.root / "examples/property-management/case-materials"
-    catalog = json.loads((base / "catalog.json").read_text(encoding="utf-8"))
-    for item in catalog:
-        if item.get("round") != number:
-            continue
-        path = (base / item["file"]).resolve()
-        if not path.is_relative_to((base / f"round-{number:02}").resolve()):
-            raise ValueError("材料目录与所属轮次不一致")
-        service.put(pid, "Evidence", item["title"], {"type": item["type"], "content": path.read_text(encoding="utf-8"),
-            "origin": "case-materials/" + item["file"], "material_version": item["version"],
-            "source_label": "新编虚构教学场景/待填写模板", "teaching_round": number})
+    from intentflow_core.case_materials import load
+    return load(service, pid, number)
 
 def initialize(service, pid):
     for number in range(1, 5):

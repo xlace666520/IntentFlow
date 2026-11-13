@@ -421,6 +421,8 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     install_property_case(app, factory, data, ROOT)
     from apps.api.learning import install_learning
     install_learning(app, factory)
+    from apps.api.teaching import install_teaching
+    install_teaching(app, factory, data, ROOT)
     dist = ROOT / "apps" / "web" / "dist"
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")

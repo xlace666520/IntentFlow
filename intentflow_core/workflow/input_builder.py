@@ -14,7 +14,7 @@ def _latest(objects, kind, predicate=lambda item: True):
 def _used(objects, source_id, kinds):
     return any(item.kind in kinds and source_id in item.sources for item in objects)
 
-def build(service, project_id, step_id):
+def build(service, project_id, step_id, *, include_context=True):
     definition = step(step_id)
     project = service.project(project_id)
     objects = _all(service, project_id)
@@ -28,14 +28,14 @@ def build(service, project_id, step_id):
         evidence = [item for item in objects if item.kind in {"Evidence", "RuntimeEvidence"}]
         selected = ([context] if context else []) + evidence + ([pending] if pending else [])
     elif step_id == "specification":
-        problem = _latest(objects, "Problem", lambda item: not _used(objects, item.id, {"Specification"}))
+        problem = _latest(objects, "Problem", lambda item: project.details.get("teaching_mode") or not _used(objects, item.id, {"Specification"}))
         if problem:
             selected = ancestors(service, project_id, [problem])
             context = _latest(objects, "Context")
             if context and context not in selected:
                 selected.insert(0, context)
     elif step_id == "engineering-intent":
-        specification = _latest(objects, "Specification", lambda item: not _used(objects, item.id, {"EngineeringIntent"}))
+        specification = _latest(objects, "Specification", lambda item: project.details.get("teaching_mode") or not _used(objects, item.id, {"EngineeringIntent"}))
         if specification:
             selected = ancestors(service, project_id, [specification])
             context = _latest(objects, "Context")
@@ -92,10 +92,14 @@ def build(service, project_id, step_id):
             missing.append("变更后运行证据")
     elif step_id == "next-change" and "EngineeringEvaluation" not in kinds:
         missing.append("正式工程评估")
+    from intentflow_core.teaching import is_teaching_case
+    if is_teaching_case(project):
+        if project.details.get("teaching_round_status") == "COMPLETED":
+            missing.append("本轮已结束，只读回看；请显式开启下一轮")
     return {
         "step": definition.as_dict(),
         "ready": not missing,
         "missing": missing,
         "sources": [serialize(item) for item in unique],
-        "project_context": service.project_context(project_id),
+        "project_context": service.project_context(project_id) if include_context else {},
     }

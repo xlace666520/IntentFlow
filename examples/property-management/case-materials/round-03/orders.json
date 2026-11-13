@@ -1,0 +1,89 @@
+{
+  "source": "虚构教学样本，非实际运行结果",
+  "orders": [
+    {
+      "id": "D3-01",
+      "status": "processing",
+      "has_schedule": false,
+      "repeat_calls": 2,
+      "contact_text": null
+    },
+    {
+      "id": "D3-02",
+      "status": "completed",
+      "has_schedule": true,
+      "repeat_calls": 1,
+      "contact_text": "当日10:30联系"
+    },
+    {
+      "id": "D3-03",
+      "status": "assigned",
+      "has_schedule": false,
+      "repeat_calls": 3,
+      "contact_text": null
+    },
+    {
+      "id": "D3-04",
+      "status": "processing",
+      "has_schedule": true,
+      "repeat_calls": 0,
+      "contact_text": "当日10:30联系"
+    },
+    {
+      "id": "D3-05",
+      "status": "completed",
+      "has_schedule": false,
+      "repeat_calls": 2,
+      "contact_text": null
+    },
+    {
+      "id": "D3-06",
+      "status": "assigned",
+      "has_schedule": true,
+      "repeat_calls": 1,
+      "contact_text": "当日10:30联系"
+    },
+    {
+      "id": "D3-07",
+      "status": "processing",
+      "has_schedule": false,
+      "repeat_calls": 3,
+      "contact_text": null
+    },
+    {
+      "id": "D3-08",
+      "status": "completed",
+      "has_schedule": true,
+      "repeat_calls": 0,
+      "contact_text": "当日10:30联系"
+    },
+    {
+      "id": "D3-09",
+      "status": "assigned",
+      "has_schedule": false,
+      "repeat_calls": 2,
+      "contact_text": null
+    },
+    {
+      "id": "D3-10",
+      "status": "processing",
+      "has_schedule": true,
+      "repeat_calls": 1,
+      "contact_text": "当日10:30联系"
+    },
+    {
+      "id": "D3-11",
+      "status": "completed",
+      "has_schedule": false,
+      "repeat_calls": 3,
+      "contact_text": null
+    },
+    {
+      "id": "D3-12",
+      "status": "assigned",
+      "has_schedule": true,
+      "repeat_calls": 0,
+      "contact_text": "当日10:30联系"
+    }
+  ]
+}

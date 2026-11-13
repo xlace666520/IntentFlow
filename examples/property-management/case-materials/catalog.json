@@ -1,67 +1,365 @@
 [
   {
-    "file": "01-project-brief.md",
-    "title": "项目背景与本轮目标",
-    "type": "Document"
+    "round": 1,
+    "file": "round-01/01-task.md",
+    "title": "首轮任务书与范围",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-01-01-task"
   },
   {
-    "file": "02-roles-and-journey.md",
-    "title": "角色职责与用户旅程",
-    "type": "Document"
+    "round": 1,
+    "file": "round-01/02-business.md",
+    "title": "初始业务访谈与交接",
+    "type": "Interview",
+    "version": "property-materials-1.1",
+    "evidence_kind": "虚构场景",
+    "source_label": "虚构教学场景，非真实调查",
+    "app_version": "3.2.0",
+    "id": "property-round-01-02-business"
   },
   {
-    "file": "03-resident-interview.md",
-    "title": "居民访谈记录",
-    "type": "Document"
+    "round": 1,
+    "file": "round-01/03-rules.md",
+    "title": "首轮字段状态与角色约定",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-01-03-rules"
   },
   {
-    "file": "04-staff-interview.md",
-    "title": "客服与维修人员访谈",
-    "type": "Document"
+    "round": 1,
+    "file": "round-01/04-prototype.md",
+    "title": "需求草稿与角色体验任务",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-01-04-prototype"
   },
   {
-    "file": "05-business-rules.md",
-    "title": "业务规则与状态约定",
-    "type": "Document"
+    "round": 1,
+    "file": "round-01/05-starter.md",
+    "title": "首轮脚手架与修改边界",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-01-05-starter"
   },
   {
-    "file": "06-support-log.md",
-    "title": "问题单与复现步骤",
-    "type": "Document"
+    "round": 1,
+    "file": "round-01/06-acceptance.md",
+    "title": "首轮验收与测试映射",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-01-06-acceptance"
   },
   {
-    "file": "07-runtime-log.md",
-    "title": "模拟运行日志",
-    "type": "Document"
+    "round": 1,
+    "file": "round-01/07-run.md",
+    "title": "首轮受控运行任务与样例输入",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-01-07-run"
   },
   {
-    "file": "08-priority-and-conflicts.md",
-    "title": "需求分歧与优先级",
-    "type": "Document"
+    "round": 1,
+    "file": "round-01/08-summary.md",
+    "title": "首轮总结与结束检查",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-01-08-summary"
   },
   {
-    "file": "09-design-map.md",
-    "title": "模块职责与修改边界",
-    "type": "Document"
+    "round": 2,
+    "file": "round-02/01-task.md",
+    "title": "第二轮任务书与继承边界",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-02-01-task"
   },
   {
-    "file": "10-acceptance-plan.md",
-    "title": "验收清单与测试映射",
-    "type": "Document"
+    "round": 2,
+    "file": "round-02/02-trial.md",
+    "title": "第二轮前向试用安排",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-02-02-trial"
   },
   {
-    "file": "11-observation-plan.md",
-    "title": "效果评估口径与后续观察",
-    "type": "Document"
+    "round": 2,
+    "file": "round-02/03-feedback.md",
+    "title": "第二轮教学试用反馈样例",
+    "type": "User Feedback",
+    "version": "property-materials-1.1",
+    "evidence_kind": "虚构场景",
+    "source_label": "虚构教学场景，非真实调查",
+    "app_version": "3.2.0",
+    "id": "property-round-02-03-feedback"
   },
   {
-    "file": "12-next-iteration.md",
-    "title": "下一轮变更请求",
-    "type": "Document"
+    "round": 2,
+    "file": "round-02/04-scope.md",
+    "title": "第二轮需求协商与原型任务",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-02-04-scope"
   },
   {
-    "file": "work-orders.json",
-    "title": "12 条模拟工单与字段样本",
-    "type": "Business Data"
+    "round": 2,
+    "file": "round-02/05-design.md",
+    "title": "第二轮模块与数据边界",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-02-05-design"
+  },
+  {
+    "round": 2,
+    "file": "round-02/06-acceptance.md",
+    "title": "第二轮验收与回归",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-02-06-acceptance"
+  },
+  {
+    "round": 2,
+    "file": "round-02/07-observe.md",
+    "title": "第二轮运行与试用观察模板",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-02-07-observe"
+  },
+  {
+    "round": 2,
+    "file": "round-02/08-summary.md",
+    "title": "第二轮总结与第三轮数据准备",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-02-08-summary"
+  },
+  {
+    "round": 3,
+    "file": "round-03/01-task.md",
+    "title": "第三轮任务书与数据问题",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-03-01-task"
+  },
+  {
+    "round": 3,
+    "file": "round-03/02-dictionary.md",
+    "title": "第三轮工单数据字典",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-03-02-dictionary"
+  },
+  {
+    "round": 3,
+    "file": "round-03/03-call-notes.md",
+    "title": "第三轮催办记录样例",
+    "type": "Business Data",
+    "version": "property-materials-1.1",
+    "evidence_kind": "虚构场景",
+    "source_label": "虚构教学场景，非真实调查",
+    "app_version": "3.2.0",
+    "id": "property-round-03-03-call-notes"
+  },
+  {
+    "round": 3,
+    "file": "round-03/04-analysis.md",
+    "title": "第三轮分析与需求取舍",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-03-04-analysis"
+  },
+  {
+    "round": 3,
+    "file": "round-03/05-design.md",
+    "title": "第三轮联系安排设计约束",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-03-05-design"
+  },
+  {
+    "round": 3,
+    "file": "round-03/06-acceptance.md",
+    "title": "第三轮验收与保护行为",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-03-06-acceptance"
+  },
+  {
+    "round": 3,
+    "file": "round-03/07-observe.md",
+    "title": "第三轮运行与效果观察",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-03-07-observe"
+  },
+  {
+    "round": 3,
+    "file": "round-03/08-summary.md",
+    "title": "第三轮总结与维护交接",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-03-08-summary"
+  },
+  {
+    "round": 4,
+    "file": "round-04/01-task.md",
+    "title": "第四轮任务书与维护范围",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-04-01-task"
+  },
+  {
+    "round": 4,
+    "file": "round-04/02-change.md",
+    "title": "第四轮维护变更请求",
+    "type": "Issue",
+    "version": "property-materials-1.1",
+    "evidence_kind": "虚构场景",
+    "source_label": "虚构教学场景，非真实调查",
+    "app_version": "3.2.0",
+    "id": "property-round-04-02-change"
+  },
+  {
+    "round": 4,
+    "file": "round-04/03-rules.md",
+    "title": "第四轮取消返修与权限规则",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-04-03-rules"
+  },
+  {
+    "round": 4,
+    "file": "round-04/04-impact.md",
+    "title": "第四轮影响分析与方案比较",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-04-04-impact"
+  },
+  {
+    "round": 4,
+    "file": "round-04/05-release.md",
+    "title": "第四轮发布回退与数据保护",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-04-05-release"
+  },
+  {
+    "round": 4,
+    "file": "round-04/06-acceptance.md",
+    "title": "第四轮维护验收",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "约定",
+    "source_label": "教学任务与验收约定",
+    "app_version": "3.2.0",
+    "id": "property-round-04-06-acceptance"
+  },
+  {
+    "round": 4,
+    "file": "round-04/07-observe.md",
+    "title": "第四轮维护运行与故障记录",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-04-07-observe"
+  },
+  {
+    "round": 4,
+    "file": "round-04/08-summary.md",
+    "title": "第四轮总结与后续积压",
+    "type": "Document",
+    "version": "property-materials-1.1",
+    "evidence_kind": "任务模板",
+    "source_label": "待填写模板，非执行记录",
+    "app_version": "3.2.0",
+    "id": "property-round-04-08-summary"
+  },
+  {
+    "round": 3,
+    "file": "round-03/orders.json",
+    "title": "第三轮12条模拟工单",
+    "type": "Business Data",
+    "version": "property-materials-1.1",
+    "evidence_kind": "模拟数据",
+    "source_label": "模拟分析样本，非线上数据",
+    "app_version": "3.2.0",
+    "id": "property-round-03-orders"
   }
 ]

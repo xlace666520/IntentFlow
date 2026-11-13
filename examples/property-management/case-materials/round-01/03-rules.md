@@ -1,0 +1,8 @@
+# 首轮字段状态与角色约定
+
+所属：第1轮；材料版本：property-materials-1.1；来源：教学任务与验收约定。
+
+居民可以提交、查看本人工单、确认本人待确认工单；客服受理和派单；维修人员只处理分给自己的工单。
+状态：submitted→accepted→assigned→processing→completed→closed。工单编号不能重复；title/location非空；complete要求非空result。
+查询不改变业务状态；拒绝操作不产生成功状态变更。教学身份切换不等同于生产账号认证。
+首轮数据字段：id、owner、title、location、status、assignee、result、history；next_number用于编号。JSON保存不是并发数据库。
