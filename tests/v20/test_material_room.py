@@ -41,7 +41,7 @@ def test_locked_materials_denied_and_context_uses_current_round(tmp_path):
                 session.get(TeachingRound,(pid,2)).status='ACTIVE'
                 p.details={**p.details,'teaching_round':2};session.flush()
                 teaching.load_materials(svc,pid,2);teaching.load_materials(svc,pid,2)
-                sources=build(svc,pid,'project-context')['sources']
+                sources=build(svc,pid,'project-context',include_context=False)['sources']
                 assert len(sources)==8 and all(x['data']['teaching_round']==2 for x in sources)
             assert len(client.get(f'/api/projects/{pid}/teaching/materials/1').json())==8
             assert len(client.get(f'/api/projects/{pid}/teaching/materials/2').json())==8

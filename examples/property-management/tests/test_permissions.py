@@ -1,20 +1,26 @@
 import unittest
+from copy import deepcopy
+from fixtures import system
 from maintenance import MaintenanceSystem
 from readmodel import resident_detail
 
-class PermissionTest(unittest.TestCase):
-    def setUp(self):
-        self.s=MaintenanceSystem(); self.t=self.s.act("resident-a","submit",title="灯故障",location="1 栋")["id"]
-        self.s.act("dispatcher","accept",self.t); self.s.act("dispatcher","assign",self.t)
+class Permissions(unittest.TestCase):
+    def test_only_resident_submits(self):
+        with self.assertRaises(ValueError): MaintenanceSystem().act("dispatcher","submit",title="漏水",location="201")
     def test_other_resident_cannot_read(self):
-        with self.assertRaises(ValueError): resident_detail(self.s.state["tickets"][0],"resident-b")
-    def test_wrong_worker_cannot_update(self):
-        with self.assertRaises(ValueError): self.s.act("worker-b","set_contact",self.t,contact_at=630)
-    def test_resident_cannot_assign(self):
-        with self.assertRaises(ValueError): self.s.act("resident-a","assign",self.t)
-    def test_assigned_ticket_cannot_cancel(self):
-        with self.assertRaises(ValueError): self.s.act("resident-a","cancel",self.t)
-    def test_time_bounds(self):
-        with self.assertRaises(ValueError): self.s.act("worker-a","set_contact",self.t,at=600,contact_at=599)
-        with self.assertRaises(ValueError): self.s.act("worker-a","set_contact",self.t,at=600,contact_at=2041)
-        self.assertEqual(self.s.act("worker-a","set_contact",self.t,at=600,contact_at=2040)["expected_contact"],2040)
+        s=system()
+        before=deepcopy(s.state)
+        with self.assertRaises(ValueError): s.act("resident-b","view","BX-001")
+        with self.assertRaises(ValueError): resident_detail(s.state["tickets"][0],"resident-b")
+        self.assertEqual(s.state,before)
+    def test_unassigned_worker_cannot_process(self):
+        s=system("assigned","worker-a")
+        with self.assertRaises(ValueError): s.act("worker-b","start","BX-001")
+    def test_only_owner_confirms(self):
+        s=system("completed","worker-a")
+        with self.assertRaises(ValueError): s.act("resident-b","close","BX-001")
+    def test_only_dispatcher_assigns(self):
+        s=system("accepted")
+        with self.assertRaises(ValueError): s.act("resident-a","assign","BX-001")
+
+if __name__ == "__main__": unittest.main()

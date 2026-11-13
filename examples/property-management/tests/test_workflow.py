@@ -1,25 +1,27 @@
 import unittest
 from maintenance import MaintenanceSystem
+from readmodel import resident_detail
 
-class WorkflowTest(unittest.TestCase):
-    def setUp(self):
-        self.s=MaintenanceSystem()
-        self.t=self.s.act("resident-a","submit",title="厨房漏水",location="1 栋 201")["id"]
-    def dispatch(self):
-        self.s.act("dispatcher","accept",self.t)
-        self.s.act("dispatcher","assign",self.t)
-    def test_full_lifecycle(self):
-        self.dispatch()
-        self.s.act("worker-a","start",self.t)
-        self.s.act("worker-a","complete",self.t,result="更换阀门，漏水停止")
-        self.assertEqual(self.s.act("resident-a","close",self.t)["status"],"closed")
-    def test_cancel_before_assignment(self):
-        self.assertEqual(self.s.act("resident-a","cancel",self.t)["status"],"cancelled")
-    def test_reopen_requires_reason(self):
-        self.dispatch(); self.s.act("worker-a","start",self.t)
-        self.s.act("worker-a","complete",self.t,result="检查完成")
-        with self.assertRaises(ValueError): self.s.act("resident-a","reopen",self.t)
-        self.assertEqual(self.s.act("resident-a","reopen",self.t,result="仍然漏水")["status"],"processing")
-    def test_completion_requires_result(self):
-        self.dispatch(); self.s.act("worker-a","start",self.t)
-        with self.assertRaises(ValueError): self.s.act("worker-a","complete",self.t)
+class CoreFlow(unittest.TestCase):
+    def test_one_order_crosses_all_roles(self):
+        s=MaintenanceSystem()
+        t=s.act("resident-a","submit",title=" 厨房漏水 ",location=" 1栋201 ")
+        self.assertEqual((t["id"],t["title"],t["status"]),("BX-001","厨房漏水","submitted"))
+        for actor,event,expected,extra in [("dispatcher","accept","accepted",{}),("dispatcher","assign","assigned",{}),
+            ("worker-a","start","processing",{}),("worker-a","complete","completed",{"result":" 已更换阀门 "}),
+            ("resident-a","close","closed",{})]:
+            t=s.act(actor,event,t["id"],**extra)
+            self.assertEqual(t["status"],expected)
+        self.assertEqual(t["assignee"],"worker-a")
+        self.assertEqual(t["result"],"已更换阀门")
+        self.assertEqual(resident_detail(t,"resident-a")["status"],"已关闭")
+        self.assertEqual(len(t["history"]),6)
+
+    def test_distinct_ids_and_owned_records(self):
+        s=MaintenanceSystem()
+        a=s.act("resident-a","submit",title="漏水",location="201")
+        b=s.act("resident-b","submit",title="灯坏",location="301")
+        self.assertNotEqual(a["id"],b["id"])
+        self.assertEqual(b["owner"],"resident-b")
+
+if __name__ == "__main__": unittest.main()

@@ -241,10 +241,17 @@ class Service:
     def project_context(self, project_id):
         p = self.project(project_id)
         state = Versioning(self.s).ensure(project_id)
-        return {"project": serialize(p), "repository": context(p.repository) if p.repository else {},
+        result = {"project": serialize(p), "repository": context(p.repository) if p.repository else {},
                 "engineering": {"objects": Versioning(self.s).objects(project_id),
                     "boundary": "已人工确认的结构化规则与设计约束；模型建议不得直接改变它们"},
                 "version_basis": {"baseline_id": state.baseline_id, "iteration_id": state.iteration_id}}
+        if p.details.get("teaching_mode"):
+            from intentflow_core.case_contracts import for_project
+            result["case_contract"] = for_project(p)
+            result["historical_background"] = {"description":p.description, "readme_role":"初始仓库说明，不作为后续轮次范围约束"}
+            result["project"] = {**result["project"], "description":result["case_contract"]["goal"]}
+            result["repository"]["readme"] = "初始说明（历史参考，以当前轮次合同为准）：\n" + result["repository"].get("readme", "")
+        return result
 
     def update_project_description(self, project_id, description):
         project = self.project(project_id)
