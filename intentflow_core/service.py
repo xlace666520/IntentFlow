@@ -420,6 +420,9 @@ class Service:
             raise ValueError("Complete all human review checks")
         output = _normalize_output(run.skill_id, output)
         validate(skill["output_schema"], output)
+        if run.skill_id == "requirement-engineering" and self.project(project_id).details.get("teaching_mode") and output.get("decision") == "GO":
+            from intentflow_core.prototype_review import require_reviewed_prototype
+            require_reviewed_prototype(self, project_id, run, output)
         objects = [self.artifact(project_id, i) for i in run.sources]
         if run.skill_id == "intent-design":
             for key in ("allowed_scope", "protected_scope"):

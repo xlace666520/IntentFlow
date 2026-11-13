@@ -1,0 +1,186 @@
+"""Property teaching API with strict round and draft-version boundaries."""
+import sys, tempfile, threading
+from pathlib import Path
+from typing import Literal
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from sqlalchemy import select, update
+from adapters.execution import snapshot, bounded_run
+from adapters.git import git, commit, repository
+from intentflow_core.models import EngineeringDraft, SkillRun, Artifact, serialize
+from intentflow_core.service import Service
+from intentflow_core.versioning import Versioning, VersionConflict, digest
+from intentflow_core.property_case import require_property, run_replay
+from intentflow_core.property_behavior import ACTORS, STATUS, simulate
+from intentflow_core import teaching
+from intentflow_core.prototype_review import draft, save_draft, check_session
+from intentflow_core.case_contracts import for_project
+from intentflow_core import prototype_contracts
+
+def install_property_case(app, factory, data_root, root):
+    router = APIRouter(prefix="/api/projects/{pid}/property")
+    class Strict(BaseModel):
+        model_config=ConfigDict(extra="forbid")
+    class Confirm(Strict):
+        confirmed: Literal[True]
+    class DraftInput(Strict):
+        requirement_run_id: str
+    class SaveDraft(DraftInput):
+        output: dict
+    class ActionInput(Strict):
+        actor: Literal["resident-a","resident-b","dispatcher","worker-a","worker-b"]
+        event: Literal["submit","accept","assign","start","complete","close","view","set_contact","cancel","reopen"]
+        ticket_id: str=""
+        title: str=Field(default="",max_length=300)
+        location: str=Field(default="",max_length=300)
+        assignee: str="worker-a"
+        at: StrictInt=Field(default=540,ge=0,le=1000000)
+        contact_at: StrictInt|None=Field(default=None,ge=0,le=1000000)
+        result: str=Field(default="",max_length=3000)
+    class Findings(Strict):
+        findings: str=Field(min_length=10,max_length=10000)
+    class Decision(DraftInput):
+        option: str=Field(min_length=1,max_length=300)
+        reason: str=Field(min_length=10,max_length=3000)
+    class RoundInput(Confirm):
+        expected_round: int=Field(ge=1,le=4)
+    class CloseRound(RoundInput):
+        summary: str=Field(min_length=20,max_length=10000)
+    class FinalCommit(Confirm):
+        final_commit: str="HEAD"
+    def operation(pid, fn):
+        with factory.begin() as session:
+            service=Service(session,data_root,root)
+            require_property(service,pid)
+            return fn(service,Versioning(session))
+
+    @router.get("")
+    def state(pid: str):
+        def read(svc,v):
+            number=teaching.round_number(svc.project(pid))
+            basis=v.ensure(pid)
+            runs=[r for r in svc.s.scalars(select(SkillRun).where(SkillRun.project_id==pid,
+                    SkillRun.skill_id=="requirement-engineering",SkillRun.status=="DRAFT").order_by(SkillRun.created_at))
+                  if r.inputs.get("project_context",{}).get("version_basis",{}).get("iteration_id")==basis.iteration_id
+                  and r.inputs.get("project_context",{}).get("project",{}).get("details",{}).get("teaching_round")==number]
+            drafts=[d for d in svc.s.scalars(select(EngineeringDraft).where(EngineeringDraft.project_id==pid,
+                EngineeringDraft.kind.in_(["PROPERTY_PROTOTYPE","PROPERTY_DECISION","PROPERTY_CHECK"])).order_by(EngineeringDraft.created_at))
+                if d.content.get("teaching_round")==number]
+            return {"round":number,"contract":for_project(svc.project(pid)),"round_state":teaching.state(svc,pid),"drafts":[serialize(d) for d in drafts],
+                "requirement_run_id":runs[-1].id if runs else "", "draft_hash":digest(runs[-1].suggestion) if runs else "",
+                "actors":[{"id":key,"role":role,"name":name} for key,(role,name) in ACTORS.items()],
+                "statuses":STATUS,"base_commit":svc.project(pid).details["base_commit"],"repository_path":svc.project(pid).repository}
+        return operation(pid,read)
+
+    @router.post("/requirement-draft")
+    def save(pid: str, body: SaveDraft):
+        return operation(pid,lambda svc,v:save_draft(svc,pid,body.requirement_run_id,body.output))
+
+    @router.post("/prototypes",status_code=201)
+    def start(pid: str,body: DraftInput):
+        def run(svc,v):
+            current=draft(svc,pid,body.requirement_run_id)
+            n=teaching.round_number(svc.project(pid))
+            strict=for_project(svc.project(pid))["strict"]
+            item=EngineeringDraft(project_id=pid,baseline_id=v.ensure(pid).baseline_id,kind="PROPERTY_PROTOTYPE",
+                content={"requirement_run_id":current.id,"draft_hash":digest(current.suggestion),"teaching_round":teaching.round_number(svc.project(pid)),
+                         "source":"内置需求角色模拟，非学生代码运行", "state":prototype_contracts.initial_state(n) if strict else {"tickets":[],"next_number":1},"events":[],"findings":"",
+                         "scenario_version":prototype_contracts.VERSION if strict else "prototype-1", "steps":prototype_contracts.steps(n) if strict else []})
+            svc.s.add(item); svc.s.flush()
+            v.event(pid,"PROPERTY_PROTOTYPE_STARTED",{"session_id":item.id,"draft_hash":item.content["draft_hash"]})
+            return serialize(item)
+        return operation(pid,run)
+
+    def modify(svc,pid,sid,transform):
+        item=svc.s.get(EngineeringDraft,sid)
+        check_session(svc,pid,item)
+        previous=item.content
+        content=transform(previous)
+        changed=svc.s.execute(update(EngineeringDraft).where(EngineeringDraft.id==sid,EngineeringDraft.content==previous)
+            .values(content=content).execution_options(synchronize_session=False))
+        if changed.rowcount!=1:
+            raise VersionConflict("体验记录被另一操作更新，请刷新后重试")
+        svc.s.refresh(item)
+        return serialize(item)
+
+    @router.post("/prototypes/{sid}/actions")
+    def perform(pid: str,sid: str,body: ActionInput):
+        def run(svc,v):
+            n=teaching.round_number(svc.project(pid))
+            if (body.event=="set_contact" and n<3) or (body.event in {"cancel","reopen"} and n<4):
+                raise ValueError("该操作不属于本轮材料和需求范围")
+            answer={}
+            def transform(previous):
+                if len(previous["events"])>=500:
+                    raise ValueError("本次体验操作过多，请重新开始")
+                result=simulate(previous["state"],body.model_dump())
+                answer.update(accepted=result["accepted"],reason=result["reason"])
+                event={**body.model_dump(),"accepted":result["accepted"],"reason":result["reason"],
+                       "created_ticket_id":result.get("ticket",{}).get("id","") if body.event=="submit" else ""}
+                if result["accepted"] and body.event=="view":
+                    event["detail"]=prototype_contracts.detail(result["ticket"],n)
+                    answer["detail"]=event["detail"]
+                return {**previous,"state":result["state"],"events":previous["events"]+[event]}
+            return {"session":modify(svc,pid,sid,transform),**answer}
+        return operation(pid,run)
+
+    @router.post("/prototypes/{sid}/findings")
+    def findings(pid: str,sid: str,body: Findings):
+        return operation(pid,lambda svc,v:modify(svc,pid,sid,lambda p:{**p,"findings":body.findings.strip()}))
+
+    @router.post("/decisions",status_code=201)
+    def decision(pid: str,body: Decision):
+        def run(svc,v):
+            current=draft(svc,pid,body.requirement_run_id)
+            item=EngineeringDraft(project_id=pid,baseline_id=v.ensure(pid).baseline_id,kind="PROPERTY_DECISION",status="CONFIRMED",
+                content={**body.model_dump(),"draft_hash":digest(current.suggestion),"teaching_round":teaching.round_number(svc.project(pid))})
+            svc.s.add(item);svc.s.flush();return serialize(item)
+        return operation(pid,run)
+
+    @router.post("/baseline-check")
+    def baseline(pid: str,body: Confirm):
+        def run(svc,v):
+            teaching.assert_active(svc,pid)
+            p=svc.project(pid)
+            with tempfile.TemporaryDirectory(prefix="intentflow-teaching-initial-") as tmp:
+                checkout=Path(tmp)/"snapshot"
+                ref=snapshot(p.repository,p.details["base_commit"],checkout,allowed_destination_root=Path(tmp))
+                result=bounded_run([sys.executable,"-B","-m","unittest","discover","-s","tests","-v"],checkout,threading.Event())
+            item=EngineeringDraft(project_id=pid,baseline_id=v.ensure(pid).baseline_id,kind="PROPERTY_CHECK",status="CONFIRMED",
+                content={"code_commit":ref,"teaching_round":teaching.round_number(p),"source":"起始提交实际测试",**result})
+            svc.s.add(item);svc.s.flush();return serialize(item)
+        return operation(pid,run)
+
+    @router.post("/replay")
+    def replay(pid: str,body: Confirm):
+        return operation(pid,lambda svc,v:run_replay(svc,pid))
+    @router.post("/changes/{cid}/finalize")
+    def finalize(pid: str,cid: str,body: FinalCommit):
+        def run(svc,v):
+            teaching.assert_active(svc,pid)
+            change=svc.artifact(pid,cid,"ChangeRecord")
+            if change.id not in {a.id for a in v.current_artifacts(pid)} or change.data.get("status") not in {"OPEN","VERIFIED"}:
+                raise VersionConflict("请使用本轮变更记录")
+            repo=repository(svc.project(pid).repository)
+            final=commit(repo,body.final_commit)
+            if git(repo,"status","--porcelain").strip() or final!=commit(repo,"HEAD"):
+                raise ValueError("请先提交修改，登记当前干净工作区的最终提交")
+            if final==change.data["baseline_commit"] or not git(repo,"diff","--name-only",change.data["baseline_commit"],final).strip():
+                raise ValueError("尚未实现核心任务，不能将基线当作最终提交")
+            git(repo,"merge-base","--is-ancestor",change.data["baseline_commit"],final)
+            change.data={**change.data,"final_commit":final,"implementation_submitted":True,"status":"OPEN"}
+            svc.s.flush();return serialize(change)
+        return operation(pid,run)
+    @router.get("/rounds")
+    def rounds(pid: str):
+        return operation(pid,lambda svc,v:teaching.state(svc,pid))
+    @router.get("/rounds/{number}/materials")
+    def materials(pid: str,number: int):
+        return operation(pid,lambda svc,v:teaching.materials(svc,pid,number))
+    @router.post("/rounds/close")
+    def close(pid: str,body: CloseRound):
+        return operation(pid,lambda svc,v:teaching.close(svc,pid,body.expected_round,body.summary))
+    @router.post("/rounds/start-next")
+    def next_round(pid: str,body: RoundInput):
+        return operation(pid,lambda svc,v:teaching.start_next(svc,pid,body.expected_round))
+    app.include_router(router)

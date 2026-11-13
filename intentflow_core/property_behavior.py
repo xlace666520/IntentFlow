@@ -17,8 +17,9 @@ class MaintenanceSystem:
         if actor not in ACTORS:
             raise ValueError("请选择有效的操作身份")
         role = ACTORS[actor][0]
-        if not isinstance(at, int) or at < 0:
+        if type(at) is not int or at < 0:
             raise ValueError("操作时间不正确")
+        history_detail = {}
         if event == "submit":
             if role != "resident":
                 raise ValueError("只有居民可以提交报修")
@@ -74,15 +75,17 @@ class MaintenanceSystem:
             elif event == "reopen":
                 if actor != ticket["owner"] or status != "completed" or not result.strip():
                     raise ValueError("居民可对待确认的报修单填写原因并申请继续处理")
-                ticket.update(status="processing", result=result.strip(), expected_contact=None)
+                ticket.update(status="processing", expected_contact=None)
+                history_detail = {"reason": result.strip(), "previous_result": ticket.get("result", "")}
             elif event == "view":
                 if role == "resident" and actor != ticket["owner"]:
                     raise ValueError("居民只能查看本人的报修单")
                 if role == "worker" and actor != ticket["assignee"]:
                     raise ValueError("维修人员只能查看分派给自己的报修单")
+                return deepcopy(ticket)
             else:
                 raise ValueError("未知操作")
-        ticket["history"].append({"actor": actor, "event": event, "at": at, "status": ticket["status"]})
+        ticket["history"].append({"actor": actor, "event": event, "at": at, "status": ticket["status"], **history_detail})
         return deepcopy(ticket)
 
 
