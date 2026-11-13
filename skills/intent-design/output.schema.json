@@ -58,8 +58,13 @@
       }
     },
     "acceptance_criteria": {
-      "type": "array", "title": "验收标准", "minItems": 1,
-      "items": {"type": "string", "minLength": 1}
+      "type": "array",
+      "title": "验收标准",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
     },
     "preservation_tests": {
       "type": "array",
@@ -88,14 +93,35 @@
       }
     },
     "invariant_tests": {
-      "type": "array", "title": "不变量测试（每行 JSON 参数数组）", "minItems": 1,
-      "items": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+      "type": "array",
+      "title": "不变量测试（每行 JSON 参数数组）",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     },
-    "open_questions": {"type": "array", "title": "待确认问题", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-    "rationale": {"type": "string", "title": "设计依据", "minLength": 1},
+    "open_questions": {
+      "type": "array",
+      "title": "待确认问题",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "rationale": {
+      "type": "string",
+      "title": "设计依据",
+      "minLength": 1
+    },
     "field_target": {
       "type": "array",
-      "title": "现场指标目标，例如 actual <= 30",
+      "title": "本轮运行指标目标",
       "minItems": 1,
       "items": {
         "type": "string",

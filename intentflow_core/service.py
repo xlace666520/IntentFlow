@@ -442,6 +442,9 @@ class Service:
             require_reviewed_prototype(self, project_id, run, output)
         objects = [self.artifact(project_id, i) for i in run.sources]
         if run.skill_id == "intent-design":
+            if is_teaching_case(self.project(project_id)):
+                from intentflow_core.teaching_verification import validate_contract
+                validate_contract(self, project_id, output)
             for key in ("allowed_scope", "protected_scope"):
                 if any(p.startswith(("/", "\\")) or ".." in p.replace("\\", "/").split("/") or ":" in p for p in output[key]):
                     raise ValueError("Scope globs must be repository-relative")
@@ -500,9 +503,12 @@ class Service:
                 self.s.get(SkillRun, item.skill_run_id).inputs.get("project_context", {}).get("project", {}).get("details", {}).get("teaching_round") == round_number(p))]
 
     def explain_verification(self, project_id, verification_id, provider=None):
-        from intentflow_core.teaching import assert_active
+        from intentflow_core.teaching import assert_active, is_teaching_case
         assert_active(self, project_id)
         verification = self.artifact(project_id, verification_id, "Verification")
+        teaching = is_teaching_case(self.project(project_id))
+        if teaching and verification.id not in {a.id for a in Versioning(self.s).current_artifacts(project_id)}:
+            raise VersionConflict("不能用历史轮次的验证生成当前轮次解释")
         change = self.artifact(project_id, verification.sources[0], "ChangeRecord")
         intent = self.artifact(project_id, change.sources[0], "EngineeringIntent")
         provider = provider or self.project_provider(project_id)
@@ -512,6 +518,8 @@ class Service:
                 "properties": {"explanation": {"type": "string", "minLength": 1}}, "required": ["explanation"]}}
         inputs = {"engineering_intent": intent.data, "verification_result": verification.data,
                   "git_diff_summary": verification.data.get("diff", "")[:20000]}
+        if teaching:
+            inputs["project_context"] = self.project_context(project_id)
         output, rationale = provider.suggest(pseudo_skill, inputs)
         validate(pseudo_skill["output_schema"], output)
         run = SkillRun(project_id=project_id, skill_id="verification-explanation", version="1.0.0",
@@ -530,6 +538,8 @@ class Service:
         from intentflow_core.teaching import assert_active
         assert_active(self, project_id)
         intent = self.artifact(project_id, intent_id, "EngineeringIntent")
+        if intent.id not in {o.id for o in Versioning(self.s).current_artifacts(project_id)}:
+            raise VersionConflict("请使用当前轮次的工程设计")
         p = self.project(project_id)
         root = repository(p.repository)
         baseline = commit(root, "HEAD")
@@ -591,7 +601,7 @@ class Service:
         return self.complete_change(project_id, change_id, prepared, result)
 
     def prepare_change(self, project_id, change_id, final_ref):
-        from intentflow_core.teaching import assert_active
+        from intentflow_core.teaching import assert_active, is_teaching_case
         assert_active(self, project_id)
         change = self.artifact(project_id, change_id, "ChangeRecord")
         v = Versioning(self.s)
@@ -606,8 +616,24 @@ class Service:
             raise ValueError("Change is already being verified")
         p = self.project(project_id)
         intent = self.artifact(project_id, change.sources[0], "EngineeringIntent")
+        if is_teaching_case(p):
+            root = repository(p.repository)
+            final = commit(root, final_ref)
+            if not change.data.get("implementation_submitted") or change.data.get("final_commit") != final:
+                raise ValueError("请先在第五阶段登记当前最终提交，再执行验证")
+            if git(root, "status", "--porcelain").strip() or final != commit(root, "HEAD"):
+                raise ValueError("请提交全部修改并验证当前干净工作区的最终版本")
+            if final == change.data["baseline_commit"] or not git(root, "diff", "--name-only", change.data["baseline_commit"], final).strip():
+                raise ValueError("尚无实际代码修改，不能把基线当作完成版本")
+            from intentflow_core.teaching_verification import validate_contract, require_implementation
+            validate_contract(self, project_id, intent.data)
+            require_implementation(root, change.data["baseline_commit"], final, p.details["teaching_round"])
+        contract = intent.data
+        if is_teaching_case(p):
+            from intentflow_core.teaching_verification import execution_contract
+            contract = execution_contract(contract, repository(p.repository), final_ref)
         return {"repository": p.repository, "baseline_commit": change.data["baseline_commit"],
-                "final_commit": commit(repository(p.repository), final_ref), "contract": intent.data,
+                "final_commit": commit(repository(p.repository), final_ref), "contract": contract,
                 "iteration_id": v.ensure(project_id).iteration_id}
 
     def complete_change(self, project_id, change_id, prepared, result):
@@ -617,6 +643,8 @@ class Service:
         if Versioning(self.s).ensure(project_id).iteration_id != prepared["iteration_id"]:
             raise VersionConflict("执行过程中需求已变化，本次结果不能恢复当前轮次结论")
         result["traceability"] = list(change.sources)
-        change.data = {**change.data, "final_commit": result["final_commit"], "status": "VERIFIED"}
+        from intentflow_core.teaching import is_teaching_case
+        retry = is_teaching_case(self.project(project_id)) and result["status"] != "PASS"
+        change.data = {**change.data, "final_commit": result["final_commit"], "status": "OPEN" if retry else "VERIFIED"}
         return self.put(project_id, "Verification", "版本与测试：" + ("通过" if result["status"] == "PASS" else "拒绝"),
                         result, [change.id], actor="deterministic-engine", workflow_step="verification")

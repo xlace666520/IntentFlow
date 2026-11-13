@@ -17,8 +17,7 @@ def definition(number):
     info["preservation_tests"] = [command("test_permissions.py")]
     info["invariant_tests"] = [command("test_invariants.py")]
     info["acceptance_tests"] = [command("test_*.py")]
-    if number >= 3:
-        info["acceptance_tests"].append(["{python}","-m","unittest","discover","-s","learner_tests","-p","test_*.py"])
+    info["optional_acceptance_tests"] = [["{python}","-m","unittest","discover","-s","learner_tests","-p","test_*.py"]]
     info["metrics"] = deepcopy(METRICS)
     info["field_target"] = [m["target"] for m in METRICS]
     info["test_groups"] = [{"title":"角色权限保护", "pattern":"test_permissions.py"}, {"title":"状态、只读与恢复约束", "pattern":"test_invariants.py"}, {"title":"本轮新增验收", "pattern":"test_workflow.py" if number == 1 else f"test_round{number:02}.py"}, {"title":"前轮回归", "pattern":"全部已释放test_*.py"}]
@@ -90,7 +89,8 @@ def candidate_errors(skill_id, output, contract):
         for key in ("preservation_tests","invariant_tests","acceptance_tests"):
             required=contract[key] if contract.get("strict") else [contract[key][0]]
             if any(c not in output.get(key,[]) for c in required):add(key,"请保留当前轮次实际执行命令",required)
-            if contract.get("strict") and any(c not in required for c in output.get(key,[])):add(key,"请使用本轮已登记的执行命令",required)
+            allowed = required + (contract.get("optional_acceptance_tests", []) if key == "acceptance_tests" else [])
+            if contract.get("strict") and any(c not in allowed for c in output.get(key,[])):add(key,"请使用本轮已登记的执行命令",allowed)
         targets=output.get("field_target",[])
         from intentflow_core.rules import target_passed
         for gap in target_passed(targets,{})[1]:
