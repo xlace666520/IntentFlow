@@ -9,12 +9,22 @@ from intentflow_core.models import Project, LearningNote, serialize, now
 Stage = Literal['project-context', 'problem-evidence', 'specification', 'engineering-intent',
                 'software-change', 'verification', 'runtime-outcome', 'next-change']
 
+class CitationDraft(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: str = Field(min_length=1,max_length=200)
+    version: str = Field(min_length=1,max_length=100)
+    line_from: int = Field(ge=1)
+    line_to: int = Field(ge=1)
+    relation: Literal['SUPPORTS','CONFLICTS','LIMITS']
+    reason: str = Field(max_length=3000)
+
 class NoteContent(BaseModel):
     model_config = ConfigDict(extra='forbid')
     attempt: str = Field(default='', max_length=10000)
     evidence: str = Field(default='', max_length=10000)
     reflection: str = Field(default='', max_length=10000)
     checked: list[str] = Field(default_factory=list, max_length=20)
+    citations: list[CitationDraft] = Field(default_factory=list,max_length=30)
     assessment: 'GradeAttempt | None' = None
     attempts: list['GradeAttempt'] = Field(default_factory=list, max_length=20)
 
@@ -58,6 +68,8 @@ def install_learning(app, factory):
 
     def content(body: NoteInput):
         value = body.content.model_dump()
+        if 'citations' not in body.content.model_fields_set:
+            value.pop('citations')
         if value['assessment'] is None:
             value.pop('assessment')
         elif not value['assessment']['questions']:
@@ -71,20 +83,31 @@ def install_learning(app, factory):
         return value
 
     def project(s, pid):
-        if s.get(Project, pid) is None:
+        p = s.get(Project, pid)
+        if p is None:
             raise HTTPException(404, '项目不存在')
+        return p
 
     @router.get('')
     def read(pid: str):
         with factory.begin() as s:
-            project(s, pid)
-            return [serialize(n) for n in s.scalars(select(LearningNote).where(LearningNote.project_id == pid))]
+            p = project(s, pid)
+            from intentflow_core.teaching import is_teaching_case, round_number
+            prefix = f"r{round_number(p)}/" if is_teaching_case(p) else ""
+            return [{**serialize(n), "stage": n.stage[len(prefix):]} for n in s.scalars(select(LearningNote).where(LearningNote.project_id == pid))
+                    if not prefix or n.stage.startswith(prefix)]
 
     @router.put('/{stage}')
     def save(pid: str, stage: Stage, body: NoteInput):
         try:
             with factory.begin() as s:
-                project(s, pid)
+                p = project(s, pid)
+                from intentflow_core.teaching import is_teaching_case, round_number
+                display_stage = stage
+                if is_teaching_case(p):
+                    if p.details.get('teaching_round_status') == 'COMPLETED':
+                        raise HTTPException(409, '本轮已结束，学习记录只读')
+                    stage = f"r{round_number(p)}/{stage}"
                 if body.revision == 0:
                     item = LearningNote(project_id=pid, stage=stage, content=content(body))
                     s.add(item)
@@ -97,7 +120,7 @@ def install_learning(app, factory):
                     if result.rowcount != 1:
                         raise HTTPException(409, '学习记录已在另一页面更新。请先复制当前填写内容，再重新加载后合并。')
                     item = s.get(LearningNote, (pid, stage))
-                return serialize(item)
+                return {**serialize(item), "stage": display_stage}
         except IntegrityError:
             raise HTTPException(409, '学习记录已在另一页面创建。请先复制当前填写内容，再重新加载后合并。') from None
 

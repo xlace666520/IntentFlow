@@ -204,3 +204,49 @@ def test_verification_explanation_is_visible_only_in_its_round(client):
         service=Service(session,repo.parents[1],ROOT)
         with pytest.raises(VersionConflict):
             service.explain_verification(pid,verification_id,OfflineExplanation())
+
+
+def test_full_four_round_lifecycle_and_restart(client,tmp_path):
+    p=project(client);pid=p['id'];base=f'/api/projects/{pid}';repo=Path(p['repository'])
+    first_evidence=client.get(base+'/artifacts').json()[0]['id']
+    post_body={'revision':0,'content':{'attempt':'第一轮学习记录','evidence':'初始访谈','reflection':'区分模拟和实际运行','checked':[]}}
+    assert client.put(base+'/learning/project-context',json=post_body).status_code==200
+    for number in range(1,5):
+        change=prepare(client,pid)
+        stages=client.get(base+'/workflow').json()['steps']
+        assert next(s for s in stages if s['id']=='software-change')['status']!='completed'
+        post(client,base+f"/property/changes/{change['id']}/finalize",{'confirmed':True,'final_commit':'HEAD'},400)
+        implement(repo,number)
+        post(client,base+f"/changes/{change['id']}/verify",{'execute_tests':True,'final_commit':'HEAD'},400)
+        runtime=finish(client,pid,change)
+        assert runtime['data']['after']['round']==number
+        result=post(client,base+'/property/rounds/close',{'confirmed':True,'expected_round':number,
+            'summary':f'第{number}轮完成约定实现，当前提交测试与业务运行通过；真实用户效果和生产能力未验证。'})
+        assert result['rounds'][number-1]['status']=='COMPLETED'
+        assert result['rounds'][number-1]['snapshot']['code_commit']
+        assert all(s['status']=='completed' for s in client.get(base+'/workflow').json()['steps'])
+        post(client,base+'/evidence',{'title':'不应写入冻结轮','type':'Document','content':'x'},409)
+        if number<4:
+            next_state=post(client,base+'/property/rounds/start-next',{'confirmed':True,'expected_round':number})
+            assert next_state['current_round']==number+1
+            assert (repo/f'tests/test_round{number+1:02}.py').exists()
+            if number+1<4: assert not (repo/f'tests/test_round{number+2:02}.py').exists()
+            assert client.get(base+'/learning').json()==[]
+            active=client.get(base+'/artifacts').json()
+            assert all(a['data']['teaching_round']==number+1 for a in active)
+            assert len(active)==(9 if number+1==3 else 8)
+            post(client,base+'/runs',{'skill_id':'evidence-analysis','mode':'manual','sources':[first_evidence]},409)
+            assert len(client.get(base+f'/property/rounds/{number}/materials').json())==(9 if number==3 else 8)
+    post(client,base+'/property/rounds/start-next',{'confirmed':True,'expected_round':4},409)
+    # Stop the first service before starting another against the same data root.
+    client.__exit__(None,None,None)
+    try:
+        other=create_app('sqlite:///'+(tmp_path/'teaching.db').as_posix(),tmp_path/'data')
+        with TestClient(other) as restored:
+            restored_state=restored.get(base+'/property/rounds').json()
+            assert restored_state['current_round']==4
+            assert all(r['status']=='COMPLETED' for r in restored_state['rounds'])
+            assert all(a['data']['teaching_round']==4 for a in restored.get(base+'/artifacts').json())
+        other.state.engine.dispose()
+    finally:
+        client.__enter__()

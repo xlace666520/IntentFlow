@@ -430,6 +430,8 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     install_candidate_drafts(app, factory, data, ROOT)
     from apps.api.code_changes import install_code_changes
     install_code_changes(app, factory, data, ROOT)
+    from apps.api.learning_support import install_learning_support
+    install_learning_support(app, factory, data, ROOT)
     dist = ROOT / "apps" / "web" / "dist"
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")

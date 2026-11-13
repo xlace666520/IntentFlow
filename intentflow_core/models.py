@@ -192,6 +192,14 @@ for _record in (Revision, Baseline, Iteration, TypedRelation, EngineeringEvent, 
     event.listen(_record, "before_update", _immutable)
     event.listen(_record, "before_delete", _immutable)
 
+def _learning_immutable(mapper, connection, target):
+    if target.kind == "LEARNING_SUBMISSION":
+        raise ValueError("学习提交及当时反馈只追加保存，不能覆盖历史")
+
+event.listen(EngineeringDraft, "before_update", _learning_immutable)
+event.listen(EngineeringDraft, "before_delete", _learning_immutable)
+
+
 _ADDITIVE_COLUMNS = {
     "projects": {"source_type": "VARCHAR(30) NOT NULL DEFAULT 'blank'", "details": "JSON NOT NULL DEFAULT '{}'"},
     "artifacts": {"status": "VARCHAR(30) NOT NULL DEFAULT 'CONFIRMED'", "workflow_step": "VARCHAR(50) NOT NULL DEFAULT ''"},

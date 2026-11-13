@@ -34,8 +34,8 @@ def for_project(project):
 
 
 def material_ref(artifact):
-    text = str(artifact.data.get("content", ""))
-    return {"id":artifact.id,"title":artifact.title,"version":artifact.data.get("material_version","property-contract-legacy"), "hash":hashlib.sha256(text.encode()).hexdigest(),"origin":artifact.data.get("origin",""),"round":artifact.data.get("teaching_round"),"excerpt":text[:700]}
+    from intentflow_core.case_materials import reference
+    return reference(artifact)
 
 
 ROUNDS[2] = {'title': '根据试用反馈展示负责人和结果', 'problem': 'F2-01、F2-02反馈居民详情看不到已保存的负责人和维修结果，需核对继承版本', 'goal': '居民本人查看工单时看见已有负责人姓名和维修结果，不虚构未填写信息', 'focus': ['负责人', '结果'], 'allowed': ['readmodel.py', 'learner_tests/**'], 'inherited': ['第一轮提交、受理、人工派单、处理和确认闭环'], 'task': '扩展居民详情的assignee_name和result，保留本人访问和只读查询'}
@@ -98,3 +98,30 @@ def candidate_errors(skill_id, output, contract):
         if contract.get("strict") and any(t not in contract["field_target"] for t in targets):add("field_target","目标必须使用已登记的本轮指标",contract["field_target"])
         if contract.get("strict") and any(t not in targets for t in contract["field_target"]):add("field_target","请保留本轮全部运行指标目标",contract["field_target"])
     return errors
+
+
+import re
+STAGES = ['project-context', 'problem-evidence', 'specification', 'engineering-intent', 'software-change', 'verification', 'runtime-outcome', 'next-change']
+STAGE_NAMES = ['项目理解', '问题与证据', '需求与原型', '工程设计', '代码变更', '验证与复验', '运行评估', '过程复盘']
+READINGS = {'project-context': [1, 2, 3], 'problem-evidence': [2, 3, 4], 'specification': [3, 4, 6], 'engineering-intent': [5, 6], 'software-change': [5, 6], 'verification': [6], 'runtime-outcome': [7, 6], 'next-change': [8, 7]}
+
+def guide(number, stage, materials):
+    info = definition(number)
+    names = dict(zip(STAGES, STAGE_NAMES))
+    questions = {
+        "project-context":f"第{number}轮已继承什么，本轮怎样完成{info['title']}？",
+        "problem-evidence":f"哪些本轮材料支持“{info['problem']}”，哪些还需实际核对？",
+        "specification":f"怎样把{info['title']}写成可体验、可验收的需求？",
+        "engineering-intent":f"{info['title']}涉及哪些模块、保护行为与验证？",
+        "software-change":f"怎样用实际差异和提交实现{info['title']}？",
+        "verification":f"哪些检查能证明{info['title']}实现且继承能力仍有效？",
+        "runtime-outcome":f"实际运行如何支持{info['title']}的结论，还有哪些限制？",
+        "next-change":f"第{number}轮完成了哪些增量，哪些事项应留作后续？",
+    }
+    refs = [material_ref(a) for a in materials]
+    wanted = READINGS[stage]
+    selected = [r for r in refs if any(re.search(rf"/{i:02}-", r["origin"]) for i in wanted)]
+    if number == 3 and stage in {"problem-evidence","specification"}:
+        selected += [r for r in refs if r["origin"].endswith("orders.json")]
+    from intentflow_core.learning_prompts import notebook
+    return {"round":number,"stage":stage,"stage_name":names[stage],"question":questions[stage],"task":info["task"],"inherited":info["inherited"],"materials":selected,"questions":["我的判断与本轮范围","对应材料、执行记录及支持或冲突关系","修正理由、验证方法与剩余限制"],"rubric_version":"property-evidence-2","rubric":["引用有效且说明支持/冲突关系","说明推理与修正理由","区分继承能力和本轮增量","给出可执行的验证及限制"],"notebook":notebook(number,stage,info,questions[stage],[r['title'] for r in selected])}
