@@ -354,12 +354,17 @@ class Service:
         run = self.s.get(SkillRun, run_id)
         if not run or run.project_id != project_id or run.status != "GENERATING":
             raise VersionConflict("候选生成任务已经中断或处理")
+        basis = run.inputs.get("project_context", {}).get("version_basis", {})
+        if self.project(project_id).details.get("teaching_mode") and basis.get("iteration_id") != Versioning(self.s).ensure(project_id).iteration_id:
+            raise VersionConflict("生成期间项目版本已变化，请重新生成")
         suggestion, rationale = response if isinstance(response, tuple) else (response, "")
         suggestion = _normalize_output(run.skill_id, suggestion)
         validate(load(run.skill_id)["output_schema"], suggestion)
         run.suggestion, run.status = suggestion, "DRAFT"
+        if getattr(provider, "attempts", None):
+            run.inputs = {**run.inputs, "generation_attempts":provider.attempts}
         identity = getattr(provider, "identity", None)
-        snapshot = json.dumps(run.inputs, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+        snapshot = json.dumps({k:v for k,v in run.inputs.items() if k not in {"generation_attempts","generation_error"}}, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
         self.s.add(AISuggestion(project_id=project_id, workflow_step=run.workflow_step or run.skill_id,
             skill_run_id=run.id, provider=getattr(identity, "provider", "configured"),
             model=getattr(identity, "model", "configured"), input_snapshot_hash=hashlib.sha256(snapshot).hexdigest(),
@@ -394,13 +399,13 @@ class Service:
                 "after_evidence": serialize(after), "field_target": intent.data["field_target"]}
 
     def review(self, project_id, run_id, decision, output, checklist):
-        from intentflow_core.teaching import assert_active
+        from intentflow_core.teaching import assert_active, is_teaching_case
         assert_active(self, project_id)
         run = self.s.get(SkillRun, run_id)
-        if not run or run.project_id != project_id or run.status != "DRAFT":
+        if not run or run.project_id != project_id or run.status not in {"DRAFT","ERROR"}:
             raise ValueError("Skill run is absent or already reviewed")
         if decision == "reject":
-            claimed = self.s.execute(update(SkillRun).where(SkillRun.id == run.id, SkillRun.status == "DRAFT").values(status="REJECTED"))
+            claimed = self.s.execute(update(SkillRun).where(SkillRun.id == run.id, SkillRun.status.in_(["DRAFT","ERROR"])).values(status="REJECTED"))
             if claimed.rowcount != 1:
                 raise ValueError("Skill run already reviewed")
             run.suggestion = output
@@ -413,6 +418,13 @@ class Service:
             raise ValueError("Review decision must be accept or reject")
         basis = run.inputs.get("project_context", {}).get("version_basis")
         current = Versioning(self.s).ensure(project_id)
+        if is_teaching_case(self.project(project_id)):
+            generated_contract=run.inputs.get('project_context',{}).get('project',{}).get('details',{}).get('contract_version','property-contract-legacy')
+            if generated_contract!=self.project(project_id).details.get('contract_version','property-contract-legacy'):
+                raise VersionConflict('轮次合同已升级，请重新生成候选；原记录仍可回看')
+            current_ids = {a.id for a in Versioning(self.s).current_artifacts(project_id)}
+            if any(source not in current_ids for source in run.sources):
+                raise VersionConflict("上游成果已修改，请基于当前证据重新形成候选；不能沿用旧来源确认")
         if (basis and basis.get("iteration_id") != current.iteration_id) or (not basis and current.generation > 0):
             raise VersionConflict("这份候选生成后需求版本已变化，请重新分析并确认")
         skill = load(run.skill_id)
@@ -420,7 +432,12 @@ class Service:
             raise ValueError("Complete all human review checks")
         output = _normalize_output(run.skill_id, output)
         validate(skill["output_schema"], output)
-        if run.skill_id == "requirement-engineering" and self.project(project_id).details.get("teaching_mode") and output.get("decision") == "GO":
+        if is_teaching_case(self.project(project_id)):
+            from intentflow_core.case_contracts import candidate_errors, for_project
+            errors = candidate_errors(run.skill_id, output, for_project(self.project(project_id)))
+            if errors:
+                raise ValueError("；".join(e["field"]+"："+e["message"] for e in errors))
+        if run.skill_id == "requirement-engineering" and is_teaching_case(self.project(project_id)) and output.get("decision") == "GO":
             from intentflow_core.prototype_review import require_reviewed_prototype
             require_reviewed_prototype(self, project_id, run, output)
         objects = [self.artifact(project_id, i) for i in run.sources]
@@ -434,12 +451,12 @@ class Service:
         if run.skill_id == "outcome-evaluation":
             preview = self.evaluation_preview(project_id, objects)
             if output["recommended_action"] == "CLOSE" and (
-                preview["implementation_result"] != "PASS" or preview["field_outcome"] != "PASS" or output["new_problem"].strip()
+                preview["implementation_result"] != "PASS" or preview["field_outcome"] != "PASS" or (output["new_problem"].strip() and output.get("issue_scope", "BLOCKING") == "BLOCKING")
             ):
-                raise ValueError("CLOSE requires passed implementation, achieved field targets and no new problem")
+                raise ValueError("结束本轮需要当前实现通过、指标达到且没有本轮阻断问题；范围外事项请选择后续积压")
             output = {**output, **preview}
         # Conditional update serializes accept/reject and prevents duplicate objects.
-        claimed = self.s.execute(update(SkillRun).where(SkillRun.id == run.id, SkillRun.status == "DRAFT")
+        claimed = self.s.execute(update(SkillRun).where(SkillRun.id == run.id, SkillRun.status.in_(["DRAFT","ERROR"]))
                                  .values(status="ACCEPTED"))
         if claimed.rowcount != 1:
             raise ValueError("Skill run already reviewed")
@@ -466,7 +483,7 @@ class Service:
         ids.append(formal.id)
         if kind == "EngineeringEvaluation" and output["new_problem"].strip():
             candidate = self.put(project_id, "CandidateProblem", output["new_problem"],
-                                 {"observation": output["new_problem"], "status": "AWAITING_CONFIRMATION"},
+                                 {"observation": output["new_problem"], "status": "AWAITING_CONFIRMATION", "scope":output.get("issue_scope","BLOCKING")},
                                  [formal.id] + run.sources, workflow_step="next-change")
             ids.append(candidate.id)
         run.result_ids = ids
@@ -475,9 +492,12 @@ class Service:
         return ids
 
     def suggestions(self, project_id):
-        self.project(project_id)
+        from intentflow_core.teaching import is_teaching_case, round_number
+        p = self.project(project_id)
         return [serialize(item) for item in self.s.scalars(select(AISuggestion).where(
-            AISuggestion.project_id == project_id).order_by(AISuggestion.created_at))]
+            AISuggestion.project_id == project_id).order_by(AISuggestion.created_at))
+            if not is_teaching_case(p) or (self.s.get(SkillRun, item.skill_run_id) and
+                self.s.get(SkillRun, item.skill_run_id).inputs.get("project_context", {}).get("project", {}).get("details", {}).get("teaching_round") == round_number(p))]
 
     def explain_verification(self, project_id, verification_id, provider=None):
         from intentflow_core.teaching import assert_active

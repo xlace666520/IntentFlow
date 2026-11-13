@@ -28,7 +28,10 @@ describe('student learning boundaries',()=>{
  })
  it('requires ordered role experiments for the same ticket including rejected actions',()=>{
   const events=prototypeSteps.map(step=>({...step,ticket_id:'BX-001'}))
-  expect(prototypeProgress(events,'BX-001')).toBe(11)
+  expect(prototypeProgress(events,'BX-001')).toBe(8)
+  expect(prototypeSteps.map(step=>step.event)).not.toContain('set_contact')
+  expect(prototypeSteps.map(step=>step.event)).not.toContain('cancel')
+  expect(prototypeSteps.map(step=>step.event)).not.toContain('reopen')
   expect(prototypeProgress(events.slice(0,1),'BX-001')).toBe(1)
   expect(prototypeProgress(events,'BX-002')).toBe(1)
   expect(prototypeProgress(events.filter(e=>e.accepted),'BX-001')).toBe(3)

@@ -19,3 +19,36 @@ export function editableFields(schema: any): [string, any][] {
   return Object.entries(schema?.properties || {}).filter(([key]) =>
     key !== 'acceptance_criteria' || !schema.properties.acceptance)
 }
+
+// Saved blanks are intentional. Candidate text is only copied on explicit request.
+export function restoreFields(entries: [string, any][], saved?: Record<string,string>): Record<string,string> {
+  return Object.fromEntries(entries.map(([key])=>[key,saved?.[key] ?? '']))
+}
+
+export function supplementFields(entries: [string, any][], fields: Record<string,string>, suggestion: any, references: Record<string,string>) {
+  const next={...fields}, provenance={...references}
+  for(const [key,schema] of entries) if(!next[key]?.trim()) {
+    const value=encodeField(suggestion?.[key],schema)
+    if(value.trim()){next[key]=value;provenance[key]=value}
+  }
+  return {fields:next,references:provenance}
+}
+
+export function undoSupplement(fields: Record<string,string>, references: Record<string,string>) {
+  const next={...fields};let cleared=0,kept=0
+  for(const [key,value] of Object.entries(references)) {
+    if(next[key]===value){next[key]='';cleared++}else kept++
+  }
+  return {fields:next,cleared,kept}
+}
+
+export function commandErrors(value:string): string[] {
+  return value.split('\n').flatMap((line,index)=>{
+    if(!line.trim())return []
+    try {
+      const args=JSON.parse(line)
+      if(!Array.isArray(args)||!args.length||args.some(arg=>typeof arg!=='string'))throw new Error()
+      return []
+    } catch {return [`第 ${index+1} 行：请填写非空 JSON 字符串参数数组。`]}
+  })
+}

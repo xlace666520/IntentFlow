@@ -1,4 +1,8 @@
 const labels:Record<string,string>={
+ core_closed:'核心闭环完成数',rejected_invalid:'非法操作拒绝数',persistence_ok:'保存恢复检查',round_contract_ok:'本轮回归检查',
+ trace:'核心操作轨迹',round_trace:'本轮新增场景轨迹',actor:'操作身份',event:'动作',rejected:'是否拒绝',state:'业务状态记录',
+ tickets:'工单',next_number:'下一编号',assignee:'指派维修人员',location:'报修位置',history:'处理历史',at:'操作时间',
+ limitations:'证据限制',round:'教学轮次',teaching_round:'所属轮次',material_version:'材料版本',findings:'体验发现',
  title:'标题',type:'类型',content:'内容',status:'状态',goal:'目标',rationale:'判断依据',decision:'下一步决定',
  observation:'观察结果',effect_gap:'实际效果与目标差距',new_problem:'新发现的问题',recommended_action:'建议行动',
  stakeholders:'相关人员',system_boundary:'系统边界',core_modules:'核心模块',business_objects:'业务对象',
@@ -8,6 +12,7 @@ const labels:Record<string,string>={
  functional_requirements:'功能要求',quality_requirements:'质量要求',business_rules:'业务规则',success_criteria:'成功标准',
  why_change:'变更原因',allowed_scope:'允许修改',protected_scope:'不可修改',protected_behavior:'必须保留的行为',
  invariants:'始终成立的条件',acceptance:'验收要求',acceptance_criteria:'验收标准',open_questions:'待确认问题',
+ preservation_tests:'保护行为测试（每行 JSON 参数数组）',acceptance_tests:'验收测试（每行 JSON 参数数组）',invariant_tests:'不变量测试（每行 JSON 参数数组）',issue_scope:'新问题归属',
  field_target:'现场目标',metrics:'运行指标',before:'修改前',after:'修改后',source:'信息来源',origin:'材料来源',
  execution_status:'执行情况',exit_code:'结束情况',reason:'原因',result:'结果',verdict:'判定',seconds:'耗时（秒）',
  changes:'拟议变化',kind:'内容类别',domain:'业务场景',capacity:'容量上限',window_start:'开放时间',window_end:'结束时间',
@@ -21,8 +26,13 @@ const labels:Record<string,string>={
 }
 
 const values:Record<string,string>={
+ 'resident-a':'林女士','resident-b':'周先生','dispatcher':'陈客服','worker-a':'王师傅','worker-b':'赵师傅',
+ submitted:'待受理',accepted:'已受理',assigned:'已派单',processing:'处理中',completed:'待居民确认',closed:'已关闭',cancelled:'已取消',
+ submit:'提交报修',accept:'受理',assign:'派单',start:'开始处理',complete:'提交维修结果',close:'居民确认',view:'查看',
+ set_contact:'填写联系安排',cancel:'取消',reopen:'返修',read_detail:'读取详情',read_contact:'查看联系安排',read_result:'查看维修结果',
  PASS:'通过',FAIL:'未通过',UNKNOWN:'尚未确认',STALE:'需要重新验证',DRAFT:'待确认',CONFIRMED:'已确认',
  OPEN:'进行中',CLOSED:'已结束',CLOSE:'结束本轮',OBSERVE:'继续观察',ADJUST:'继续调整',ROLLBACK:'建议回退',
+ BLOCKING:'本轮阻断问题',BACKLOG:'后续积压事项',OBSERVATION:'待观察事项',
  GO:'继续推进',NO_GO:'暂不推进',QUEUED:'等待执行',RUNNING:'正在执行',CANCELLING:'正在取消',CANCELLED:'已取消',
  SUCCEEDED:'执行完成',ERROR:'执行出错',TIMEOUT:'执行超时',INTERRUPTED:'执行中断',FINISHED:'执行完成',
  RULE:'业务规则',CODE:'代码',TEST:'测试',ARCHITECTURE:'工程设计',REQUIREMENT:'需求',OUTCOME:'运行评估',
@@ -56,4 +66,19 @@ export function naturalScalar(value:unknown){
 
 export function naturalEntries(value:Record<string,unknown>){
  return Object.entries(value).filter(([key])=>visibleField(key))
+}
+
+export function commandDisplay(key:string|undefined,value:unknown):string|undefined {
+ if(!key||!['preservation_tests','acceptance_tests','invariant_tests'].includes(key))return undefined
+ if(Array.isArray(value))return value.length?value.map(command=>JSON.stringify(command)).join('\n'):'暂无测试命令'
+ // Keep malformed or legacy values readable without silently rewriting them.
+ return typeof value==='string'?value:JSON.stringify(value,null,2)??'暂无测试命令'
+}
+
+export function orderedCandidateEntries(value:unknown):[string,unknown][] {
+ if(!value||typeof value!=='object'||Array.isArray(value))return [['content',value]]
+ const order=['preservation_tests','acceptance_tests','invariant_tests']
+ const entries=Object.entries(value),tests=entries.filter(([key])=>order.includes(key)).sort(([a],[b])=>order.indexOf(a)-order.indexOf(b))
+ let index=0
+ return entries.map(entry=>order.includes(entry[0])?tests[index++]:entry)
 }

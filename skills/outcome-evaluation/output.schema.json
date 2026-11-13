@@ -30,6 +30,15 @@
       "type": "string",
       "title": "决策依据",
       "minLength": 1
+    },
+    "issue_scope": {
+      "type": "string",
+      "title": "新问题归属",
+      "enum": [
+        "BLOCKING",
+        "BACKLOG",
+        "OBSERVATION"
+      ]
     }
   },
   "required": [

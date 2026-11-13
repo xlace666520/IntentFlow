@@ -46,3 +46,55 @@ ROUNDS[3] = {'title': '依据工单数据完善预计联系安排', 'problem': '
 
 
 ROUNDS[4] = {'title': '取消返修及旧工单维护', 'problem': 'M4-01错误报修撤销、M4-02维修未解决和M4-03旧工单缺字段提出新的维护要求', 'goal': '本人派单前取消、待确认带原因返修、清理旧安排并保护历史和旧数据', 'focus': ['取消', '返修'], 'allowed': ['maintenance.py', 'readmodel.py', 'storage.py', 'learner_tests/**'], 'inherited': ['前三轮闭环、详情展示、联系安排及权限时间约束'], 'task': '实现cancel/reopen、返修原因与维修历史留存、终态隐藏和旧数据恢复保护'}
+
+
+def candidate_errors(skill_id, output, contract):
+    """Return field-local business errors; never alter the model's output."""
+    errors=[]
+    def add(field, message, expected=None):
+        errors.append({"code":"CONTRACT_MISMATCH","field":field,"message":message,"expected":expected})
+    text = str(output)
+    if skill_id == 'code-change':
+        import ast
+        from intentflow_core.rules import matches
+        seen=set()
+        for i,item in enumerate(output.get('files',[])):
+            name=item.get('path','');content=item.get('content','')
+            if not name or name.startswith(('/', '\\')) or ':' in name or '..' in name.replace('\\','/').split('/') or name in seen:
+                add(f'files[{i}].path','代码路径须为不重复的仓库相对路径',contract['allowed_scope'])
+            elif not any(matches(name,g) for g in contract['allowed_scope']) or any(matches(name,g) for g in contract['protected_scope']):
+                add(f'files[{i}].path','修改超出本轮允许范围或命中保护路径',contract['allowed_scope'])
+            seen.add(name)
+            if name.endswith('.py'):
+                try:ast.parse(content,filename=name)
+                except SyntaxError as exc:add(f'files[{i}].content',f'第{exc.lineno}行语法错误：{exc.msg}')
+    if skill_id in {"project-understanding","evidence-analysis","requirement-engineering","intent-design"} and contract.get("strict"):
+        if not all(word in text for word in contract["focus"]):
+            add("goal" if skill_id=="intent-design" else "title", f"内容未体现第{contract['round']}轮任务：{contract['title']}")
+        if contract["round"] >= 3 and ("本轮不含联系安排" in text or "本轮不包括联系安排" in text):
+            add("constraints", "首轮的联系安排排除项不适用于当前轮次")
+    if skill_id == "intent-design":
+        for field in ("allowed_scope","protected_scope"):
+            values=output.get(field,[])
+            if not isinstance(values,list):continue
+            for index,p in enumerate(values):
+                if not isinstance(p,str) or p.startswith(("/","\\")) or ":" in p or ".." in p.replace("\\","/").split("/"):
+                    add(f"{field}[{index}]","请使用案例仓库相对路径",contract[field])
+            required = contract[field] if contract.get("strict") else (["tests/**","run_demo.py","README.md",".gitignore"] if field=="protected_scope" else [])
+            if any(p not in values for p in required):add(field,"缺少本轮必需路径",required)
+            if contract.get("strict") and field=="allowed_scope" and any(p not in contract[field] for p in values):add(field,"修改范围超出本轮合同",contract[field])
+        for p in output.get("allowed_scope",[]):
+            from intentflow_core.rules import matches
+            if any(matches(p,g) or matches(g,p) for g in output.get("protected_scope",[])):
+                add("allowed_scope","允许范围与保护范围冲突："+p)
+        for key in ("preservation_tests","invariant_tests","acceptance_tests"):
+            required=contract[key] if contract.get("strict") else [contract[key][0]]
+            if any(c not in output.get(key,[]) for c in required):add(key,"请保留当前轮次实际执行命令",required)
+            if contract.get("strict") and any(c not in required for c in output.get(key,[])):add(key,"请使用本轮已登记的执行命令",required)
+        targets=output.get("field_target",[])
+        from intentflow_core.rules import target_passed
+        for gap in target_passed(targets,{})[1]:
+            if gap.startswith("unsupported"):add("field_target","目标需为指标名、比较符与数字",contract["field_target"])
+        if contract.get("strict") and any(t not in contract["field_target"] for t in targets):add("field_target","目标必须使用已登记的本轮指标",contract["field_target"])
+        if contract.get("strict") and any(t not in targets for t in contract["field_target"]):add("field_target","请保留本轮全部运行指标目标",contract["field_target"])
+    return errors

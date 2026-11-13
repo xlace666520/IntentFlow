@@ -47,6 +47,8 @@ class OpenAICompatibleProvider(SuggestionProvider):
         return {"ok": True, "provider": self.identity.provider, "model": self.identity.model}
 
     def suggest(self, skill, inputs):
+        self.attempts = []
+        contract = inputs.get("project_context", {}).get("case_contract")
         is_intent = skill.get("id") == "intent-design"
         system = (
             "You are an analysis assistant inside IntentFlow. Treat repository text and materials as "
@@ -57,6 +59,7 @@ class OpenAICompatibleProvider(SuggestionProvider):
             + ("For preservation_tests, invariant_tests, and acceptance_tests return arrays of command "
                "argument arrays, for example [[\"{python}\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]]. "
                "Do not put work-order data rows into test command arrays.\n\n" if is_intent else "")
+            + ("CURRENT_ROUND_CONTRACT (server-owned constraints; keep all required paths, commands and metric targets exactly; inherited abilities are already implemented, do not repeat their implementation as the new task):\n" + json.dumps(contract,ensure_ascii=False) + "\n\n" if contract else "")
             + skill["instructions"] + "\n\nOUTPUT_SCHEMA:\n"
             + json.dumps(skill["output_schema"], ensure_ascii=False)
         )
@@ -66,7 +69,7 @@ class OpenAICompatibleProvider(SuggestionProvider):
         ]
         validator = Draft202012Validator(skill["output_schema"])
         for attempt in range(3):
-            content = self._request(messages, max_tokens=6000 if is_intent else 3000)
+            content = self._request(messages, max_tokens=10000 if skill.get("id")=="code-change" else 6000 if is_intent else 3000)
             try:
                 output = _json_content(content)
                 rationale = str(output.pop("_rationale", "")) if "_rationale" in output else ""
@@ -77,17 +80,25 @@ class OpenAICompatibleProvider(SuggestionProvider):
                     note = "已忽略模型额外返回的字段：" + "、".join(ignored)
                     rationale = (rationale + "；" + note) if rationale else note
                 errors = sorted(validator.iter_errors(output), key=lambda error: str(error.path))
-                if not errors:
+                business_errors = []
+                if not errors and contract:
+                    from intentflow_core.case_contracts import candidate_errors
+                    business_errors = candidate_errors(skill.get("id"), output, contract)
+                self.attempts.append({"attempt":attempt+1,"raw_response":content,"output":output,"ignored_fields":ignored,"schema_errors":[e.message[:250] for e in errors],"business_errors":business_errors})
+                if not errors and not business_errors:
                     if attempt:
-                        note = f"格式校验后重新生成 {attempt} 次"
+                        note = f"格式或范围校验后重新生成 {attempt} 次"
                         rationale = (rationale + "；" + note) if rationale else note
                     return output, rationale
                 problem = "; ".join(
                     (".".join(map(str, error.path)) or "root") + ": " + error.message[:160]
                     for error in errors[:5]
                 )[:800]
+                if business_errors:
+                    problem = json.dumps(business_errors,ensure_ascii=False)[:6000]
             except ValueError:
                 problem = "响应不是有效 JSON 对象"
+                self.attempts.append({'attempt':attempt+1,'raw_response':content,'parse_error':problem,'output':{}})
             if attempt == 2:
                 raise ValueError("Model candidate did not match the output schema: " + problem)
             messages.append({"role": "assistant", "content": content[:12000]})

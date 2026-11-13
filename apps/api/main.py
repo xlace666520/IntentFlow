@@ -343,6 +343,9 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
                 pending = s.get(SkillRun, item["id"])
                 if pending and pending.status == "GENERATING":
                     pending.status = "ERROR"
+                    attempts=getattr(provider,"attempts",[])
+                    pending.inputs={**pending.inputs,"generation_attempts":attempts,"generation_error":str(exc)[:1000]}
+                    if attempts and isinstance(attempts[-1].get("output"),dict):pending.suggestion=attempts[-1]["output"]
             raise
 
     @app.get("/api/projects/{pid}/traceability")
@@ -423,6 +426,8 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     install_learning(app, factory)
     from apps.api.teaching import install_teaching
     install_teaching(app, factory, data, ROOT)
+    from apps.api.candidate_drafts import install_candidate_drafts
+    install_candidate_drafts(app, factory, data, ROOT)
     dist = ROOT / "apps" / "web" / "dist"
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")

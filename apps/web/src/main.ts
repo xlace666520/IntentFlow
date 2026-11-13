@@ -14,3 +14,5 @@ import './phase4.css'
 import './agent-trace.css'
 import './iteration.css'
 createApp(App).use(ElementPlus,{locale:zhCn}).mount('#app')
+
+import './review-reading.css'
