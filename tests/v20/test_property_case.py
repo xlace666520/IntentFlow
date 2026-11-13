@@ -224,6 +224,11 @@ def test_full_four_round_lifecycle_and_restart(client,tmp_path):
             'summary':f'第{number}轮完成约定实现，当前提交测试与业务运行通过；真实用户效果和生产能力未验证。'})
         assert result['rounds'][number-1]['status']=='COMPLETED'
         assert result['rounds'][number-1]['snapshot']['code_commit']
+        frozen=client.get(base+f'/teaching/rounds/{number}').json()
+        assert frozen['readonly'] is True
+        assert frozen['round']['snapshot']['code_commit']==result['rounds'][number-1]['snapshot']['code_commit']
+        assert all(a['data']['teaching_round']==number for a in frozen['artifacts'])
+        if number<4:assert client.get(base+f'/teaching/rounds/{number+1}').status_code==409
         assert all(s['status']=='completed' for s in client.get(base+'/workflow').json()['steps'])
         post(client,base+'/evidence',{'title':'不应写入冻结轮','type':'Document','content':'x'},409)
         if number<4:

@@ -2,6 +2,9 @@
 from fastapi import APIRouter
 from intentflow_core.service import Service
 from intentflow_core import teaching
+from sqlalchemy import select
+from intentflow_core.models import TeachingRound,Artifact,serialize
+from intentflow_core.versioning import VersionConflict
 
 
 def install_teaching(app,factory,data_root,root):
@@ -14,5 +17,19 @@ def install_teaching(app,factory,data_root,root):
             if not teaching.is_teaching_case(svc.project(pid)):
                 raise ValueError('此项目未使用分轮教学')
             return teaching.materials(svc,pid,number)
+
+    @router.get('/rounds/{number}')
+    def frozen_round(pid:str,number:int):
+        with factory.begin() as session:
+            svc=Service(session,data_root,root)
+            if not teaching.is_teaching_case(svc.project(pid)):
+                raise ValueError('此项目未使用分轮教学')
+            item=session.get(TeachingRound,(pid,number))
+            if not item or item.status!='COMPLETED':
+                raise VersionConflict('只能读取已结束轮次的冻结成果')
+            ids=item.snapshot.get('artifact_ids',[])
+            artifacts=session.scalars(select(Artifact).where(Artifact.project_id==pid,Artifact.id.in_(ids)).order_by(Artifact.created_at)).all()
+            return {'round':serialize(item),'artifacts':[serialize(a) for a in artifacts if a.kind!='Evidence'],
+                    'readonly':True}
 
     app.include_router(router)

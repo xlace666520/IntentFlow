@@ -7,16 +7,17 @@ const values:any={
  context:{'利益相关者':'学生\n活动负责人','系统边界':'校园活动报名','核心模块':'enrollment','仓库结构':'enrollment.py\ntests/','核心业务对象':'活动\n报名','当前流程':'查看、报名、导出','已知约束':'认证行为保持不变','待确认问题':'峰值并发量'},
  problem:{'问题标题':'容量竞争','问题陈述':'并发报名会突破容量','支持证据':'容量30却记录34','受影响区域':'报名模块','待确认问题':'生产并发量','分析依据':'记录与并发复现一致','实际观察到的事实':'容量30记录34','谁受到影响':'学生','实际结果':'发生超额','期望结果及依据':'不超过容量','证据是否充分、还缺少什么':'并发测试可复现','影响及严重程度':'现场座位不足'},
  spec:{'规格标题':'容量规格','用户需求':'可靠报名','功能需求':'人数不超过容量','质量要求':'并发安全','业务规则':'members <= capacity','约束':'认证不变','成功标准':'并发测试通过','为什么值得变更':'已有超额证据','提案决策':'GO'},
- intent:{'意图标题':'容量合同','目标':'原子化容量检查和写入','允许路径（逐行 glob）':'enrollment.py','保护路径（逐行 glob）':'auth.py','必须保持的行为':'认证保持不变','不变量':'人数不超过容量','验收标准':'42次并发不超过30','保护行为测试（每行 JSON 参数数组）':'["{python}","-m","unittest","discover","-s","tests"]','验收测试（每行 JSON 参数数组）':'["{python}","-c","from enrollment import Activity; from concurrent.futures import ThreadPoolExecutor; a=Activity(30); p=ThreadPoolExecutor(42); list(p.map(a.enroll,map(str,range(42)))); assert len(a.members)<=30"]','不变量测试（每行 JSON 参数数组）':'["{python}","-c","from enrollment import Activity; a=Activity(1); assert a.capacity==1"]','待确认问题':'锁竞争','设计依据':'最小变更范围','现场指标目标，例如 actual <= 30':'actual <= 30'},
- outcome:{'评估标题':'效果评估','效果差距与证据充分性':'目标已达到','新问题候选（可留空）':'','人工确认下一步':'CLOSE','决策依据':'确定性验证和现场指标均通过'}
+ intent:{'意图标题':'容量合同','目标':'原子化容量检查和写入','允许路径（逐行 glob）':'enrollment.py','保护路径（逐行 glob）':'auth.py','必须保持的行为':'认证保持不变','不变量':'人数不超过容量','验收标准':'42次并发不超过30','保护行为测试（每行 JSON 参数数组）':'["{python}","-m","unittest","discover","-s","tests"]','验收测试（每行 JSON 参数数组）':'["{python}","-c","from enrollment import Activity; from concurrent.futures import ThreadPoolExecutor; a=Activity(30); p=ThreadPoolExecutor(42); list(p.map(a.enroll,map(str,range(42)))); assert len(a.members)<=30"]','不变量测试（每行 JSON 参数数组）':'["{python}","-c","from enrollment import Activity; a=Activity(1); assert a.capacity==1"]','待确认问题':'锁竞争','设计依据':'最小变更范围','本轮运行指标目标':'actual <= 30'},
+ outcome:{'评估标题':'效果评估','效果差距与证据充分性':'目标已达到','新问题候选（可留空）':'','人工确认下一步':'CLOSE','新问题归属':'OBSERVATION','决策依据':'确定性验证和现场指标均通过'}
 }
-const enumLabels:Record<string,string>={GO:'通过',OBSERVE:'观察',REJECT:'拒绝',CLOSE:'结束',ADJUST:'调整',ROLLBACK:'回退到上一版本'}
+const enumLabels:Record<string,string>={OBSERVATION:'待观察事项',BACKLOG:'后续积压事项',BLOCKING:'本轮阻断问题',GO:'通过',OBSERVE:'观察',REJECT:'拒绝',CLOSE:'结束',ADJUST:'调整',ROLLBACK:'回退到上一版本'}
 
 async function item(dialog:any,label:string){return dialog.locator('.el-form-item').filter({has:dialog.page().getByText(label,{exact:true})}).first()}
 async function review(page:Page,action:string,data:any|null){
  await page.getByRole('button',{name:action,exact:true}).click()
  const dialog=page.getByRole('dialog').filter({hasText:'确认'})
  await expect(dialog).toBeVisible()
+ await dialog.getByRole('button',{name:'补充空白字段',exact:true}).click()
  if(data)for(const [label,value] of Object.entries(data)){
    const row=await item(dialog,label)
    if(await row.locator('.el-select').count()){await row.locator('.el-select').click();await page.getByRole('option',{name:enumLabels[String(value)]||String(value),exact:true}).click()}

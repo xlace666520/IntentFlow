@@ -146,141 +146,124 @@ def test_speckit_file_bridge_is_bounded_atomic_and_protects_overwrite(tmp_path):
     assert not list((root / "feature").glob(".failed.md.partial-*"))
 
 
-@pytest.mark.skipif(shutil.which("powershell.exe") is None and shutil.which("pwsh.exe") is None,
-                    reason="PowerShell is unavailable")
-def test_startup_policy_requires_explicit_authorization(tmp_path):
-    source = Path(__file__).resolve().parents[2] / "start-intentflow.ps1"
-    copied = tmp_path / "start-intentflow.ps1"
-    copied.write_text(source.read_text(encoding="utf-8-sig"), encoding="utf-8")
-    shell = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
-    command = (
-        f". '{copied}'; "
-        "$values = @("
-        "(Resolve-StartupAction 'missing-venv' $false),"
-        "(Resolve-StartupAction 'broken-venv' $false),"
-        "(Resolve-StartupAction 'old-python' $false),"
-        "(Resolve-StartupAction 'missing-dependencies' $false),"
-        "(Resolve-StartupAction 'stale-build' $false),"
-        "(Resolve-StartupAction 'database-upgrade' $false),"
-        "(Resolve-StartupAction 'missing-venv' $true),"
-        "(Resolve-StartupAction '' $false),"
-        "(Resolve-PortPolicy $true $false $true),"
-        "(Resolve-PortPolicy $true $true $false),"
-        "(Resolve-PortPolicy $true $true $true),"
-        "(Resolve-PortPolicy $false $false $false)); "
-        "$values -join ','"
-    )
-    result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command],
-                            capture_output=True, text=True, encoding="utf-8", timeout=20, check=True)
-    assert result.stdout.strip() == (
-        "BLOCKED,BLOCKED,BLOCKED,BLOCKED,BLOCKED,BLOCKED,AUTHORIZED,READY,"
-        "REFUSE_UNKNOWN,USE_EXISTING,STOP_VERIFIED,AVAILABLE"
-    )
-    script = copied.read_text(encoding="utf-8")
-    for switch in ("AllowEnvironmentRepair", "AllowDependencyInstall", "AllowWebBuild",
-                   "AllowDatabaseMigration", "AllowRepositoryPathRepair", "AllowStopExisting"):
-        assert switch in script
-    assert "if ($CheckOnly)" in script
 
-    harness = tmp_path / "missing-environment"
-    harness.mkdir()
-    harness_script = harness / "start-intentflow.ps1"
-    harness_script.write_text(script, encoding="utf-8")
-    checked = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(harness_script),
-                              "-CheckOnly", "-NoBrowser", "-Port", "18766"],
-                             capture_output=True, text=True, timeout=30)
-    assert checked.returncode == 1
-    assert not (harness / ".venv").exists()
-    assert not (harness / ".intentflow-data").exists()
+@pytest.mark.skipif(shutil.which("powershell.exe") is None, reason="Windows launcher acceptance")
+def test_teaching_launcher_check_only_is_read_only(tmp_path):
+    import hashlib
+    root=Path(__file__).resolve().parents[2]
+    # Use an isolated database so unrelated live HTTP logging cannot alter the snapshot.
+    data=tmp_path/"readonly-data"
+    data.mkdir()
+    from intentflow_core.models import database
+    engine,_=database("sqlite:///"+(data/"intentflow.db").as_posix())
+    engine.dispose()
+    def files():
+        result={}
+        for p in data.rglob("*") if data.exists() else []:
+            if not p.is_file(): continue
+            try:
+                value=hashlib.sha256(p.read_bytes()).hexdigest()
+            except PermissionError:
+                # A live execution manager locks its first byte on Windows.
+                # Check its file metadata without releasing another service's lock.
+                stat=p.stat();value=("locked",stat.st_size,stat.st_mtime_ns)
+            result[str(p.relative_to(data))]=value
+        return result
+    before=files()
+    result=subprocess.run([shutil.which("powershell.exe"),"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",
+        str(root/"scripts/start-intentflow.ps1"),"-AutoSetup","-DataDirectory",str(data),"-CheckOnly","-NoBrowser"],capture_output=True,text=True,timeout=30)
+    assert result.returncode==0,result.stdout+result.stderr
+    from intentflow_core.release import VERSION
+    assert VERSION in result.stdout
+    assert "8879" in result.stdout
+    assert files()==before
 
+@pytest.mark.skipif(shutil.which("powershell.exe") is None, reason="Windows launcher acceptance")
+def test_teaching_launcher_missing_environment_does_not_install_or_create_data(tmp_path):
+    root=Path(__file__).resolve().parents[2]
+    copied=tmp_path/"scripts/start-intentflow.ps1"
+    copied.parent.mkdir()
+    copied.write_text((root/"scripts/start-intentflow.ps1").read_text(encoding="utf-8-sig"),encoding="utf-8-sig")
+    (tmp_path/"intentflow_core").mkdir()
+    shutil.copyfile(root/"intentflow_core/release.py",tmp_path/"intentflow_core/release.py")
+    result=subprocess.run([shutil.which("powershell.exe"),"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",
+        str(copied),"-AutoSetup","-CheckOnly","-NoBrowser"],capture_output=True,text=True,timeout=30)
+    assert result.returncode!=0
+    assert not (tmp_path/".venv").exists()
+    assert not (tmp_path/".intentflow-data").exists()
 
-def test_unified_launcher_auto_restarts_its_own_service():
-    source = Path(__file__).resolve().parents[2] / "start-intentflow.cmd"
-    script = source.read_text(encoding="utf-8").lower()
+@pytest.mark.skipif(shutil.which("powershell.exe") is None, reason="Windows launcher acceptance")
+def test_teaching_launcher_ignores_inherited_database_and_data_location(tmp_path):
+    root=Path(__file__).resolve().parents[2]
+    outside=tmp_path/"do-not-touch"
+    env={**os.environ,"INTENTFLOW_DATA_DIR":str(outside),"INTENTFLOW_DATABASE_URL":"sqlite:///"+(outside/"original.db").as_posix()}
+    result=subprocess.run([shutil.which("powershell.exe"),"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",
+        str(root/"scripts/start-intentflow.ps1"),"-CheckOnly","-NoBrowser"],capture_output=True,text=True,timeout=30,env=env)
+    assert result.returncode==0,result.stdout+result.stderr
+    assert str(root/".intentflow-data") in result.stdout
+    assert not outside.exists()
 
-    assert '"%script_dir%start-intentflow.ps1" %setup_args% %*' in script
-    for switch in ("-allowenvironmentrepair", "-allowdependencyinstall", "-allowwebbuild",
-                   "-allowrepositorypathrepair", "-allowstopexisting"):
-        assert switch in script
-    for switch in ("-allowdatabasemigration",):
-        assert switch not in script
-    assert 'if /i "%%~a"=="-checkonly" set "setup_args="' in script
-
-
-def test_restart_waits_until_after_environment_preparation():
-    script = (Path(__file__).resolve().parents[2] / "start-intentflow.ps1").read_text(
-        encoding="utf-8-sig"
-    )
-
-    invoke_body = script.split("function Invoke-IntentFlow {", 1)[1]
-    assert invoke_body.index("$machinePython = Get-MachinePython") < invoke_body.index(
-        "Stop-PreviousIntentFlow $Port $url -AllowStop:$AllowStopExisting"
-    )
-    assert "netstat.exe -ano -p tcp" in script
-
-
-@pytest.mark.skipif(os.name != "nt" or shutil.which("powershell.exe") is None,
-                    reason="Windows PowerShell port policy test")
-def test_startup_port_policy_never_stops_unknown_process(tmp_path):
-    source = Path(__file__).resolve().parents[2] / "start-intentflow.ps1"
-    copied = tmp_path / "start-intentflow.ps1"
-    copied.write_text(source.read_text(encoding="utf-8-sig"), encoding="utf-8")
-    shell = shutil.which("powershell.exe")
-
-    def reserve_port():
+@pytest.mark.skipif(shutil.which("powershell.exe") is None, reason="Windows launcher acceptance")
+def test_teaching_launcher_never_stops_existing_listener():
+    root=Path(__file__).resolve().parents[2]
+    for known in (False,True):
         with socket.socket() as candidate:
-            candidate.bind(("127.0.0.1", 0))
-            return candidate.getsockname()[1]
-
-    def server(port, intentflow):
-        body = '{"application":"IntentFlow"}' if intentflow else "not intentflow"
-        code = (
-            "from http.server import BaseHTTPRequestHandler,HTTPServer; import sys; "
+            candidate.bind(("127.0.0.1",0));port=candidate.getsockname()[1]
+        body='{"application":"IntentFlow","version":"3.2.0"}' if known else 'unrelated service'
+        code=("from http.server import BaseHTTPRequestHandler,HTTPServer; import sys; "
             f"BODY={body!r}.encode(); "
-            "H=type('H',(BaseHTTPRequestHandler,),{"
-            "'do_GET':lambda s:(s.send_response(200),s.send_header('Content-Type','application/json'),"
-            "s.end_headers(),s.wfile.write(BODY)),"
-            "'log_message':lambda *a:None}); "
-            "HTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()"
-        )
-        process = subprocess.Popen([sys.executable, "-B", "-c", code, str(port)],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        until = time.monotonic() + 5
-        while time.monotonic() < until:
-            with socket.socket() as probe:
-                if probe.connect_ex(("127.0.0.1", port)) == 0:
-                    return process
-            time.sleep(.05)
-        process.terminate()
-        raise AssertionError("test listener did not start")
+            "H=type('H',(BaseHTTPRequestHandler,),{'do_GET':lambda s:(s.send_response(200),s.end_headers(),s.wfile.write(BODY)),"
+            "'log_message':lambda *a:None}); HTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()")
+        process=subprocess.Popen([sys._base_executable,"-B","-c",code,str(port)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        try:
+            until=time.monotonic()+5
+            while time.monotonic()<until:
+                with socket.socket() as probe:
+                    if probe.connect_ex(("127.0.0.1",port))==0:break
+                time.sleep(.05)
+            result=subprocess.run([shutil.which("powershell.exe"),"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",
+                str(root/"scripts/start-intentflow.ps1"),"-NoBrowser","-Port",str(port)],capture_output=True,text=True,timeout=30)
+            assert result.returncode!=0
+            assert "occupied" in result.stderr
+            assert process.poll() is None
+        finally:
+            process.terminate();process.wait(timeout=5)
 
-    processes = []
+@pytest.mark.skipif(shutil.which("powershell.exe") is None, reason="Windows launcher acceptance")
+@pytest.mark.parametrize("case", ["matching", "different-instance", "different-pid"])
+def test_existing_teaching_identity_requires_live_pid_and_identity(tmp_path, case):
+    import json
+    from intentflow_core import startup
+    root=Path(__file__).resolve().parents[2]
+    with socket.socket() as candidate:
+        candidate.bind(("127.0.0.1",0));port=candidate.getsockname()[1]
+    config=startup.configuration(root,tmp_path/"data",port=port)
+    identity={key:config[key] for key in ("root_id","data_id")}
+    identity["instance_id"]="fixture-instance"
+    code=("from http.server import BaseHTTPRequestHandler,HTTPServer; import os,sys,json; "
+        f"I={identity!r}; I['pid']=os.getpid(); "
+        "BODY=json.dumps({'status':'ok','application':'IntentFlow','version':'3.2.0','launcher':I}).encode(); "
+        "H=type('H',(BaseHTTPRequestHandler,),{'do_GET':lambda s:(s.send_response(200),s.end_headers(),s.wfile.write(BODY)),"
+        "'log_message':lambda *a:None}); HTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()")
+    process=subprocess.Popen([sys._base_executable,"-B","-c",code,str(port)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
-        unknown_port = reserve_port()
-        unknown = server(unknown_port, False)
-        processes.append(unknown)
-        refused = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-            f". '{copied}'; try {{ Stop-PreviousIntentFlow {unknown_port} 'http://127.0.0.1:{unknown_port}' | Out-Null }} catch {{ exit 23 }}"],
-            timeout=20)
-        assert refused.returncode == 23 and unknown.poll() is None
-
-        known_port = reserve_port()
-        known = server(known_port, True)
-        processes.append(known)
-        kept = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-            f". '{copied}'; $result=Stop-PreviousIntentFlow {known_port} 'http://127.0.0.1:{known_port}'; if ($result -ne $false) {{ exit 24 }}"],
-            timeout=20)
-        assert kept.returncode == 0 and known.poll() is None
-
-        stopped = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-            f". '{copied}'; $result=Stop-PreviousIntentFlow {known_port} 'http://127.0.0.1:{known_port}' -AllowStop; if ($result -ne $true) {{ exit 25 }}"],
-            timeout=20)
-        known.wait(timeout=5)
-        assert stopped.returncode == 0 and known.returncode is not None
-        print(f"unknown_pid={unknown.pid} unknown_port={unknown_port} kept=true")
-        print(f"intentflow_pid={known.pid} intentflow_port={known_port} stopped_when_identity_verified=true")
+        until=time.monotonic()+5
+        while time.monotonic()<until:
+            with socket.socket() as probe:
+                if probe.connect_ex(("127.0.0.1",port))==0:break
+            time.sleep(.05)
+        record={**config,**identity,"pid":process.pid,"created":startup.process_created(process.pid)}
+        if case=="different-instance": record["instance_id"]="another-instance"
+        if case=="different-pid": record["pid"]=99999999
+        assert startup.verified_instance(config,record) is (case=="matching")
+        # The launcher uses UTF-8 mode; localized netstat headings must not
+        # cause a decode error in this exact subprocess environment.
+        env={**os.environ,"PYTHONUTF8":"1"}
+        checked=subprocess.run([sys.executable,"-B","-c",
+            "from intentflow_core.startup import listener_pid; import sys; print(listener_pid(int(sys.argv[1])))",str(port)],
+            cwd=root,capture_output=True,text=True,timeout=10,env=env)
+        assert checked.returncode==0,checked.stderr
+        assert int(checked.stdout.strip())==process.pid
+        assert process.poll() is None
     finally:
-        for process in processes:
-            if process.poll() is None:
-                process.terminate()
-                process.wait(timeout=5)
+        process.terminate();process.wait(timeout=5)
