@@ -43,3 +43,6 @@ ROUNDS[2] = {'title': '根据试用反馈展示负责人和结果', 'problem': '
 
 
 ROUNDS[3] = {'title': '依据工单数据完善预计联系安排', 'problem': '第三轮模拟工单与催办记录提示联系安排缺口，需区分缺失、重复咨询及其他原因', 'goal': '仅负责人在有效状态填写24小时内整数预计联系时间，本人在有效状态查看联系安排', 'focus': ['联系', '安排'], 'allowed': ['maintenance.py', 'readmodel.py', 'learner_tests/**'], 'inherited': ['前两轮核心闭环、负责人姓名和维修结果展示'], 'task': '实现set_contact、expected_contact、contact_time，处理权限、时间、显示状态和旧字段兼容'}
+
+
+ROUNDS[4] = {'title': '取消返修及旧工单维护', 'problem': 'M4-01错误报修撤销、M4-02维修未解决和M4-03旧工单缺字段提出新的维护要求', 'goal': '本人派单前取消、待确认带原因返修、清理旧安排并保护历史和旧数据', 'focus': ['取消', '返修'], 'allowed': ['maintenance.py', 'readmodel.py', 'storage.py', 'learner_tests/**'], 'inherited': ['前三轮闭环、详情展示、联系安排及权限时间约束'], 'task': '实现cancel/reopen、返修原因与维修历史留存、终态隐藏和旧数据恢复保护'}
