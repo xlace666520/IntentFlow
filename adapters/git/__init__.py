@@ -8,7 +8,7 @@ import shutil
 from intentflow_core.rules import matches
 
 def git(root, *args):
-    proc = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=root,
+    proc = subprocess.run(["git", "--no-optional-locks", "-c", "core.quotepath=false", *args], cwd=root,
                           capture_output=True, encoding="utf-8", errors="replace", timeout=30)
     if proc.returncode:
         raise ValueError(proc.stderr.strip() or "Git command failed")
