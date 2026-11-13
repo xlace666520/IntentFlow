@@ -231,7 +231,7 @@ class TestRegressionPlainTemplate:
         self, tmp_path, registrar, ext_dir, agent, path_pattern
     ):
         ext, cmd_dir = ext_dir
-        body_text = "This is a plain command with no special content.\n"
+        body_text = "This is a plain command with no specific content.\n"
         _write_cmd(cmd_dir, name="plain.md", body=body_text)
 
         commands = [{"name": "speckit.test.plain", "file": "commands/plain.md"}]

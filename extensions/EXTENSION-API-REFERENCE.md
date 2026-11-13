@@ -512,7 +512,7 @@ description: string   # Required, brief command description
 tools: [string]       # Optional, MCP tools required
 ```
 
-### Special Variables
+### specific Variables
 
 - `$ARGUMENTS` - Placeholder for user-provided arguments
 - Extension context automatically injected:

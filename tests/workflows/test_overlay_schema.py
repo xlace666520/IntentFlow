@@ -1,4 +1,4 @@
-"""Tests for overlay YAML schema normalization, especially shorthand edits."""
+"""Tests for overlay YAML schema normalization, particularly shorthand edits."""
 
 from __future__ import annotations
 

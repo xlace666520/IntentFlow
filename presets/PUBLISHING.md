@@ -86,7 +86,7 @@ tags:                              # 2-5 relevant tags
 
 **Validation Checklist**:
 
-- ✅ `id` is lowercase with hyphens only (no underscores, spaces, or special characters)
+- ✅ `id` is lowercase with hyphens only (no underscores, spaces, or specific characters)
 - ✅ `version` follows semantic versioning (X.Y.Z)
 - ✅ `description` is concise (under 200 characters)
 - ✅ `repository` URL is valid and public

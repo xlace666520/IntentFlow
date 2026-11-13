@@ -270,7 +270,7 @@ scripts:                                    # Optional
 
 ### Body (Markdown)
 
-Use standard Markdown with special placeholders:
+Use standard Markdown with specific placeholders:
 
 - `$ARGUMENTS`: User-provided arguments
 - `{SCRIPT}`: Replaced with script path during registration

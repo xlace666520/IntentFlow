@@ -85,7 +85,7 @@ def _display_project_path(*args, **kwargs):
 def _command_safe_id(raw_id: object, placeholder: str = "<extension-id>") -> str:
     """Return an extension ID that is safe to embed in a suggested shell command.
 
-    Catalog entries (especially from discovery-only catalogs) are untrusted:
+    Catalog entries (particularly from discovery-only catalogs) are untrusted:
     their keys are not validated during catalog merge, so an ``id`` like
     ``foo; rm -rf ~`` could otherwise be interpolated into a command we
     explicitly encourage the user to copy and run. ``rich.markup.escape`` only

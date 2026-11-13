@@ -4210,10 +4210,10 @@ Run {SCRIPT}
         assert ".hidden/secret.md" in rewritten
         assert ".specify/extensions/ext-existing/.hidden/" not in rewritten
 
-    def test_rewrite_extension_paths_handles_regex_special_replacement_text(
+    def test_rewrite_extension_paths_handles_regex_reserved_replacement_text(
         self, temp_dir
     ):
-        """subdir/extension_id containing regex-replacement-special characters
+        """subdir/extension_id containing regex-replacement-specific characters
         (e.g. backslash / group references) must not raise or be misinterpreted
         by re.sub's replacement template (#2101).
 
@@ -7117,7 +7117,7 @@ class TestExtensionIgnore:
         ext_dir = self._make_extension(
             temp_dir,
             valid_manifest_data,
-            ignore_content="# nothing special here\n",
+            ignore_content="# nothing specific here\n",
         )
 
         proj_dir = temp_dir / "project"

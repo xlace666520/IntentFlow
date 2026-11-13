@@ -438,7 +438,7 @@ def test_safe_extract_tar_rejects_links_without_partial_extraction(
     assert not out_dir.exists() or not any(out_dir.rglob("*"))
 
 
-def test_safe_extract_tar_rejects_special_file(tmp_path):
+def test_safe_extract_tar_rejects_nonregular_file(tmp_path):
     archive_path = tmp_path / "bad.tar.gz"
     with tarfile.open(archive_path, "w:gz") as archive:
         fifo = tarfile.TarInfo("pipe")

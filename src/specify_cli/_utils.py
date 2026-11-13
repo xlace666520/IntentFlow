@@ -156,7 +156,7 @@ def check_tool(tool: str, tracker=None) -> bool:
     Returns:
         True if tool is found, False otherwise
     """
-    # Special handling for Claude CLI local installs
+    # specific handling for Claude CLI local installs
     # See: https://github.com/github/spec-kit/issues/123
     # See: https://github.com/github/spec-kit/issues/550
     # Claude Code can be installed in two local paths:

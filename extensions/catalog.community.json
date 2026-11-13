@@ -82,7 +82,7 @@
     "agent-assign": {
       "name": "Agent Assign",
       "id": "agent-assign",
-      "description": "Assign specialized Claude Code agents to spec-kit tasks for targeted execution",
+      "description": "Assign focused Claude Code agents to spec-kit tasks for targeted execution",
       "author": "xuyang",
       "version": "1.0.0",
       "download_url": "https://github.com/xymelon/spec-kit-agent-assign/archive/refs/tags/v1.0.0.zip",
@@ -4307,7 +4307,7 @@
     "review": {
       "name": "Review Extension",
       "id": "review",
-      "description": "Post-implementation comprehensive code review with specialized agents for code quality, comments, tests, error handling, type design, and simplification.",
+      "description": "Post-implementation comprehensive code review with focused agents for code quality, comments, tests, error handling, type design, and simplification.",
       "author": "ismaelJimenez",
       "version": "1.0.1",
       "download_url": "https://github.com/ismaelJimenez/spec-kit-review/archive/refs/tags/v1.0.1.zip",

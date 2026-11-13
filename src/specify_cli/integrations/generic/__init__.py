@@ -1,7 +1,7 @@
 """Generic integration — bring your own agent.
 
 Requires ``--commands-dir`` to specify the output directory for command
-files.  No longer special-cased in the core CLI — just another
+files.  No longer handled as an exception in the core CLI — just another
 integration with its own required option.
 """
 

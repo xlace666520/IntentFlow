@@ -87,7 +87,7 @@ spec is meant to remain trustworthy.
 
 Before refreshing Spec Kit project files with the terminal command
 `specify init --here --force --integration <your-agent>`, protect any
-project-specific material that lives outside `specs/`, especially
+project-specific material that lives outside `specs/`, particularly
 `.specify/memory/constitution.md` and customized files under
 `.specify/templates/` or `.specify/scripts/`. Use `<your-agent>` for the AI
 coding agent integration used by the target project.

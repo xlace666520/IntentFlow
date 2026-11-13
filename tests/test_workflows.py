@@ -878,7 +878,7 @@ class TestExpressions:
     def test_condition_whitespace_only_string_stays_truthy(self):
         """Stripping must not turn a whitespace-only string into False.
 
-        Only the "false"/"true" special case is stripped; everything else still
+        Only the "false"/"true" specific case is stripped; everything else still
         falls through to ``bool(result)`` on the raw string.
         """
         from specify_cli.workflows.expressions import evaluate_condition
@@ -17016,7 +17016,7 @@ steps:
         resume` must still gate resuming on *that* owning project's
         registry, not the cwd project's (which has no entry for this ID
         at all). This is the genuine cross-project case that must remain
-        unaffected by only special-casing the common same-project one."""
+        unaffected by only handling an exception for the common same-project one."""
         from typer.testing import CliRunner
         from specify_cli import app
 

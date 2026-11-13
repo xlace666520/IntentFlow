@@ -212,7 +212,7 @@ class TestResolveGitHubReleaseAssetApiUrl:
         assert captured["read_amount"] == 9
         assert captured["redirect_validator"] is redirect_validator
 
-    def test_tag_with_special_characters_is_url_encoded(self):
+    def test_tag_with_reserved_characters_is_url_encoded(self):
         """Tags with reserved characters (e.g. '/') are encoded in the API URL."""
         captured_urls = []
 

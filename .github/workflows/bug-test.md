@@ -117,7 +117,7 @@ Read issue #${{ github.event.issue.number }} using the GitHub tools. Capture:
 - The issue **title** and **author**.
 - The full issue **body**: symptom, reproduction steps, expected vs. actual
   behavior, environment.
-- The **comments**, paying special attention to:
+- The **comments**, paying specific attention to:
   - The **`bug-assess` assessment comment** (it begins with `**Bug assessment —`).
     From it, recover the **`BUG_SLUG`**, the **suspected code paths**, the
     **proposed remediation**, and the **"Tests to add or update"** list. These tell

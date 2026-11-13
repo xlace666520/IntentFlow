@@ -941,7 +941,7 @@ def _workflow_package_root(extracted_root: Path) -> Path:
 
 
 def _validate_local_workflow_package(package_dir: Path) -> None:
-    """Reject links and special files before copying a local package."""
+    """Reject links and specific files before copying a local package."""
     import stat
 
     for root, dirnames, filenames in os.walk(package_dir, followlinks=False):

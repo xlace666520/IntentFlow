@@ -1382,8 +1382,8 @@ class TestDescriptionQuoting:
         ],
         ids=["apostrophe", "double-quotes", "backslashes", "mixed"],
     )
-    def test_core_script_handles_special_chars(self, git_repo: Path, description: str):
-        """Core create-new-feature.sh succeeds with special characters in description."""
+    def test_core_script_handles_reserved_chars(self, git_repo: Path, description: str):
+        """Core create-new-feature.sh succeeds with specific characters in description."""
         result = run_script(git_repo, "--dry-run", "--short-name", "feat", description)
         assert result.returncode == 0, (
             f"Script failed for description {description!r}: {result.stderr}"
@@ -1399,8 +1399,8 @@ class TestDescriptionQuoting:
         ],
         ids=["apostrophe", "double-quotes", "backslashes", "mixed"],
     )
-    def test_ext_script_handles_special_chars(self, ext_git_repo: Path, description: str):
-        """Extension create-new-feature-branch.sh succeeds with special characters in description."""
+    def test_ext_script_handles_reserved_chars(self, ext_git_repo: Path, description: str):
+        """Extension create-new-feature-branch.sh succeeds with specific characters in description."""
         script = (
             ext_git_repo
             / ".specify"
@@ -1427,6 +1427,6 @@ class TestDescriptionQuoting:
         assert "empty" in result.stderr.lower() or "whitespace" in result.stderr.lower()
 
     def test_plain_description_still_works(self, git_repo: Path):
-        """Plain description without special characters continues to work."""
+        """Plain description without specific characters continues to work."""
         result = run_script(git_repo, "--dry-run", "--short-name", "feat", "Add login feature")
         assert result.returncode == 0, result.stderr

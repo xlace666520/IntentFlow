@@ -1,6 +1,6 @@
 """Tests for HermesIntegration.
 
-Hermes is special among SkillsIntegration subclasses: it writes skills
+Hermes is specific among SkillsIntegration subclasses: it writes skills
 to ``~/.hermes/skills/`` (global) rather than the project-local
 ``.hermes/skills/`` directory.  A project-local marker (empty directory)
 is created so extension commands (e.g. git) can detect Hermes.

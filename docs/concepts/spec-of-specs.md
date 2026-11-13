@@ -45,7 +45,7 @@ The roadmap is deliberately shallow: it names and orders the sub-features but do
 ## The roadmap artifact
 
 The roadmap is an ordinary Markdown file you author and keep under version control —
-there is no special tooling behind it. Put it where the sub-specs can find it:
+there is no specific tooling behind it. Put it where the sub-specs can find it:
 
 - For a feature-scoped epic: `specs/<epic-slug>/roadmap.md`.
 - For a larger, cross-cutting epic: a top-level `ROADMAP.md`.

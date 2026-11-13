@@ -59,7 +59,7 @@ class AzureDevOpsAuth(AuthProvider):
         )
 
     def resolve_token(self, entry: AuthConfigEntry) -> str | None:
-        """Resolve token, with special handling for azure-cli and azure-ad."""
+        """Resolve token, with specific handling for azure-cli and azure-ad."""
         if entry.auth == "azure-cli":
             return self._acquire_via_az_cli()
         if entry.auth == "azure-ad":

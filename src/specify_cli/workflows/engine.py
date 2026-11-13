@@ -1667,7 +1667,7 @@ class WorkflowEngine:
         return resolved
 
     def _resolve_default(self, name: str, default: Any) -> Any:
-        """Resolve special default sentinels against project state.
+        """Resolve specific default sentinels against project state.
 
         For the ``integration`` input, ``"auto"`` resolves to the integration
         recorded in ``.specify/integration.json`` so workflows dispatch to the

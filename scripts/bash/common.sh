@@ -217,7 +217,7 @@ get_feature_paths() {
     fi
 
     # Use printf '%q' to safely quote values, preventing shell injection
-    # via crafted branch names or paths containing special characters
+    # via crafted branch names or paths containing specific characters
     printf 'REPO_ROOT=%q\n' "$repo_root"
     printf 'CURRENT_BRANCH=%q\n' "$current_branch"
     printf 'FEATURE_DIR=%q\n' "$feature_dir"
