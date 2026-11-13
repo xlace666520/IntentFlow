@@ -40,3 +40,6 @@ def material_ref(artifact):
 
 
 ROUNDS[2] = {'title': '根据试用反馈展示负责人和结果', 'problem': 'F2-01、F2-02反馈居民详情看不到已保存的负责人和维修结果，需核对继承版本', 'goal': '居民本人查看工单时看见已有负责人姓名和维修结果，不虚构未填写信息', 'focus': ['负责人', '结果'], 'allowed': ['readmodel.py', 'learner_tests/**'], 'inherited': ['第一轮提交、受理、人工派单、处理和确认闭环'], 'task': '扩展居民详情的assignee_name和result，保留本人访问和只读查询'}
+
+
+ROUNDS[3] = {'title': '依据工单数据完善预计联系安排', 'problem': '第三轮模拟工单与催办记录提示联系安排缺口，需区分缺失、重复咨询及其他原因', 'goal': '仅负责人在有效状态填写24小时内整数预计联系时间，本人在有效状态查看联系安排', 'focus': ['联系', '安排'], 'allowed': ['maintenance.py', 'readmodel.py', 'learner_tests/**'], 'inherited': ['前两轮核心闭环、负责人姓名和维修结果展示'], 'task': '实现set_contact、expected_contact、contact_time，处理权限、时间、显示状态和旧字段兼容'}

@@ -54,7 +54,7 @@ def test_new_project_only_releases_initial_materials(tmp_path):
     finally:app.state.engine.dispose()
 
 
-@pytest.mark.parametrize('number',[2])
+@pytest.mark.parametrize('number',[2,3])
 def test_each_round_fails_before_increment_and_passes_after(tmp_path,number):
     repo=copy_starter(tmp_path);implement_fixture(repo,1)
     for n in range(2,number+1):
