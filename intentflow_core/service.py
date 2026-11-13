@@ -98,9 +98,16 @@ class Service:
         return obj
 
     def put(self, project_id, kind, title, data, sources=(), actor="local-user", workflow_step=""):
-        self.project(project_id)
+        from intentflow_core.teaching import assert_active, is_teaching_case, round_number, visible
+        project = self.project(project_id)
+        assert_active(self, project_id)
+        if is_teaching_case(project):
+            if data.get("teaching_round", round_number(project)) != round_number(project):
+                raise VersionConflict("不能把其他轮次材料写入当前轮次")
+            data = {**data, "teaching_round": round_number(project)}
         for source in sources:
-            self.artifact(project_id, source)
+            if not visible(project, self.artifact(project_id, source)):
+                raise VersionConflict("不能引用其他教学轮次的原始材料；请使用明确交接的总结")
         versioning = Versioning(self.s)
         state = versioning.ensure(project_id)
         if workflow_step and kind in SINGLETON_FORMAL_KINDS:
@@ -285,6 +292,8 @@ class Service:
 
     def start_skill(self, project_id, skill_id, sources, mode="manual", provider=None,
                     workflow_step="", prebuilt=None, defer=False):
+        from intentflow_core.teaching import assert_active
+        assert_active(self, project_id)
         skill = load(skill_id)
         objects = [self.artifact(project_id, i) for i in dict.fromkeys(sources)]
         current_ids = {o.id for o in Versioning(self.s).current_artifacts(project_id)}
@@ -378,6 +387,8 @@ class Service:
                 "after_evidence": serialize(after), "field_target": intent.data["field_target"]}
 
     def review(self, project_id, run_id, decision, output, checklist):
+        from intentflow_core.teaching import assert_active
+        assert_active(self, project_id)
         run = self.s.get(SkillRun, run_id)
         if not run or run.project_id != project_id or run.status != "DRAFT":
             raise ValueError("Skill run is absent or already reviewed")
@@ -459,6 +470,8 @@ class Service:
             AISuggestion.project_id == project_id).order_by(AISuggestion.created_at))]
 
     def explain_verification(self, project_id, verification_id, provider=None):
+        from intentflow_core.teaching import assert_active
+        assert_active(self, project_id)
         verification = self.artifact(project_id, verification_id, "Verification")
         change = self.artifact(project_id, verification.sources[0], "ChangeRecord")
         intent = self.artifact(project_id, change.sources[0], "EngineeringIntent")
@@ -484,6 +497,8 @@ class Service:
         return serialize(suggestion)
 
     def start_change(self, project_id, intent_id, branch=""):
+        from intentflow_core.teaching import assert_active
+        assert_active(self, project_id)
         intent = self.artifact(project_id, intent_id, "EngineeringIntent")
         p = self.project(project_id)
         root = repository(p.repository)
@@ -546,6 +561,8 @@ class Service:
         return self.complete_change(project_id, change_id, prepared, result)
 
     def prepare_change(self, project_id, change_id, final_ref):
+        from intentflow_core.teaching import assert_active
+        assert_active(self, project_id)
         change = self.artifact(project_id, change_id, "ChangeRecord")
         v = Versioning(self.s)
         if change.id not in {o.id for o in v.current_artifacts(project_id)}:

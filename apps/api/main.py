@@ -301,6 +301,8 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
             current = {o.id for o in Versioning(svc.s).current_artifacts(pid)}
             items = list(svc.s.scalars(select(Artifact).where(Artifact.project_id == pid)
                                        .order_by(Artifact.created_at, Artifact.id)))
+            from intentflow_core.teaching import visible
+            items = [item for item in items if visible(svc.project(pid), item)]
             active = {}
             for item in items:
                 if (item.id in current and item.kind in SINGLETON_FORMAL_KINDS
@@ -361,7 +363,12 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
 
     @app.get("/api/projects/{pid}/runs")
     def runs(pid: str):
-        return operation(lambda svc: [serialize(r) for r in svc.s.scalars(select(SkillRun).where(SkillRun.project_id == pid))])
+        def read(svc):
+            from intentflow_core.teaching import is_teaching_case, round_number
+            p = svc.project(pid)
+            return [serialize(r) for r in svc.s.scalars(select(SkillRun).where(SkillRun.project_id == pid))
+                if not is_teaching_case(p) or r.inputs.get("project_context", {}).get("project", {}).get("details", {}).get("teaching_round") == round_number(p)]
+        return operation(read)
 
     @app.get("/api/projects/{pid}/suggestions")
     def suggestions(pid: str):

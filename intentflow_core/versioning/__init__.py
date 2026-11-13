@@ -78,9 +78,15 @@ class Versioning:
         # input. Formal outcomes from other iterations never count as completion.
         items = list(self.s.scalars(select(Artifact).where(Artifact.project_id == pid)
                                    .order_by(Artifact.created_at, Artifact.id)))
-        return [item for item in items if item.kind in {"Evidence", "Context"}
+        from intentflow_core.teaching import visible, is_teaching_case, formal_chain
+        project = self.s.get(Project, pid)
+        result = [item for item in items if visible(project, item) and (item.kind in {"Evidence", "Context"}
                 or (self.s.get(ArtifactScope, item.id)
-                    and self.s.get(ArtifactScope, item.id).iteration_id == state.iteration_id)]
+                    and self.s.get(ArtifactScope, item.id).iteration_id == state.iteration_id))]
+        if is_teaching_case(project):
+            chain = formal_chain(result)
+            result = [item for item in result if item.kind not in chain or chain[item.kind] is item]
+        return result
 
     def baseline(self, pid, bid=None):
         state = self.ensure(pid)

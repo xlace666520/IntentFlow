@@ -1,0 +1,178 @@
+"""Server-enforced round lifecycle, evidence isolation and completion checks."""
+import json
+from pathlib import Path
+from sqlalchemy import select, update
+from intentflow_core.models import TeachingRound, Project, Artifact, SkillRun, EngineeringDraft, now, serialize
+from intentflow_core.versioning import Versioning, VersionConflict
+from adapters.git import git, commit, repository
+
+TITLES = ["最小可用原型", "前向部署与用户访谈", "从数据中获取需求", "运行与维护"]
+
+def is_teaching_case(project):
+    return project.details.get("teaching_mode") is True
+
+def round_number(project):
+    return int(project.details.get("teaching_round", 1))
+
+def visible(project, artifact):
+    return not is_teaching_case(project) or artifact.data.get("teaching_round") == round_number(project)
+
+def formal_chain(objects):
+    """A new upstream decision invalidates dependent results without deleting history."""
+    parents = {"Context": None, "Problem": "Context", "Specification": "Problem", "EngineeringIntent": "Specification",
+               "ChangeRecord": "EngineeringIntent", "Verification": "ChangeRecord", "RuntimeEvidence": "Verification",
+               "EngineeringEvaluation": "RuntimeEvidence"}
+    chain = {}
+    for kind, parent in parents.items():
+        latest = next((a for a in reversed(objects) if a.kind == kind and a.status == "CONFIRMED"), None)
+        if parent and (not chain.get(parent) or not latest or chain[parent].id not in latest.sources):
+            latest = None
+        chain[kind] = latest
+    return chain
+
+def assert_active(service, pid):
+    project = service.project(pid)
+    if is_teaching_case(project):
+        item = service.s.get(TeachingRound, (pid, round_number(project)))
+        if not item or item.status != "ACTIVE":
+            raise VersionConflict("本轮已结束；请显式开启下一轮，或按历史轮次回看")
+
+def load_materials(service, pid, number):
+    base = service.root / "examples/property-management/case-materials"
+    catalog = json.loads((base / "catalog.json").read_text(encoding="utf-8"))
+    for item in catalog:
+        if item.get("round") != number:
+            continue
+        path = (base / item["file"]).resolve()
+        if not path.is_relative_to((base / f"round-{number:02}").resolve()):
+            raise ValueError("材料目录与所属轮次不一致")
+        service.put(pid, "Evidence", item["title"], {"type": item["type"], "content": path.read_text(encoding="utf-8"),
+            "origin": "case-materials/" + item["file"], "material_version": item["version"],
+            "source_label": "新编虚构教学场景/待填写模板", "teaching_round": number})
+
+def initialize(service, pid):
+    for number in range(1, 5):
+        service.s.add(TeachingRound(project_id=pid, number=number, status="ACTIVE" if number == 1 else "LOCKED",
+                                    started_at=now() if number == 1 else ""))
+    service.s.flush()
+    load_materials(service, pid, 1)
+
+def state(service, pid):
+    project = service.project(pid)
+    if not is_teaching_case(project):
+        raise ValueError("此项目不使用新版教学轮次")
+    from intentflow_core.teaching_handoff import recover
+    recover(service, pid, repository(project.repository))
+    items = service.s.scalars(select(TeachingRound).where(TeachingRound.project_id == pid).order_by(TeachingRound.number)).all()
+    return {"current_round": round_number(project), "rounds": [{**serialize(item), "title": TITLES[item.number - 1]} for item in items],
+            "completion": completion(service, pid)}
+
+def materials(service, pid, number):
+    item = service.s.get(TeachingRound, (pid, number))
+    if not item or item.status == "LOCKED":
+        raise VersionConflict("本轮材料尚未开放，请先结束前一轮并显式开启本轮")
+    return [serialize(a) for a in service.s.scalars(select(Artifact).where(Artifact.project_id == pid, Artifact.kind == "Evidence")
+            .order_by(Artifact.created_at)) if a.data.get("teaching_round") == number]
+
+def completion(service, pid):
+    project = service.project(pid)
+    objects = Versioning(service.s).current_artifacts(pid)
+    def latest(kind):
+        return next((a for a in reversed(objects) if a.kind == kind and a.status == "CONFIRMED"), None)
+    ver, runtime = latest("Verification"), latest("RuntimeEvidence")
+    change, evaluation = latest("ChangeRecord"), latest("EngineeringEvaluation")
+    root = repository(project.repository)
+    head = commit(root, "HEAD")
+    clean = not git(root, "status", "--porcelain").strip()
+    same = bool(ver and clean and ver.data.get("final_commit") == head)
+    items = [
+        ("Context", "项目理解已确认", bool(latest("Context"))),
+        ("Problem", "问题与证据已确认", bool(latest("Problem"))),
+        ("Specification", "需求经体验修订并确认", bool(latest("Specification"))),
+        ("EngineeringIntent", "工程设计已确认", bool(latest("EngineeringIntent"))),
+        ("ChangeRecord", "有实际修改和最终提交", bool(change and change.data.get("final_commit") and change.data.get("final_commit") != change.data.get("baseline_commit") and same)),
+        ("Verification", "当前提交测试通过且工作区干净", bool(ver and ver.data.get("status") == "PASS" and same)),
+        ("RuntimeEvidence", "当前提交实际运行及保存恢复", bool(runtime and ver and ver.id in runtime.sources and runtime.data.get("source") == "受控业务代码执行"
+            and runtime.data.get("code_commit") == head and runtime.data.get("metrics", {}).get("persistence_ok") == 1
+            and runtime.data.get("metrics", {}).get("core_closed") == 1)),
+        ("EngineeringEvaluation", "评估已人工确认且目标达到", bool(evaluation and ver and runtime and ver.id in evaluation.sources and runtime.id in evaluation.sources
+             and evaluation.data.get("implementation_result") == "PASS" and evaluation.data.get("field_outcome") == "PASS"
+             and not (evaluation.data.get("new_problem", "").strip() and evaluation.data.get("issue_scope", "BLOCKING") == "BLOCKING"))),
+    ]
+    return {"ready": all(passed for _, _, passed in items), "checks": [{"id": key, "label": label, "passed": bool(passed)} for key, label, passed in items],
+            "current_commit": head, "clean": clean}
+
+def close(service, pid, expected_round, summary):
+    assert_active(service, pid)
+    project = service.project(pid)
+    number = round_number(project)
+    if expected_round != number:
+        raise VersionConflict("轮次已经变化，请刷新后重新确认")
+    if len(summary.strip()) < 20:
+        raise ValueError("请填写至少20字总结，说明成果、证据、限制和遗留问题")
+    pending = service.s.scalar(select(SkillRun.id).where(SkillRun.project_id == pid, SkillRun.status == "GENERATING").limit(1))
+    if pending:
+        raise VersionConflict("候选仍在生成，暂不能结束轮次")
+    checks = completion(service, pid)
+    if not checks["ready"]:
+        raise ValueError("不能结束：" + "、".join(c["label"] for c in checks["checks"] if not c["passed"]))
+    objects = Versioning(service.s).current_artifacts(pid)
+    snapshot = {"code_commit": checks["current_commit"], "baseline_id": Versioning(service.s).ensure(pid).baseline_id,
+                "artifact_ids": [a.id for a in objects], "checks": checks["checks"]}
+    claimed = service.s.execute(update(TeachingRound).where(TeachingRound.project_id == pid, TeachingRound.number == number,
+        TeachingRound.status == "ACTIVE").values(status="COMPLETED", ended_at=now(), summary=summary.strip(), snapshot=snapshot,
+        revision=TeachingRound.revision + 1).execution_options(synchronize_session=False))
+    if claimed.rowcount != 1:
+        raise VersionConflict("本轮已由另一操作结束")
+    Versioning(service.s).event(pid, "TEACHING_ROUND_CLOSED", {"number": number, **snapshot})
+    project.details = {**project.details, "teaching_round_status": "COMPLETED"}
+    service.s.flush()
+    service.s.expire_all()
+    return state(service, pid)
+
+def start_next(service, pid, expected_round):
+    project = service.project(pid)
+    from intentflow_core.teaching_handoff import recover
+    recover(service, pid, repository(project.repository))
+    number = round_number(project)
+    current = service.s.get(TeachingRound, (pid, number))
+    if number != expected_round or not current or current.status != "COMPLETED" or number >= 4:
+        raise VersionConflict("请先结束当前轮；只能依次开启下一轮")
+    root = repository(project.repository)
+    from intentflow_core.teaching_handoff import begin, released
+    if (root / '.git' / 'intentflow-round-handoff.json').exists():
+        raise VersionConflict('存在未完成交接，请核对交接日志，不能覆盖已有修改')
+    if git(root, "status", "--porcelain").strip() or commit(root, "HEAD") != current.snapshot["code_commit"]:
+        raise VersionConflict("代码已偏离结束快照，请先恢复或核对，不能带着未知修改开启下一轮")
+    claimed = service.s.execute(update(TeachingRound).where(TeachingRound.project_id == pid, TeachingRound.number == number + 1,
+        TeachingRound.status == "LOCKED").values(status="ACTIVE", started_at=now(), revision=1).execution_options(synchronize_session=False))
+    if claimed.rowcount != 1:
+        raise VersionConflict("下一轮已被其他操作开启，请刷新")
+    # Freeze inherited code, release only this round's new test contract.
+    staged = service.root / "intentflow_core/teaching_tests" / f"test_round{number+1:02}.py"
+    target = root / "tests" / staged.name
+    if target.exists():
+        raise ValueError("下一轮测试文件已经存在，请检查仓库来源")
+    if not staged.is_file():
+        raise ValueError('本轮验收资源尚未安装，不能开启下一轮')
+    import shutil
+    transition = begin(service.s, root, target, commit(root, 'HEAD'))
+    shutil.copy2(staged, target)
+    try:
+        git(root, "add", "--", "tests/" + staged.name)
+        git(root, "-c", "user.name=IntentFlow Teaching", "-c", "user.email=teaching@intentflow.invalid", "commit", "-m",
+            f"增加第{number+1}轮验收测试")
+        base = commit(root, "HEAD")
+        released(transition)
+        versioning = Versioning(service.s)
+        versioning.confirm(pid, versioning.ensure(pid).baseline_id, [], f"第{number+1}轮起点", code_commit=base)
+        agile = {**project.details["agile"], "current_iteration": number + 1}
+        project.details = {**project.details, "teaching_round": number + 1, "teaching_round_status": "ACTIVE", "agile": agile, "base_commit": base,
+                           "inherited_summary": {"from_round": number, "summary": current.summary, "code_commit": current.snapshot["code_commit"]}}
+        service.s.flush()
+        load_materials(service, pid, number + 1)
+    except Exception:
+        # The transaction rollback handler restores only this exact release.
+        raise
+    service.s.expire_all()
+    return state(service, pid)
