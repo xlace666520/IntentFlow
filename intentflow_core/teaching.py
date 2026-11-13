@@ -68,8 +68,9 @@ def materials(service, pid, number):
 def completion(service, pid):
     project = service.project(pid)
     objects = Versioning(service.s).current_artifacts(pid)
+    chain = formal_chain(objects)
     def latest(kind):
-        return next((a for a in reversed(objects) if a.kind == kind and a.status == "CONFIRMED"), None)
+        return chain.get(kind) if kind in chain else next((a for a in reversed(objects) if a.kind == kind and a.status == "CONFIRMED"), None)
     ver, runtime = latest("Verification"), latest("RuntimeEvidence")
     change, evaluation = latest("ChangeRecord"), latest("EngineeringEvaluation")
     root = repository(project.repository)
@@ -85,7 +86,8 @@ def completion(service, pid):
         ("Verification", "当前提交测试通过且工作区干净", bool(ver and ver.data.get("status") == "PASS" and same)),
         ("RuntimeEvidence", "当前提交实际运行及保存恢复", bool(runtime and ver and ver.id in runtime.sources and runtime.data.get("source") == "受控业务代码执行"
             and runtime.data.get("code_commit") == head and runtime.data.get("metrics", {}).get("persistence_ok") == 1
-            and runtime.data.get("metrics", {}).get("core_closed") == 1)),
+            and runtime.data.get("metrics", {}).get("core_closed") == 1
+            and runtime.data.get('after', {}).get('persistence_scope') == 'current_round_state')),
         ("EngineeringEvaluation", "评估已人工确认且目标达到", bool(evaluation and ver and runtime and ver.id in evaluation.sources and runtime.id in evaluation.sources
              and evaluation.data.get("implementation_result") == "PASS" and evaluation.data.get("field_outcome") == "PASS"
              and not (evaluation.data.get("new_problem", "").strip() and evaluation.data.get("issue_scope", "BLOCKING") == "BLOCKING"))),

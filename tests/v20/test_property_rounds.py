@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import json
 import pytest
 from fastapi.testclient import TestClient
 from apps.api.main import create_app, ROOT
@@ -64,3 +65,20 @@ def test_each_round_fails_before_increment_and_passes_after(tmp_path,number):
         implement_fixture(repo,n)
         green=run_official(repo)
         assert green.returncode==0,green.stdout+green.stderr
+
+
+@pytest.mark.parametrize('number',[1,2,3,4])
+def test_runner_restores_actual_round_state(tmp_path,number):
+    repo=copy_starter(tmp_path)
+    for n in range(1,number+1):implement_fixture(repo,n)
+    shutil.copyfile(ROOT/'intentflow_core/teaching_runner.py',repo/'__teaching_run.py')
+    result=subprocess.run([sys.executable,'-X','utf8','-B','__teaching_run.py',str(number)],cwd=repo,capture_output=True,text=True,encoding='utf-8',timeout=30)
+    assert result.returncode==0,result.stdout+result.stderr
+    output=json.loads(result.stdout)
+    assert output['round']==number and output['persistence_scope']=='current_round_state'
+    assert output['round_checks']['round_state_roundtrip']
+    if number>=3:assert output['round_checks']['contact_permissions_types_endpoints']
+    if number==4:
+        assert output['round_checks']['legacy_roundtrip']
+        assert output['round_checks']['cancellation_repair_history']
+        assert output['round_checks']['damaged_data_preserved_and_backup_restored']

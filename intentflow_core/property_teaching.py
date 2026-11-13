@@ -1,6 +1,7 @@
 """Property teaching starter and reviewable outlines, separate from execution evidence."""
 from pathlib import Path
-import json, shutil
+import json, shutil, sys, tempfile, threading
+from adapters.execution import snapshot, bounded_run
 from adapters.git import git, commit, repository
 from intentflow_core.models import uid, serialize
 from intentflow_core.teaching import initialize, assert_active, round_number, TITLES
@@ -99,5 +100,46 @@ def apply_fix(service, pid):
     return change_preview(service, pid)
 
 
-def run_replay(service,pid):
-    raise ValueError("请先完成固定提交验证，再执行本轮受控运行")
+def run_replay(service, pid):
+    p = require_property(service, pid); assert_active(service, pid)
+    from intentflow_core.versioning import Versioning
+    objects = Versioning(service.s).current_artifacts(pid)
+    ver = next((a for a in reversed(objects) if a.kind == "Verification" and a.data.get("status") == "PASS" and a.status == "CONFIRMED"), None)
+    if not ver:
+        raise ValueError("请先通过本轮实际代码验证")
+    root = repository(p.repository); ref = ver.data["final_commit"]
+    if git(root, "status", "--porcelain").strip() or commit(root, "HEAD") != ref:
+        raise ValueError("当前代码与通过验证的提交不一致，请提交并重新验证")
+    with tempfile.TemporaryDirectory(prefix="intentflow-teaching-run-") as tmp:
+        checkout = Path(tmp) / "snapshot"
+        snapshot(root, ref, checkout, allowed_destination_root=Path(tmp))
+        shutil.copy2(service.root / "intentflow_core/teaching_runner.py", checkout / "__teaching_run.py")
+        result = bounded_run([sys.executable, "-B", "__teaching_run.py", str(round_number(p))], checkout, threading.Event(), timeout=30)
+        if result["execution_status"] != "FINISHED" or result["exit_code"] != 0:
+            raise ValueError("实际业务运行失败：" + result["output"][-3000:])
+        try:
+            output = json.loads(result["output"])
+        except (ValueError, TypeError) as exc:
+            raise ValueError("运行输出不是可解析记录") from exc
+        if output.get('round') != round_number(p) or output.get('persistence_scope') != 'current_round_state' or not output.get('round_checks', {}).get('round_state_roundtrip'):
+            raise ValueError('缺少本轮业务state的保存恢复证据')
+        from intentflow_core.teaching_verification import execution_contract
+        change=service.artifact(pid,ver.sources[0],'ChangeRecord')
+        intent=service.artifact(pid,change.sources[0],'EngineeringIntent')
+        selected=execution_contract(intent.data,root,ref)
+        groups=[]
+        for level,field in (('L2','preservation_tests'),('L3','invariant_tests'),('L4','acceptance_tests')):
+            for command in selected[field]:
+                argv=[sys.executable if value=='{python}' else value for value in command]
+                checked=bounded_run(argv,checkout,threading.Event(),timeout=60)
+                if checked['execution_status']!='FINISHED' or checked['exit_code']!=0 or 'Ran 0 tests' in checked['output'] or 'no tests ran' in checked['output'].lower():
+                    raise ValueError('当前登记回归未通过，不能记录运行成功：'+checked['output'][-2000:])
+                groups.append({'level':level,'command':command,**checked})
+        checks={'status':'PASS','groups':groups,'learning_tests':selected['learning_tests']}
+        metrics = {**output.get("metrics", {}), "round_contract_ok": 1}
+        if metrics.get("core_closed") != 1 or metrics.get("persistence_ok") != 1:
+            raise ValueError("核心闭环或保存恢复未完成")
+    return serialize(service.put(pid, "RuntimeEvidence", f"第{round_number(p)}轮实际提交运行记录", {
+        "content": "固定提交临时副本执行跨角色业务、拒绝及保存恢复；不代表生产部署或真实收益。",
+        "metrics": metrics, "after": output, "execution": result, "contract_execution": checks,
+        "source": "受控业务代码执行", "code_commit": ref}, [ver.id], actor="controlled-runner", workflow_step="runtime-outcome"))
