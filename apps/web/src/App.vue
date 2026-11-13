@@ -11,6 +11,7 @@ import {formatDateTime,stageGuidance} from './presentation'
 import NumberEntries from './NumberEntries.vue'
 import MarkdownContent from './MarkdownContent.vue'
 import NaturalData from './NaturalData.vue'
+import AnalysisWalkthrough from './AnalysisWalkthrough.vue'
 import {naturalScalar} from './naturalData'
 import AgentRunTrace from './AgentRunTrace.vue'
 import CandidateViewer from './CandidateViewer.vue'
@@ -292,7 +293,7 @@ onMounted(()=>{
 <el-dialog v-model="reviewOpen" :title="'确认'+(skill?.name||'分析结果')" width="min(1180px,96vw)" class="review-dialog" :close-on-click-modal="false" :before-close="reviewClose" :show-close="!busy" :close-on-press-escape="!busy">
  <el-alert v-if="!isProperty" :title="run?.inputs?.draft_source?run.inputs.draft_source:candidate?'请检查或修改候选内容。':'请填写并确认下面的内容。'" type="info" :closable="false" show-icon/>
  <el-alert v-if="error" :title="error" type="error" :closable="false"/><ul v-if="reviewValidation.length" class="candidate-errors"><li v-for="(e,i) in reviewValidation" :key="i">{{errorField(e.field)}}：{{e.message}}</li></ul>
- <details v-if="run?.mode==='llm'" class="agent-review-details"><summary>查看本次智能体运行记录</summary><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :active-run-id="run?.id" :step="activeStep" :pending="agentPending" :round="isProperty?agilePlan?.current_iteration:undefined"/></details><details v-else-if="run?.suggestion" class="reference-candidate"><summary>查看参考候选 · 只读</summary><CandidateViewer :value="run.suggestion"/></details>
+ <AnalysisWalkthrough v-if="isProperty&&run?.suggestion" :inputs="walkthroughInputs" :field-entries="fieldEntries"/><details v-if="run?.mode==='llm'" class="agent-review-details"><summary>查看本次智能体运行记录</summary><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :active-run-id="run?.id" :step="activeStep" :pending="agentPending" :round="isProperty?agilePlan?.current_iteration:undefined"/></details><details v-else-if="run?.suggestion" class="reference-candidate"><summary>查看参考候选 · 只读</summary><CandidateViewer :value="run.suggestion"/></details>
  <div class="review-layout">
   <section ref="reviewSourcePanel" class="review-source-panel" aria-label="本次分析资料">
    <h3>分析资料</h3>
