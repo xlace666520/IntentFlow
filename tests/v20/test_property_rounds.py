@@ -52,3 +52,15 @@ def test_new_project_only_releases_initial_materials(tmp_path):
             assert len(client.get(f'/api/projects/{pid}/teaching/materials/1').json())==8
             assert client.get(f'/api/projects/{pid}/teaching/materials/2').status_code==409
     finally:app.state.engine.dispose()
+
+
+@pytest.mark.parametrize('number',[2])
+def test_each_round_fails_before_increment_and_passes_after(tmp_path,number):
+    repo=copy_starter(tmp_path);implement_fixture(repo,1)
+    for n in range(2,number+1):
+        shutil.copyfile(ROOT/'intentflow_core/teaching_tests'/f'test_round{n:02}.py',repo/'tests'/f'test_round{n:02}.py')
+        red=run_official(repo)
+        assert red.returncode!=0,'New round must have an unimplemented increment'
+        implement_fixture(repo,n)
+        green=run_official(repo)
+        assert green.returncode==0,green.stdout+green.stderr

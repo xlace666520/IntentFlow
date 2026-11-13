@@ -37,3 +37,6 @@ def for_project(project):
 def material_ref(artifact):
     text = str(artifact.data.get("content", ""))
     return {"id":artifact.id,"title":artifact.title,"version":artifact.data.get("material_version","property-contract-legacy"), "hash":hashlib.sha256(text.encode()).hexdigest(),"origin":artifact.data.get("origin",""),"round":artifact.data.get("teaching_round"),"excerpt":text[:700]}
+
+
+ROUNDS[2] = {'title': '根据试用反馈展示负责人和结果', 'problem': 'F2-01、F2-02反馈居民详情看不到已保存的负责人和维修结果，需核对继承版本', 'goal': '居民本人查看工单时看见已有负责人姓名和维修结果，不虚构未填写信息', 'focus': ['负责人', '结果'], 'allowed': ['readmodel.py', 'learner_tests/**'], 'inherited': ['第一轮提交、受理、人工派单、处理和确认闭环'], 'task': '扩展居民详情的assignee_name和result，保留本人访问和只读查询'}
