@@ -60,8 +60,9 @@ def test_projects_have_configurable_agile_plan_with_four_round_minimum(client):
 
 
 def test_health_reports_v3(client):
+    from intentflow_core.release import VERSION
     health = client.get("/api/health").json()
-    assert health["version"] == "3.1.0"
+    assert health["version"] == VERSION
     assert health["release_stage"] == "local-release"
 
 
@@ -308,6 +309,8 @@ def test_launcher_path_repair_entry_point_updates_moved_managed_repositories(tmp
 def test_api_module_exposes_lazy_app_without_initializing_default_data(tmp_path, monkeypatch):
     target = tmp_path / "import-only"
     monkeypatch.setenv("INTENTFLOW_DATA_DIR", str(target))
+    monkeypatch.setenv("INTENTFLOW_LAUNCHER_ROOT", str(ROOT))
+    monkeypatch.setenv("INTENTFLOW_LAUNCHER_DATA_DIR", str(target))
     module = importlib.reload(importlib.import_module("apps.api.main"))
     assert module.app._app is None
     assert not target.exists()
