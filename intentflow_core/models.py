@@ -194,6 +194,32 @@ class DatabaseMigrationRequired(RuntimeError):
 class DatabaseMigrationError(RuntimeError):
     """A database upgrade could not complete safely."""
 
+def inspect_sqlite_database(path):
+    """Read-only startup inspection; never initializes or upgrades a database."""
+    path = Path(path).resolve()
+    if not path.is_file():
+        return {"state": "new", "missing_tables": [], "missing_columns": {}}
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        if not tables:
+            return {"state": "new", "missing_tables": [], "missing_columns": {}}
+        expected = Base.metadata.tables
+        if "projects" not in tables or tables - set(expected):
+            return {"state": "unsupported", "reason": "Unknown database tables or missing projects table"}
+        missing = {}
+        for name in tables:
+            columns = {row[1] for row in connection.execute(f'PRAGMA table_info("{name}")')}
+            absent = set(expected[name].columns.keys()) - columns
+            if columns - set(expected[name].columns.keys()) or absent - set(_ADDITIVE_COLUMNS.get(name, {})):
+                return {"state": "unsupported", "reason": f"Unsupported columns in {name}"}
+            if absent:
+                missing[name] = sorted(absent)
+        missing_tables = sorted(set(expected) - tables)
+        return {"state": "migration_required" if missing or missing_tables else "ready",
+                "missing_tables": missing_tables, "missing_columns": missing}
+
+
+
 
 def _schema_gaps(bind):
     inspector = inspect(bind)

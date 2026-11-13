@@ -1,3 +1,3 @@
-"""IntentFlow application version, independent of the upstream Specify CLI."""
-VERSION = "3.1.0"
+"""Teaching application build; upstream Specify version remains independent."""
+VERSION = "3.2.0"
 RELEASE_STAGE = "local-release"

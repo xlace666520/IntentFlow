@@ -65,3 +65,7 @@ docs/dev
 .grok/
 .specify/
 specs/
+
+# Local instance state
+.intentflow-launcher/
+.venv.backup-*/

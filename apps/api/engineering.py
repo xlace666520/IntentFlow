@@ -71,6 +71,7 @@ class VerificationInput(DraftConfirm):
 def install_engineering(app, factory, data_root, root):
     router = APIRouter(prefix="/api/projects/{pid}/engineering")
     manager = ExecutionManager(factory, data_root)
+    app.state.execution_manager = manager
     previous_lifespan = app.router.lifespan_context
 
     @asynccontextmanager

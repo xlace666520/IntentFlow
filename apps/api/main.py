@@ -2,6 +2,7 @@
 import os
 import subprocess
 import threading
+import secrets
 import httpx
 from pathlib import Path
 from typing import Literal, Annotated
@@ -93,11 +94,17 @@ class ExplainInput(Strict):
 def create_app(url=None, data_root=None, provider_client=None, *, allow_database_migration=None,
                allow_repository_path_repair=None):
     data = Path(data_root or os.environ.get("INTENTFLOW_DATA_DIR", ROOT / ".intentflow-data")).resolve()
+    from intentflow_core.startup import configuration
+    config = configuration(ROOT, data)
+    launcher_selected = (os.environ.get('INTENTFLOW_LAUNCHER_ROOT') == str(ROOT)
+                         and os.environ.get('INTENTFLOW_LAUNCHER_DATA_DIR') == str(data))
+    if data_root is None and not data.is_relative_to(ROOT) and not launcher_selected:
+        raise ValueError("外部数据目录须通过 start-intentflow.cmd -DataDirectory 明确指定")
     data.mkdir(parents=True, exist_ok=True)
     if allow_database_migration is None:
         allow_database_migration = os.environ.get("INTENTFLOW_ALLOW_DATABASE_MIGRATION") == "1"
     engine, factory = database(
-        url or os.environ.get("INTENTFLOW_DATABASE_URL", "sqlite:///" + (data / "intentflow.db").as_posix()),
+        url or ("sqlite:///" + (data / "intentflow.db").as_posix()),
         allow_migration=allow_database_migration,
     )
     app = FastAPI(title="IntentFlow", version=VERSION)
@@ -105,6 +112,13 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     project_activity_lock = threading.Lock()
     active_requests = {}
     deleting_projects = set()
+    launcher_lock = threading.Lock()
+    launcher_state = {'active': 0, 'draining': False}
+    app.state.launcher_state = launcher_state
+    launcher_token = os.environ.get('INTENTFLOW_LAUNCHER_TOKEN', '') if launcher_selected else ''
+    launcher_instance = os.environ.get('INTENTFLOW_LAUNCHER_INSTANCE', '') if launcher_selected else ''
+    identity = {'root_id': config['root_id'], 'data_id': config['data_id'],
+                'instance_id': launcher_instance, 'pid': os.getpid()} if launcher_token and launcher_instance else None
 
     # Built-in reference copy may be corrected between releases. Refresh only
     # untouched legacy text in pending example drafts; user edits are preserved.
@@ -138,6 +152,12 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
             return JSONResponse({"detail": "Cross-origin access refused"}, status_code=403)
         if request.headers.get("host", "").split(":")[0] not in {"localhost", "127.0.0.1", "testserver"}:
             return JSONResponse({"detail": "Local host required"}, status_code=403)
+        tracked = request.url.path.startswith('/api/') and request.url.path != '/api/health' and not request.url.path.startswith('/api/launcher/')
+        if tracked:
+            with launcher_lock:
+                if launcher_state['draining']:
+                    return JSONResponse({'detail': '服务正在正常退出，请稍后重新连接。'}, status_code=503)
+                launcher_state['active'] += 1
         parts = request.url.path.strip("/").split("/")
         pid = parts[2] if len(parts) >= 3 and parts[:2] == ["api", "projects"] else None
         mutating = pid is not None and request.method in {"POST", "PUT", "PATCH", "DELETE"}
@@ -145,6 +165,9 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
         if mutating:
             with project_activity_lock:
                 if pid in deleting_projects or (deleting and active_requests.get(pid, 0)):
+                    if tracked:
+                        with launcher_lock:
+                            launcher_state['active'] -= 1
                     return JSONResponse({"detail": "项目有操作正在执行，请等待操作结束后重试。"}, status_code=409)
                 active_requests[pid] = active_requests.get(pid, 0) + 1
                 if deleting:
@@ -152,6 +175,9 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
         try:
             response = await call_next(request)
         finally:
+            if tracked:
+                with launcher_lock:
+                    launcher_state['active'] -= 1
             if mutating:
                 with project_activity_lock:
                     active_requests[pid] -= 1
@@ -191,7 +217,31 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     def health():
         return {"status": "ok", "application": "IntentFlow", "version": VERSION,
                 "release_stage": RELEASE_STAGE, "ai": "project-configured", "engineering_workspace": True,
-                "formal_hidden_evaluation": False, "repository_paths": app.state.repository_paths}
+                "formal_hidden_evaluation": False, "repository_paths": app.state.repository_paths,
+                "launcher": identity}
+
+    @app.post('/api/launcher/stop')
+    def launcher_stop(request: Request):
+        if not identity or not secrets.compare_digest(request.headers.get('x-intentflow-launcher', ''), launcher_token):
+            raise HTTPException(403, 'Launcher identity required')
+        with launcher_lock:
+            if launcher_state['active']:
+                raise HTTPException(409, 'Operations are active; restart refused')
+            manager = getattr(app.state, 'execution_manager', None)
+            if manager:
+                with manager.lock:
+                    if manager.cancel_flags:
+                        raise HTTPException(409, 'Verification jobs are active; restart refused')
+            from intentflow_core.models import EngineeringRun
+            with factory() as session:
+                if session.scalar(select(EngineeringRun.id).where(EngineeringRun.status.in_(['QUEUED', 'RUNNING', 'CANCELLING'])).limit(1)):
+                    raise HTTPException(409, 'Verification queue is active; restart refused')
+            shutdown = getattr(app.state, 'launcher_shutdown', None)
+            if not callable(shutdown):
+                raise HTTPException(409, 'This server has no managed shutdown callback')
+            launcher_state['draining'] = True
+            shutdown()
+        return {'status': 'stopping', 'instance_id': launcher_instance}
 
     @app.get("/api/ai/providers")
     def ai_providers():

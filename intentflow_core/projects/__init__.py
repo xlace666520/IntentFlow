@@ -33,9 +33,13 @@ def rebase_repository_path(stored, repositories_root):
     if not positions:
         return None
     tail = segments[positions[-1] + 1:]
-    if not tail:
+    if not tail or any(segment in {'.', '..'} or ':' in segment for segment in tail):
         return None
-    return Path(repositories_root).joinpath(*tail)
+    root = Path(repositories_root).resolve()
+    candidate = root.joinpath(*tail).resolve()
+    if not candidate.is_relative_to(root):
+        return None
+    return candidate
 
 
 def repair_repository_paths(session_factory, data_root):
