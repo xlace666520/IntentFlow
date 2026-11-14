@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,onMounted,ref,watch,nextTick} from 'vue'
 import {ElMessage,ElMessageBox} from 'element-plus'
+import {readApiResponse} from './apiResponse'
 import {decodeField,needsValue,editableFields,restoreFields,supplementFields,undoSupplement,commandErrors} from './forms'
 import EngineeringWorkspace from './EngineeringWorkspace.vue'
 import PropertyCasePanel from './PropertyCasePanel.vue'
@@ -110,7 +111,7 @@ const guide=computed(()=>{
 })
 const stepNumber=computed(()=>Math.max(1,(workflow.value.steps||[]).findIndex((s:any)=>s.id===activeStep.value)+1))
 
-async function api(path:string,method='GET',body?:any){const r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const v=await r.json();if(!r.ok)throw new Error(typeof v.detail==='string'?v.detail:'操作未完成，请核对输入后重试。');return v}
+async function api(path:string,method='GET',body?:any){const r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});return readApiResponse(r)}
 async function act(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){if(e!=='cancel'&&e!=='close'){error.value=e instanceof Error?e.message:'操作未完成，请重试'}}finally{busy.value=false}}
 async function refresh(advance=false){projects.value=await api('/projects');if(!projectId.value)return;[artifacts.value,workflow.value,runs.value,suggestions.value]=await Promise.all([api(`/projects/${projectId.value}/artifacts`),api(`/projects/${projectId.value}/workflow`),api(`/projects/${projectId.value}/runs`),api(`/projects/${projectId.value}/suggestions`)]);if(!definition.value||advance){activeStep.value=workflow.value.current_step;followStage()}await loadInput()}
 async function loadInput(){const pid=projectId.value,stage=activeStep.value;if(pid){const value=await api(`/projects/${pid}/workflow/${stage}/input`);if(pid===projectId.value&&stage===activeStep.value)assembled.value=value}}

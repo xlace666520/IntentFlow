@@ -338,7 +338,7 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
             from skill_runtime import load
             response = provider.suggest(load(item["skill_id"]), item["inputs"])
             return operation(lambda svc: serialize(svc.complete_suggestion(pid, item["id"], response, provider)))
-        except Exception:
+        except Exception as exc:
             with factory.begin() as s:
                 pending = s.get(SkillRun, item["id"])
                 if pending and pending.status == "GENERATING":
