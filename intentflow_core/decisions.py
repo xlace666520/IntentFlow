@@ -40,7 +40,7 @@ def apply(service,pid,preview_id,expected,request_id):
         raise VersionConflict('方案资源版本已变化，请重新预览')
     root=repository(p.repository)
     if git(root,'status','--porcelain').strip() or commit(root,'HEAD')!=p.details['base_commit']:
-        raise VersionConflict('已有学生修改；请保留当前项目，先核对当前代码与基线')
+        raise VersionConflict('已有学生修改；请保留当前项目，从第二轮冻结快照派生项目后比较其他方案')
     if service.s.scalar(select(SkillRun.id).where(SkillRun.project_id==pid,SkillRun.status=='GENERATING').limit(1)):
         raise VersionConflict('候选仍在生成，请等待后再应用方案')
     versioning=Versioning(service.s)
@@ -148,6 +148,37 @@ def validity(service,pid):
     return {'baseline_id':state.baseline_id,'artifacts':items}
 
 
+def fork(service,pid,name):
+    """Copy the completed second-round evidence and ancestor code, never later work."""
+    from intentflow_core.models import Artifact,TeachingRound,uid,serialize
+    from intentflow_core.property_teaching import require_property
+    from intentflow_core import teaching
+    source=require_property(service,pid)
+    recover(service,pid)
+    second=service.s.get(TeachingRound,(pid,2))
+    if round_number(source)<3 or not second or second.status!='COMPLETED' or not second.snapshot.get('code_commit'):
+        raise VersionConflict('需要已结束的第二轮冻结快照才能派生方案项目')
+    frozen=second.snapshot['code_commit']
+    root=repository(source.repository)
+    commit(root,frozen)
+    target=service.data_root/'repositories'/uid()
+    target.mkdir(parents=True)
+    git(target,'init','-b','main')
+    git(target,'fetch','--no-tags',str(root),frozen)
+    git(target,'checkout','-B','main','FETCH_HEAD')
+    new=service.create_project(name.strip() or source.name+'方案副本',source.description)
+    new.repository=str(target);new.source_type='case'
+    details=deepcopy(source.details)
+    for key in ('decision_selection','decision_contracts','decision_resources','inherited_summary'):
+        details.pop(key,None)
+    details.update(teaching_round=2,teaching_round_status='COMPLETED',decision_workflow='finite-1',base_commit=frozen,
+        fork_origin={'project_id':pid,'round':2,'code_commit':frozen,'baseline_id':second.snapshot.get('baseline_id','')})
+    new.details=details
+    from intentflow_core.decision_fork import inherit
+    inherit(service,source,new)
+    teaching.start_next(service,new.id,2)
+    Versioning(service.s).event(new.id,'DECISION_FORK_CREATED',deepcopy(details['fork_origin']))
+    return serialize(new)
 
 
 def project(service,pid):

@@ -43,6 +43,34 @@ def test_student_staging_is_never_included_in_a_resource_commit(decision_case,mo
     assert (repo/'student.txt').read_text()=='保留学生暂存'
 
 
+def test_fork_preserves_distinct_frozen_bases_and_resolvable_skill_origins(decision_case):
+    c,p,factory,data=decision_case;pid=p['id']
+    with factory.begin() as s:
+        svc=Service(s,data,ROOT);project=s.get(Project,pid);v=Versioning(s)
+        for n in (1,2):
+            project.details={**project.details,'teaching_round':n}
+            row=s.get(TeachingRound,(pid,n));row.status='ACTIVE'
+            if n==2:v.confirm(pid,v.ensure(pid).baseline_id,[],'第二轮夹具基线',code_commit=commit(p['repository'],'HEAD'))
+            run=SkillRun(project_id=pid,skill_id='project-understanding',version='1',mode='manual',status='ACCEPTED',sources=[],
+                inputs={'project_context':{'project':{'details':{'teaching_round':n}},'version_basis':{'baseline_id':v.ensure(pid).baseline_id,'iteration_id':v.ensure(pid).iteration_id}}},suggestion={})
+            s.add(run);s.flush()
+            a=svc.put(pid,'Context',f'第{n}轮夹具理解',{'skill_run':run.id},workflow_step='project-context')
+            run.result_ids=[a.id]
+            row.status='COMPLETED';row.snapshot={'code_commit':commit(p['repository'],'HEAD'),'baseline_id':v.ensure(pid).baseline_id,'artifact_ids':[a.id]}
+        project.details={**project.details,'teaching_round':3}
+    r=c.post(f'/api/projects/{pid}/property/decisions/fork',json={'confirmed':True,'name':'追溯副本'})
+    assert r.status_code==201,r.text
+    bid=r.json()['id']
+    records=[c.get(f'/api/projects/{bid}/teaching/rounds/{n}').json() for n in (1,2)]
+    assert records[0]['round']['snapshot']['baseline_id']!=records[1]['round']['snapshot']['baseline_id']
+    with factory() as s:
+        for record in records:
+            baseline=s.get(Baseline,record['round']['snapshot']['baseline_id'])
+            assert baseline.project_id==bid
+            for a in record['artifacts']:
+                run=s.get(SkillRun,a['data']['skill_run'])
+                assert run is not None and run.project_id==bid
+                assert run.result_ids==[a['id']]
 
 
 def test_recovery_resumes_after_reference_was_restored(decision_case,monkeypatch):

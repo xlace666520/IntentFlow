@@ -55,6 +55,8 @@ def install_property_case(app, factory, data_root, root):
     class DecisionApply(Confirm):
         expected_basis: dict
         request_id: str=Field(min_length=1,max_length=100)
+    class DecisionFork(Confirm):
+        name: str=Field(min_length=1,max_length=200)
     class RoundInput(Confirm):
         expected_round: int=Field(ge=1,le=4)
     class CloseRound(RoundInput):
@@ -105,6 +107,10 @@ def install_property_case(app, factory, data_root, root):
         from intentflow_core.decisions import apply
         return operation(pid,lambda svc,v:apply(svc,pid,preview_id,body.expected_basis,body.request_id))
 
+    @router.post('/decisions/fork',status_code=201)
+    def decision_fork(pid: str,body: DecisionFork):
+        from intentflow_core.decisions import fork
+        return operation(pid,lambda svc,v:fork(svc,pid,body.name))
 
     @router.get('/decisions/validity')
     def decision_validity(pid: str):

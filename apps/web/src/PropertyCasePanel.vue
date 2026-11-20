@@ -8,7 +8,7 @@ import MarkdownContent from './MarkdownContent.vue'
 import NaturalData from './NaturalData.vue'
 import './property.css'
 const props=defineProps<{projectId:string;stage:string;artifacts:any[]}>()
-const emit=defineEmits<{(e:'changed'):void;(e:'navigate',stage:string):void}>()
+const emit=defineEmits<{(e:'changed'):void;(e:'navigate',stage:string):void;(e:'forked',id:string):void}>()
 const state=ref<any>({actors:[],statuses:{},drafts:[],round:1,round_state:{rounds:[],completion:{checks:[]}}})
 const busy=ref(false),error=ref(''),sessionId=ref(''),feedback=ref(''),materialId=ref(''),materialsOpen=ref(false)
 const findings=ref(''),summary=ref(''),finalCommit=ref('HEAD'),prediction=ref(''),lastDetail=ref<any>(null)
@@ -45,6 +45,7 @@ function clearDecisionPreview(){decisionPreview.value=null;decisionChecked.value
 watch([decisionOption,decisionReason,decisionMaterial,decisionFrom,decisionTo],clearDecisionPreview)
 async function previewDecision(){await act(async()=>{decisionPreview.value=await api('/decisions/preview','POST',{option_id:decisionOption.value,reason:decisionReason.value,evidence_refs:[{id:decisionMaterial.value,version:decisionData.value.materials.find((m:any)=>m.id===decisionMaterial.value)?.version,line_from:decisionFrom.value,line_to:decisionTo.value}],expected_basis:decisionData.value.basis});decisionChecked.value=false;decisionRequest.value=crypto.randomUUID()})}
 async function applyDecision(){await act(async()=>{await api(`/decisions/${decisionPreview.value.preview_id}/apply`,'POST',{confirmed:true,expected_basis:decisionPreview.value.basis,request_id:decisionRequest.value});clearDecisionPreview();await reload();emit('changed');ElMessage.success('方案已生效，请按当前依据形成需求和工程成果；历史内容保留。')})}
+async function forkDecision(){await act(async()=>{const p=await api('/decisions/fork','POST',{confirmed:true,name:'联系安排方案副本'});emit('forked',p.id)})}
 function showMaterial(id:string){materialId.value=id;materialsOpen.value=true}
 async function begin(){await act(async()=>{const d=await api('/prototypes','POST',{requirement_run_id:state.value.requirement_run_id});sessionId.value=d.id;await reload();feedback.value='体验已开始，请按本轮步骤预测并观察结果。';lastDetail.value=null})}
 async function perform(event:string){await act(async()=>{const r=await api(`/prototypes/${sessionId.value}/actions`,'POST',{...action.value,event});feedback.value=(r.accepted?'操作成功：':'操作拒绝：')+r.reason;lastDetail.value=r.detail||null;await reload();if(event==='submit'&&r.accepted)action.value.ticket_id=r.session.content.state.tickets.at(-1).id;prediction.value=''})}
@@ -82,6 +83,7 @@ defineExpose({showMaterial,finalize,reload})
    <el-button :disabled="!decisionOption||decisionReason.trim().length<10||!decisionMaterial" @click="previewDecision">预览方案后果</el-button>
    <section v-if="decisionPreview" class="decision-preview"><h4>尚未应用的方案后果</h4><p>{{decisionPreview.contract.task}}</p><p>允许修改：{{decisionPreview.contract.allowed_scope.join('、')}}</p><p>保护范围：{{decisionPreview.contract.protected_scope.join('、')}}</p><p>专属资源：{{decisionPreview.files.join('、')||'保留公共验收，无额外测试文件'}}</p><p>第四轮任务：{{decisionPreview.contract.maintenance}}</p><p>确认后形成新的工程依据，旧候选及体验需要重新核对。已有学生代码时，请创建第二轮快照副本。</p><label class="decision-choice"><input v-model="decisionChecked" type="checkbox"/>已核对方案范围、投入及后续维护任务</label><el-button type="primary" :disabled="!decisionChecked" @click="applyDecision">确认并应用方案</el-button></section>
   </template>
+  <el-button @click="forkDecision">从第二轮快照创建方案副本</el-button>
   <details v-if="validity.length"><summary>查看成果适用状态及原因</summary><ul><li v-for="a in validity" :key="a.id">{{a.title}} · {{validityNames[a.state]}}：{{a.reason}}</li></ul></details>
  </article>
 
