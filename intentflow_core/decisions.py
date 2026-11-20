@@ -16,6 +16,33 @@ def require_ready(service,pid):
             raise VersionConflict('请先比较并明确应用第三轮方案，再形成需求与工程成果')
 
 
+def selected_record(service,pid):
+    """Read the applied revision explicitly selected by this project, never latest-any."""
+    selected=service.project(pid).details.get('decision_selection') or {}
+    if not isinstance(selected,dict):
+        return None
+    row=service.s.get(EngineeringDraft,selected['decision_revision_id']) if selected.get('decision_revision_id') else None
+    if not row or row.project_id!=pid or row.kind!='DECISION_APPLIED' or not isinstance(row.content,dict) or row.content.get('option_id')!=selected.get('option_id'):
+        return None
+    from intentflow_core.models import Artifact
+    refs=[]
+    saved_refs=row.content.get('evidence_refs')
+    for ref in saved_refs if isinstance(saved_refs,list) else []:
+        if not isinstance(ref,dict) or not isinstance(ref.get('id'),str) or not ref['id']:
+            refs.append({'title':'历史引用信息不完整','source_status':'INCOMPLETE'})
+            continue
+        material=service.s.get(Artifact,ref['id'])
+        if material is not None and material.project_id!=pid:
+            refs.append({'title':'其他项目的材料，不可显示','source_status':'FOREIGN'})
+            continue
+        snapshot={key:deepcopy(ref[key]) for key in ('id','version','line_from','line_to','excerpt','material_hash') if key in ref}
+        refs.append({**snapshot,'title':material.title if material is not None else '原材料不可用',
+                     'origin':material.data.get('origin','') if material is not None else '',
+                     'source_status':'AVAILABLE' if material is not None else 'MISSING'})
+    return {'id':row.id,'option_id':row.content['option_id'],'reason':row.content.get('reason',''),
+            'applied_at':row.created_at,'evidence_refs':refs}
+
+
 def apply(service,pid,preview_id,expected,request_id):
     """CAS serializes DB writers before the exclusive resource release."""
     from intentflow_core.decision_release import publish

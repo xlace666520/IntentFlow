@@ -14,8 +14,11 @@ const busy=ref(false),error=ref(''),sessionId=ref(''),feedback=ref(''),materialI
 const findings=ref(''),summary=ref(''),finalCommit=ref('HEAD'),prediction=ref(''),lastDetail=ref<any>(null)
 const decisionData=ref<any>({options:[],materials:[]}),decisionOption=ref(''),decisionReason=ref(''),decisionMaterial=ref('')
 const decisionFrom=ref(1),decisionTo=ref(1),decisionPreview=ref<any>(null),decisionChecked=ref(false),decisionRequest=ref('')
+const decisionOpen=ref(false),decisionDetailsOpen=ref(false),decisionPrompted=ref('')
+const decisionExtraRefs=ref<any[]>([]),decisionRefreshNeeded=ref(false)
 const validity=ref<any[]>([])
 const validityNames:Record<string,string>={VALID:'当前有效',RECONFIRM:'待重新确认',INVALID:'已失效',REPLACED:'已被替代'}
+const citationStates:Record<string,string>={INCOMPLETE:'该条历史引用的定位信息不完整。',MISSING:'原材料不可用，保留当时保存的摘录。',FOREIGN:'引用属于其他项目，不显示其内容。'}
 const action=ref({actor:'resident-a',ticket_id:'',title:'厨房漏水',location:'1栋201',assignee:'worker-a',at:540,contact_at:630,result:''})
 const materials=computed(()=>props.artifacts.filter(a=>a.kind==='Evidence'&&a.data.teaching_round===state.value.round))
 const material=computed(()=>materials.value.find(a=>a.id===materialId.value))
@@ -24,6 +27,9 @@ const session=computed(()=>sessions.value.find((d:any)=>d.id===sessionId.value))
 const currentSession=computed(()=>!!session.value&&!!state.value.requirement_run_id&&session.value.content.requirement_run_id===state.value.requirement_run_id&&session.value.content.draft_hash===state.value.draft_hash&&!closed.value)
 const roundItem=computed(()=>state.value.round_state.rounds.find((r:any)=>r.number===state.value.round))
 const closed=computed(()=>roundItem.value?.status==='COMPLETED')
+const hasDecision=computed(()=>!!state.value.contract?.option_id)
+const decisionRelevant=computed(()=>state.value.round>=3&&(state.value.decision_workflow||hasDecision.value))
+const canAdjustDecision=computed(()=>state.value.round===3&&!closed.value)
 const role=computed(()=>state.value.actors.find((a:any)=>a.id===action.value.actor)?.role||'resident')
 const tickets=computed(()=>(session.value?.content.state.tickets||[]).filter((t:any)=>role.value==='dispatcher'||(role.value==='resident'?t.owner===action.value.actor:t.assignee===action.value.actor)))
 const selectedTicket=computed(()=>tickets.value.find((t:any)=>t.id===action.value.ticket_id))
@@ -40,11 +46,16 @@ const tutorIndex=computed(()=>prototypeProgress(session.value?.content.events||[
 const tutor=computed(()=>prototypeSteps.value[tutorIndex.value])
 async function api(path:string,method='GET',body?:any){const r=await fetch(`/api/projects/${props.projectId}/property${path}`,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const v=await r.json();if(!r.ok)throw new Error(typeof v.detail==='string'?v.detail:'请核对输入');return v}
 async function act(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e:any){error.value=e.message}finally{busy.value=false}}
-async function reload(){const pid=props.projectId;const value=await api('');if(pid!==props.projectId)return;state.value=value;if(!sessions.value.some((s:any)=>s.id===sessionId.value))sessionId.value=sessions.value[0]?.id||'';if(value.round===3&&!closed.value)decisionData.value=await api('/decisions/options');if(value.round>=3)validity.value=(await api('/decisions/validity')).artifacts.filter((a:any)=>a.round===value.round)}
+async function reload(){const pid=props.projectId;const value=await api('');if(pid!==props.projectId)return;state.value=value;if(!sessions.value.some((s:any)=>s.id===sessionId.value))sessionId.value=sessions.value[0]?.id||'';if(value.round===3&&!closed.value)decisionData.value=await api('/decisions/options');if(value.round>=3)validity.value=(await api('/decisions/validity')).artifacts.filter((a:any)=>a.round===value.round);decisionRefreshNeeded.value=false;const prompt=pid+':'+value.round;if(value.round===3&&value.decision_workflow&&!hasDecision.value&&!closed.value&&decisionPrompted.value!==prompt){decisionPrompted.value=prompt;decisionOpen.value=true}}
 function clearDecisionPreview(){decisionPreview.value=null;decisionChecked.value=false;decisionRequest.value=''}
 watch([decisionOption,decisionReason,decisionMaterial,decisionFrom,decisionTo],clearDecisionPreview)
-async function previewDecision(){await act(async()=>{decisionPreview.value=await api('/decisions/preview','POST',{option_id:decisionOption.value,reason:decisionReason.value,evidence_refs:[{id:decisionMaterial.value,version:decisionData.value.materials.find((m:any)=>m.id===decisionMaterial.value)?.version,line_from:decisionFrom.value,line_to:decisionTo.value}],expected_basis:decisionData.value.basis});decisionChecked.value=false;decisionRequest.value=crypto.randomUUID()})}
-async function applyDecision(){await act(async()=>{await api(`/decisions/${decisionPreview.value.preview_id}/apply`,'POST',{confirmed:true,expected_basis:decisionPreview.value.basis,request_id:decisionRequest.value});clearDecisionPreview();await reload();emit('changed');ElMessage.success('方案已生效，请按当前依据形成需求和工程成果；历史内容保留。')})}
+watch(decisionExtraRefs,clearDecisionPreview,{deep:true})
+function openDecisionSelection(){if(!canAdjustDecision.value||busy.value||decisionRefreshNeeded.value)return;error.value='';clearDecisionPreview();if(hasDecision.value){const saved=state.value.decision_record,ref=saved?.evidence_refs?.[0];decisionOption.value=state.value.contract.option_id;decisionReason.value=saved?.reason||'';decisionMaterial.value=ref?.id||'';decisionFrom.value=ref?.line_from||1;decisionTo.value=ref?.line_to||1;decisionExtraRefs.value=saved?.evidence_refs?.slice(1)||[]}decisionDetailsOpen.value=false;decisionOpen.value=true}
+function openDecisionRecovery(){if(busy.value)return;decisionOpen.value=false;decisionDetailsOpen.value=true;error.value=''}
+function closeDecision(done:()=>void){if(!busy.value)done()}
+async function previewDecision(){await act(async()=>{decisionPreview.value=await api('/decisions/preview','POST',{option_id:decisionOption.value,reason:decisionReason.value,evidence_refs:[{id:decisionMaterial.value,version:decisionData.value.materials.find((m:any)=>m.id===decisionMaterial.value)?.version,line_from:decisionFrom.value,line_to:decisionTo.value},...decisionExtraRefs.value.map(ref=>({id:ref.id,version:ref.version,line_from:ref.line_from,line_to:ref.line_to}))],expected_basis:decisionData.value.basis});decisionChecked.value=false;decisionRequest.value=crypto.randomUUID()})}
+async function applyDecision(){await act(async()=>{const preview=decisionPreview.value;const result=await api(`/decisions/${preview.preview_id}/apply`,'POST',{confirmed:true,expected_basis:preview.basis,request_id:decisionRequest.value});decisionOpen.value=false;decisionDetailsOpen.value=false;clearDecisionPreview();state.value={...state.value,contract:preview.contract,decision_selection:{option_id:preview.option_id,decision_revision_id:result.decision_revision_id,contract_hash:result.contract_hash},decision_record:null};decisionRefreshNeeded.value=true;try{await reload();emit('changed');ElMessage.success('方案已生效，请按当前依据形成需求和工程成果；历史内容保留。')}catch{decisionRefreshNeeded.value=true;ElMessage.warning('方案已应用，但信息刷新失败。请刷新方案信息，不要重复应用。')}})}
+async function refreshDecision(){await act(async()=>{await reload();emit('changed')})}
 async function forkDecision(){await act(async()=>{const p=await api('/decisions/fork','POST',{confirmed:true,name:'联系安排方案副本'});emit('forked',p.id)})}
 function showMaterial(id:string){materialId.value=id;materialsOpen.value=true}
 async function begin(){await act(async()=>{const d=await api('/prototypes','POST',{requirement_run_id:state.value.requirement_run_id});sessionId.value=d.id;await reload();feedback.value='体验已开始，请按本轮步骤预测并观察结果。';lastDetail.value=null})}
@@ -68,24 +79,9 @@ defineExpose({showMaterial,finalize,reload})
 <template>
 <section class="property-case" v-loading="busy" aria-label="物业分轮实践">
  <el-alert v-if="error" :title="error" type="error" :closable="false"/>
- <article class="property-brief"><div><span class="case-label">青禾社区 · 第 {{state.round}} 轮</span><h2>{{roundItem?.title}}</h2><p v-if="state.round===1">完成提交、受理、派单、处理与居民确认。首轮围绕核心闭环组织需求、实现、测试和运行。</p><p v-else>继承上一轮结束版本，以本轮独立材料确定改进；以前的原始材料不自动加入当前输入。</p></div><p>{{state.contract?.goal}}</p></article>
+ <article :class="stage==='project-context'?'property-brief':'property-round-context'"><div v-if="stage==='project-context'"><span class="case-label">青禾社区 · 第 {{state.round}} 轮</span><h2>{{roundItem?.title}}</h2><p v-if="state.round===1">完成提交、受理、派单、处理与居民确认。首轮围绕核心闭环组织需求、实现、测试和运行。</p><p v-else>继承上一轮结束版本，以本轮独立材料确定改进；以前的原始材料不自动加入当前输入。</p><p>{{state.contract?.goal}}</p></div><span v-else class="case-label">青禾社区 · 第 {{state.round}} 轮</span><div v-if="decisionRelevant" class="decision-summary"><template v-if="hasDecision"><b>{{state.round===4?'继承方案':'当前方案'}}：{{state.contract.option_id}}</b><el-button link type="primary" :disabled="busy||decisionRefreshNeeded" @click="decisionDetailsOpen=true;error=''">查看方案</el-button></template><template v-else><span>本轮方案尚未选择</span><el-button type="primary" :disabled="busy||!canAdjustDecision" @click="openDecisionSelection">选择本轮方案</el-button></template></div></article>
+ <el-alert v-if="decisionRefreshNeeded" title="方案已应用，详情暂未刷新。请重试刷新信息，不要重复应用。" type="warning" :closable="false"><el-button :disabled="busy" @click="refreshDecision">刷新方案信息</el-button></el-alert>
  <el-alert v-if="closed" title="本轮已完成并冻结，可回看；下一轮须显式开启。" type="success" :closable="false"/>
-
- <article v-if="state.round>=3&&(state.decision_workflow||state.contract?.option_id)" class="property-card decision-workspace">
-  <h3>{{state.round===3&&!closed?'比较本轮联系安排方案':'已继承的联系安排方案'}}</h3>
-  <p v-if="state.contract?.option_id">当前方案：{{state.contract.option_id}} · {{state.contract.title}}</p>
-  <p v-else>先根据本轮材料比较投入与取舍，预览后明确应用。应用前不能形成正式工程成果。</p>
-  <template v-if="state.round===3&&!closed">
-   <div class="property-options"><div v-for="o in decisionData.options" :key="o.id"><label class="decision-choice"><input v-model="decisionOption" type="radio" name="contact-plan" :value="o.id" :aria-label="`方案${o.id} ${o.title}`"/><b>{{o.id}} · {{o.title}}</b></label><p>{{o.goal}}</p><p>{{o.tradeoff}}</p><small>第四轮：{{o.maintenance}}</small></div></div>
-   <label class="property-field">选择理由<textarea v-model="decisionReason" rows="3" placeholder="结合材料说明需求、投入和取舍，至少10字"/></label>
-   <label class="property-field">方案依据材料<select v-model="decisionMaterial" aria-label="方案依据材料"><option value="">请选择材料</option><option v-for="m in decisionData.materials" :key="m.id" :value="m.id">{{m.title}} · {{m.version}}</option></select></label>
-   <div class="property-form"><label>引用起始行<input v-model.number="decisionFrom" type="number" min="1"/></label><label>引用结束行<input v-model.number="decisionTo" type="number" min="1"/></label></div>
-   <el-button :disabled="!decisionOption||decisionReason.trim().length<10||!decisionMaterial" @click="previewDecision">预览方案后果</el-button>
-   <section v-if="decisionPreview" class="decision-preview"><h4>尚未应用的方案后果</h4><p>{{decisionPreview.contract.task}}</p><p>允许修改：{{decisionPreview.contract.allowed_scope.join('、')}}</p><p>保护范围：{{decisionPreview.contract.protected_scope.join('、')}}</p><p>专属资源：{{decisionPreview.files.join('、')||'保留公共验收，无额外测试文件'}}</p><p>第四轮任务：{{decisionPreview.contract.maintenance}}</p><p>确认后形成新的工程依据，旧候选及体验需要重新核对。已有学生代码时，请创建第二轮快照副本。</p><label class="decision-choice"><input v-model="decisionChecked" type="checkbox"/>已核对方案范围、投入及后续维护任务</label><el-button type="primary" :disabled="!decisionChecked" @click="applyDecision">确认并应用方案</el-button></section>
-  </template>
-  <el-button @click="forkDecision">从第二轮快照创建方案副本</el-button>
-  <details v-if="validity.length"><summary>查看成果适用状态及原因</summary><ul><li v-for="a in validity" :key="a.id">{{a.title}} · {{validityNames[a.state]}}：{{a.reason}}</li></ul></details>
- </article>
 
  <details class="property-materials" :open="stage==='project-context'||stage==='problem-evidence'"><summary>第 {{state.round}} 轮资料室 · {{materials.length}} 项</summary><p>仅显示本轮资料。后续轮次资料在开启后释放。</p><div class="material-grid"><button v-for="m in materials" :key="m.id" @click="showMaterial(m.id)"><b>{{m.title}}</b><span>第 {{m.data.teaching_round}} 轮 · 阅读</span></button></div></details>
  <article v-if="stage==='problem-evidence'" class="property-card"><h3>检查本轮起始版本</h3><p>第 {{state.round}} 轮起点：{{state.contract?.task}}。检查本轮新增验收与继承回归。</p><el-button :disabled="closed" @click="baseline">执行起始提交测试</el-button><details v-for="d in state.drafts.filter((d:any)=>d.kind==='PROPERTY_CHECK')" :key="d.id"><summary>{{formatDateTime(d.created_at)}} · {{d.content.exit_code===0?'执行通过':'存在失败或执行异常'}}</summary><pre>{{d.content.output}}</pre></details></article>
@@ -106,5 +102,32 @@ defineExpose({showMaterial,finalize,reload})
  <article v-if="stage==='runtime-outcome'" class="property-card"><h3>运行当前提交的业务代码</h3><p>在固定提交的临时副本执行跨角色流程、必要拒绝、保存恢复及当前轮次场景，输出由执行产生。此记录与内置角色原型分开。</p><el-button type="primary" :disabled="verification?.data.status!=='PASS'||closed" @click="run">执行并保存业务运行记录</el-button><template v-if="runtime"><p>提交：{{runtime.data.code_commit}} · {{formatDateTime(runtime.created_at)}}</p><NaturalData :value="runtime.data.metrics"/><div class="property-table"><table><thead><tr><th>工单编号</th><th>身份</th><th>动作</th><th>执行结果</th></tr></thead><tbody><tr v-for="(row,i) in [...(runtime.data.after.trace||[]),...(runtime.data.after.round_trace||[])]" :key="i"><td>{{row.ticket_id||(row.event==='overdue'?(row.ticket_ids?.join('、')||'名单为空'):'未建立工单')}}</td><td>{{actorName(row.actor)}}</td><td>{{names[row.event]||row.event}}</td><td>{{row.rejected?row.reason:row.event==='overdue'?`业务分钟 ${row.at} · ${row.ticket_ids?.length||0} 项待人工复核`:state.statuses[row.status]||'已读取'}}</td></tr></tbody></table></div><details><summary>查看实际操作轨迹及限制</summary><NaturalData :value="runtime.data.after"/></details></template></article>
  <article v-if="stage==='next-change'||closed" class="property-card"><h3>复盘并结束第 {{state.round}} 轮</h3><ul><li v-for="check in state.round_state.completion.checks" :key="check.id">{{check.passed?'已满足':'未满足'}} · {{check.label}}</li></ul><label v-if="!closed" class="property-field">成果、证据、限制和遗留问题<textarea v-model="summary" rows="5" placeholder="至少20字，说明成果、证据、限制与后续计划"/></label><p v-else>{{roundItem?.summary}}</p><el-button v-if="!closed" type="primary" :disabled="!state.round_state.completion.ready||summary.trim().length<20" @click="closeRound">确认总结并结束本轮</el-button><el-button v-if="closed&&state.round<4" type="primary" @click="nextRound">开启第 {{state.round+1}} 轮并释放材料</el-button><p v-if="closed&&state.round===4">四轮教学任务已完成，可回看各轮成果与后续计划。</p></article>
 </section>
+<el-dialog v-model="decisionOpen" title="选择第三轮联系安排方案" class="decision-dialog" width="min(1120px,96vw)" top="5vh" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" :before-close="closeDecision">
+ <section class="property-case decision-workspace" v-loading="busy">
+  <el-alert v-if="error" :title="error" type="error" :closable="false"/>
+  <h3>比较本轮联系安排方案</h3><p>先阅读本轮材料，比较投入与取舍，预览后明确应用。应用前不能形成正式工程成果。</p>
+  <p v-if="hasDecision">正在调整方案 {{state.contract.option_id}}。请重新核对理由和下方材料引用；应用后旧候选及体验需要重新核对。已有学生代码时，应保留当前项目并创建第二轮快照副本。</p>
+  <div class="property-options"><div v-for="o in decisionData.options" :key="o.id"><label class="decision-choice"><input v-model="decisionOption" type="radio" name="contact-plan" :value="o.id" :disabled="busy" :aria-label="`方案${o.id} ${o.title}`"/><b>{{o.id}} · {{o.title}}</b></label><p>{{o.goal}}</p><p>{{o.tradeoff}}</p><small>第四轮：{{o.maintenance}}</small></div></div>
+  <label class="property-field">选择理由<textarea v-model="decisionReason" :disabled="busy" rows="3" placeholder="结合材料说明需求、投入和取舍，至少10字"/></label>
+  <label class="property-field">方案依据材料<select v-model="decisionMaterial" :disabled="busy" aria-label="方案依据材料"><option value="">请选择材料</option><option v-for="m in decisionData.materials" :key="m.id" :value="m.id">{{m.title}} · {{m.version}}</option></select></label>
+  <div class="property-form"><label>引用起始行<input v-model.number="decisionFrom" :disabled="busy" type="number" min="1"/></label><label>引用结束行<input v-model.number="decisionTo" :disabled="busy" type="number" min="1"/></label></div>
+  <section v-if="decisionExtraRefs.length" class="decision-extra-references"><h4>保留的其他依据</h4><p>这些已保存依据会一并保留。需要删去时请逐项操作。</p><article v-for="(ref,index) in decisionExtraRefs" :key="index" class="decision-citation"><b>{{ref.title}} · {{ref.version}}</b><p>第 {{ref.line_from}}—{{ref.line_to}} 行</p><p v-if="citationStates[ref.source_status]">{{citationStates[ref.source_status]}}</p><el-button :disabled="busy" :aria-label="`删除其他依据 ${index+1}`" @click="decisionExtraRefs.splice(index,1)">删除该依据</el-button></article></section>
+  <el-button :disabled="busy||!decisionOption||decisionReason.trim().length<10||!decisionMaterial" @click="previewDecision">预览方案后果</el-button>
+  <section v-if="decisionPreview" class="decision-preview"><h4>尚未应用的方案后果</h4><p>{{decisionPreview.contract.task}}</p><p>允许修改：{{decisionPreview.contract.allowed_scope.join('、')}}</p><p>保护范围：{{decisionPreview.contract.protected_scope.join('、')}}</p><p>专属资源：{{decisionPreview.files.join('、')||'保留公共验收，无额外测试文件'}}</p><p>第四轮任务：{{decisionPreview.contract.maintenance}}</p><p>确认后形成新的工程依据，旧候选及体验需要重新核对。已有学生代码时，请创建第二轮快照副本。</p><label class="decision-choice"><input v-model="decisionChecked" :disabled="busy" type="checkbox"/>已核对方案范围、投入及后续维护任务</label><el-button type="primary" :disabled="busy||!decisionChecked" @click="applyDecision">确认并应用方案</el-button></section>
+ </section>
+ <template #footer><el-button :disabled="busy" @click="openDecisionRecovery">查看恢复选项</el-button><el-button :disabled="busy" @click="decisionOpen=false">{{hasDecision?'取消调整':'稍后选择'}}</el-button></template>
+</el-dialog>
+<el-dialog v-model="decisionDetailsOpen" title="当前方案详情" class="decision-dialog" width="min(900px,96vw)" top="5vh" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" :before-close="closeDecision">
+ <section class="property-case decision-details" v-loading="busy">
+  <el-alert v-if="error" :title="error" type="error" :closable="false"/>
+  <h3 v-if="hasDecision">方案 {{state.contract?.option_id}} · {{state.contract?.title}}</h3><template v-else><h3>第三轮方案恢复选项</h3><p>尚未应用方案。若已有学生代码修改，请保留当前项目，从第二轮冻结快照创建方案副本后再比较。</p></template>
+  <p>{{state.contract?.goal}}</p>
+  <template v-if="state.decision_record"><h4>选择理由</h4><p>{{state.decision_record.reason||'该记录未保存选择理由'}}</p><p>应用时间：{{formatDateTime(state.decision_record.applied_at)}}</p><h4>当时引用的材料</h4><p v-if="!state.decision_record.evidence_refs.length">该记录未保存材料引用。</p><article v-for="(ref,index) in state.decision_record.evidence_refs" :key="index" class="decision-citation"><b>{{ref.title}}<template v-if="ref.version"> · {{ref.version}}</template></b><p v-if="ref.line_from&&ref.line_to">{{ref.origin}} · 第 {{ref.line_from}}—{{ref.line_to}} 行</p><p v-if="citationStates[ref.source_status]">{{citationStates[ref.source_status]}}</p><blockquote v-if="ref.excerpt">{{ref.excerpt}}</blockquote></article></template>
+  <el-alert v-else-if="hasDecision" title="未找到该次方案的理由和引用记录，以下仅展示现有方案范围。" type="info" :closable="false"/>
+  <h4>当前工程范围</h4><p>本轮任务：{{state.contract?.task}}</p><p>允许修改：{{state.contract?.allowed_scope?.join('、')}}</p><p>保护范围：{{state.contract?.protected_scope?.join('、')}}</p><h4>第四轮维护要求</h4><p>{{state.contract?.maintenance}}</p>
+  <details v-if="validity.length"><summary>查看成果适用状态及原因</summary><ul><li v-for="a in validity" :key="a.id">{{a.title}} · {{validityNames[a.state]}}：{{a.reason}}</li></ul></details>
+ </section>
+ <template #footer><el-button v-if="canAdjustDecision" :disabled="busy||decisionRefreshNeeded" @click="openDecisionSelection">{{hasDecision?'调整方案':'返回方案选择'}}</el-button><el-button v-if="canAdjustDecision" :disabled="busy||decisionRefreshNeeded" @click="forkDecision">从第二轮快照创建方案副本</el-button><el-button :disabled="busy" @click="decisionDetailsOpen=false">关闭详情</el-button></template>
+</el-dialog>
 <el-drawer v-model="materialsOpen" :title="material?.title||'本轮材料'" size="min(760px,96vw)"><p>第 {{state.round}} 轮 · {{material?.data.source_label||'人工提供'}} · {{material?.data.material_version}}</p><MarkdownContent :source="material?.data.content||''"/></el-drawer>
 </template>

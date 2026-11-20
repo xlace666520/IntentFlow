@@ -1,13 +1,13 @@
 import {test,expect} from '@playwright/test'
+import {enterPropertyFixture} from './support/property-fixture'
 
 test('第三轮比较、预览、明确应用及刷新恢复',async({page,request},testInfo)=>{
  test.skip(!process.env.INTENTFLOW_DECISION_UI_FIXTURE,'requires disposable decision fixture server')
  const response=await request.post('/__test/third-round')
  expect(response.status()).toBe(200)
  const p=await response.json()
- await page.goto('/')
- await page.getByRole('button',{name:new RegExp('第三轮界面夹具')}).first().click()
- const panel=page.locator('.decision-workspace')
+ await enterPropertyFixture(page,p)
+ const panel=page.getByRole('dialog',{name:'选择第三轮联系安排方案',exact:true})
  await expect(panel.getByRole('heading',{name:'比较本轮联系安排方案'})).toBeVisible()
  await panel.getByLabel('方案B 增加改约记录',{exact:true}).check()
  await panel.getByLabel('选择理由',{exact:true}).fill('材料说明联系安排可能需要修改，我选择改约留痕以保留前后约定。')
@@ -22,9 +22,11 @@ test('第三轮比较、预览、明确应用及刷新恢复',async({page,reques
  await expect(panel.getByRole('button',{name:'确认并应用方案',exact:true})).toBeDisabled()
  await panel.getByLabel('已核对方案范围、投入及后续维护任务',{exact:true}).check()
  await panel.getByRole('button',{name:'确认并应用方案',exact:true}).click()
- await expect(panel).toContainText('当前方案：B')
+ await expect(panel).not.toBeVisible()
+ await expect(page.locator('.decision-summary')).toContainText('当前方案：B')
  await page.reload()
- await expect(page.locator('.decision-workspace')).toContainText('当前方案：B')
+ await expect(page.locator('.decision-summary')).toContainText('当前方案：B')
+ await expect(panel).not.toBeVisible()
  await page.screenshot({path:testInfo.outputPath('decision-applied-desktop.png'),fullPage:true})
  await page.setViewportSize({width:390,height:844})
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2)).toBe(true)

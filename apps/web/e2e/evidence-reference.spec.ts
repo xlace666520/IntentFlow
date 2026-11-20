@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+import {enterPropertyFixture} from './support/property-fixture'
 
 test('支持证据引用当前材料，主动补全并保留学生修改和草稿',async({page,request},testInfo)=>{
  test.skip(!process.env.INTENTFLOW_DECISION_UI_FIXTURE,'requires disposable decision fixture server')
@@ -21,8 +22,7 @@ test('支持证据引用当前材料，主动补全并保留学生修改和草�
  const checklist=skills.find((s:any)=>s.id===context.skill_id).checklist.map(()=>true)
  const confirmed=await request.post(base+`/runs/${context.id}/review`,{data:{decision:'accept',output:context.suggestion,checklist}})
  expect(confirmed.status()).toBe(200)
- await page.goto('/')
- await page.getByRole('button',{name:/第三轮界面夹具/}).first().click()
+ await enterPropertyFixture(page,p)
  await page.locator('.unified-journey button').filter({hasText:'问题与证据'}).click()
  await page.locator('.coach-progress').getByRole('button').first().click()
  let dialog=page.getByRole('dialog').filter({hasText:'确认现场证据分析'})

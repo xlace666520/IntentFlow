@@ -74,6 +74,7 @@ def install_property_case(app, factory, data_root, root):
     @router.get("")
     def state(pid: str):
         def read(svc,v):
+            from intentflow_core.decisions import selected_record
             number=teaching.round_number(svc.project(pid))
             basis=v.ensure(pid)
             runs=[r for r in svc.s.scalars(select(SkillRun).where(SkillRun.project_id==pid,
@@ -86,6 +87,7 @@ def install_property_case(app, factory, data_root, root):
             return {"round":number,"contract":for_project(svc.project(pid)),"round_state":teaching.state(svc,pid),"drafts":[serialize(d) for d in drafts],
                 "decision_workflow":svc.project(pid).details.get('decision_workflow',''),
                 "decision_selection":svc.project(pid).details.get('decision_selection',{}),
+                "decision_record":selected_record(svc,pid),
                 "requirement_run_id":runs[-1].id if runs else "", "draft_hash":digest(runs[-1].suggestion) if runs else "",
                 "actors":[{"id":key,"role":role,"name":name} for key,(role,name) in ACTORS.items()],
                 "statuses":STATUS,"base_commit":svc.project(pid).details["base_commit"],"repository_path":svc.project(pid).repository}
