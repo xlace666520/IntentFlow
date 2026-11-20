@@ -252,7 +252,7 @@ onMounted(()=>{
    <el-button type="danger" text class="delete-project" :disabled="busy" @click="openProjectDeletion">删除项目</el-button>
   </div>
   <button class="sidebar-help" @click="helpOpen=true">学习与操作指南</button>
-  <div class="sidebar-footer"><span class="dot"></span> 学习、实践与复盘<br><small>IntentFlow · 3.2.0</small></div>
+  <div class="sidebar-footer"><span class="dot"></span> 学习、实践与复盘<br><small>IntentFlow · 3.3.0</small></div>
   <div class="collapsed-sidebar-actions">
    <span :title="project?.name||'尚未选择项目'">{{project?'当前项目':'未选项目'}}</span>
    <button type="button" aria-label="展开侧栏并选择项目" title="展开侧栏并选择项目" @click="expandSidebar(true)">项目</button>

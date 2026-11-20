@@ -73,3 +73,7 @@ specs/
 # Versioned implementation specifications
 !docs/superpowers/specs/
 !docs/superpowers/specs/**
+
+# Local task records and disposable verification data
+.superpowers/
+tmp/
