@@ -35,9 +35,31 @@ def create_property(service, name, description="", ai=None, agile=None):
     return p
 
 
+def evidence_excerpts(sources):
+    """Quote the selected input snapshots, without inventing observations."""
+    result = []
+    for source in sources:
+        if source.get('kind') not in {'Evidence', 'RuntimeEvidence'}:
+            continue
+        data = source.get('data', {})
+        lines = str(data.get('content', '')).splitlines()
+        body = [(n, line.strip()) for n, line in enumerate(lines, 1)
+                if line.strip() and not line.lstrip().startswith(('#', '所属：'))
+                and line.strip() not in {'[', ']', '{', '}', '},'}]
+        if not body:
+            continue
+        number, text = body[0]
+        excerpt = text[:400]
+        version = data.get('material_version', 'unversioned')
+        nature = data.get('evidence_kind', '运行记录' if source['kind'] == 'RuntimeEvidence' else '人工提供，待核对')
+        origin = data.get('origin') or data.get('source_label') or '本次所选输入'
+        result.append(f"《{source['title']}》（版本：{version}；ID：{source['id']}；"
+                      f"位置：{origin} 第{number}行；性质：{nature}）原文摘录：“{excerpt}”"
+                      + ('（本行未全文展示）' if len(text) > len(excerpt) else ''))
+    return result
 
 
-def reference_draft(skill_id, service, pid):
+def reference_draft(skill_id, service, pid, sources=None):
     """Editable outlines, never user/LLM/run evidence."""
     n = round_number(require_property(service, pid))
     cmd = lambda name: ["{python}", "-m", "unittest", "discover", "-s", "tests", "-p", name]
@@ -68,7 +90,7 @@ def reference_draft(skill_id, service, pid):
             "workflow": "提交→受理→派单→处理→结果→确认", "constraints": ["教学身份模拟", "本地单机保存", TITLES[n-1]],
             "unknown_questions": ["真实使用效果需现场观察", "请补充当前材料未能回答的问题"]},
         "evidence-analysis": {"title": title, "problem_statement": problem,
-            "supporting_evidence": [f"第{n}轮独立虚构材料", "确认前补充具体材料条目和当前版本观察"],
+            "supporting_evidence": evidence_excerpts(sources or []),
             "affected_area": goal, "unknown_questions": ["模拟样本不代表真实社区", "代码行为需执行确认"],
             "rationale": "区分材料事实、原因假设和实际运行。", "observation": problem, "affected_users": "居民、客服、维修人员",
             "current_state": problem, "expected_state": goal, "sufficiency": "用于教学需求讨论；未运行不代表复现或通过", "impact": "交接和信息理解受影响"},

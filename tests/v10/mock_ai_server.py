@@ -30,7 +30,7 @@ def handler(request:httpx.Request):
         skill="project-understanding" if 'stakeholders' in properties else "evidence-analysis" if 'problem_statement' in properties else "requirement-engineering" if 'user_need' in properties else "intent-design" if 'allowed_scope' in properties else "outcome-evaluation"
         if property_case:
             service=SimpleNamespace(project=lambda _: SimpleNamespace(details=inputs["project_context"]["project"]["details"]))
-            output={**reference_draft(skill,service,None),"_rationale":"离线测试替身，只依据本轮输入生成候选；不代表真实模型可用。"}
+            output={**reference_draft(skill,service,None,sources=inputs.get('sources',[])),"_rationale":"离线测试替身，只依据本轮输入生成候选；不代表真实模型可用。"}
         else:
             output=CONTEXT if skill=="project-understanding" else PROBLEM if skill=="evidence-analysis" else SPEC if skill=="requirement-engineering" else INTENT if skill=="intent-design" else OUTCOME
     return httpx.Response(200,json={"choices":[{"message":{"content":json.dumps(output)}}]})

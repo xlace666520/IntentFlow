@@ -330,7 +330,7 @@ class Service:
         rationale = ""
         if mode == "manual" and self.project(project_id).details.get("example_kind") == "property-management":
             from intentflow_core.property_case import reference_draft
-            suggestion = reference_draft(skill_id, self, project_id)
+            suggestion = reference_draft(skill_id, self, project_id, sources=inputs['sources'])
             validate(skill["output_schema"], suggestion)
             inputs["draft_source"] = "案例参考草稿，需逐项核对后确认"
         if mode == "llm":

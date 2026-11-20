@@ -59,6 +59,11 @@ def candidate_errors(skill_id, output, contract):
     errors=[]
     def add(field, message, expected=None):
         errors.append({"code":"CONTRACT_MISMATCH","field":field,"message":message,"expected":expected})
+    if skill_id == 'evidence-analysis':
+        for index, value in enumerate(output.get('supporting_evidence', [])):
+            normalized = value.strip().rstrip('。；;.!！')
+            if re.fullmatch(r'第[1-4一二三四]轮独立(?:虚构|模拟)材料', normalized) or normalized == '确认前补充具体材料条目和当前版本观察':
+                add(f'supporting_evidence[{index}]', '支持证据仍是占位提示，请改为具体材料、版本、位置和可核对原文；实际观察与未执行事项分别说明。')
     text = str(output)
     if skill_id == 'code-change':
         import ast
