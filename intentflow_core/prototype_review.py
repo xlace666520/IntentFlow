@@ -54,8 +54,11 @@ def require_reviewed_prototype(service, pid, run, output):
     strict = for_project(service.project(pid))["strict"]
     def complete(item):
         if strict:
-            guide=steps(round_number(service.project(pid)))
-            return item.content.get("scenario_version")==VERSION and progress(item.content.get("events",[]),guide)==len(guide)
+            current_contract=for_project(service.project(pid))
+            guide=steps(round_number(service.project(pid)),current_contract.get('option_id','A'))
+            return (item.content.get("scenario_version")==VERSION and
+                item.content.get('contract_hash','')==current_contract.get('contract_hash','') and
+                progress(item.content.get("events",[]),guide)==len(guide))
         return covered(item.content.get("events",[]))
     if not any(complete(d) and len(d.content.get("findings", "").strip()) >= 10 for d in matching):
         raise ValueError("请先保存当前需求草稿，完成同一工单核心角色体验及至少一次拒绝操作，填写发现/修订理由后再确认")

@@ -144,5 +144,8 @@ SAMPLES = {
 }
 
 
-def sample_for(number, stage):
+def sample_for(number, stage, option='A'):
+    if option in ('B','C') and number in (3,4):
+        from intentflow_core.decision_samples import SAMPLES as branches
+        return dict(zip(('attempt','evidence','reflection'),branches[(option,number)][stage]))
     return dict(zip(('attempt', 'evidence', 'reflection'), SAMPLES[number][stage]))

@@ -56,6 +56,8 @@ def preview(service,pid,mode,edited,provider=None):
     rationale=''
     if mode=="reference":
         folder=service.root/'intentflow_core/reference_solutions'/f"round-{contract['round']:02}"
+        if contract.get('option_id') in {'B','C'}:
+            folder=service.root/'intentflow_core/reference_solutions'/f"option-{contract['option_id']}"/f"round-{contract['round']:02}"
         changes={f.relative_to(folder).as_posix():f.read_text(encoding="utf-8") for f in folder.rglob('*.py')}
     elif mode=="model":
         provider=provider or service.project_provider(pid)

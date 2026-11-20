@@ -89,9 +89,27 @@ class MaintenanceSystem:
         return deepcopy(ticket)
 
 
-def simulate(state, action):
+def simulate(state, action, option='A'):
     system = MaintenanceSystem(state)
     try:
+        if action['event']=='overdue':
+            if option!='C' or action['actor']!='dispatcher' or type(action['at']) is not int or action['at']<0:
+                raise ValueError('仅方案C客服可按合法业务时间查看逾期复核名单')
+            rows=[deepcopy(t) for t in state['tickets'] if t['status'] in {'assigned','processing'}
+                  and type(t.get('expected_contact')) is int and t['expected_contact']<action['at']]
+            return {'accepted':True,'reason':'只读查询完成','state':deepcopy(state),'detail':{'overdue_tickets':rows}}
+        target=next((t for t in system.state['tickets'] if t['id']==action.get('ticket_id')),None)
+        if option=='B' and action['event']=='set_contact' and target and target.get('expected_contact') is not None:
+            raise ValueError('已有联系安排，请使用改约并填写理由')
+        if action['event']=='reschedule':
+            if option!='B' or not target or type(target.get('expected_contact')) is not int or not action.get('result','').strip():
+                raise ValueError('改约需要方案B、已有安排及非空理由')
+            old=target['expected_contact']
+            system.act(**{**action,'event':'set_contact'})
+            entry={'actor':action['actor'],'at':action['at'],'old_time':old,'new_time':action['contact_at'],'reason':action['result'].strip()}
+            target.setdefault('contact_history',[]).append(entry)
+            target['history'][-1]['event']='reschedule'
+            return {'accepted':True,'reason':'改约已保存','ticket':deepcopy(target),'state':system.state}
         ticket = system.act(**action)
         return {"accepted": True, "reason": "操作已完成", "ticket": ticket, "state": system.state}
     except ValueError as exc:

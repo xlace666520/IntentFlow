@@ -39,7 +39,7 @@ def prototype(c,pid,run):
     session=post(c,base+'/prototypes',{'requirement_run_id':run['id']},201)
     tid=''
     for step in session['content']['steps']:
-        extra={k:step[k] for k in ['result','contact_at','assignee','location'] if k in step}
+        extra={k:step[k] for k in ['result','contact_at','assignee','location','at'] if k in step}
         if 'title_input' in step:extra['title']=step['title_input']
         result=post(c,base+f"/prototypes/{session['id']}/actions",{'actor':step['actor'],'event':step['event'],'ticket_id':step.get('ticket_id') or tid,**extra})
         assert result['accepted']==step['accepted']
@@ -118,7 +118,8 @@ def test_material_catalog_paths_and_versions():
     for item in catalog:
         path=(base/item['file']).resolve()
         assert path.is_relative_to(base/f"round-{item['round']:02}")
-        assert path.exists() and item['version']=='property-materials-1.1'
+        expected='property-materials-1.2' if item['round'] in (3,4) and item['file'].endswith('.md') else 'property-materials-1.1'
+        assert path.exists() and item['version']==expected
     from intentflow_core.release import VERSION
     assert VERSION==json.loads((ROOT/'apps/web/package.json').read_text(encoding='utf-8'))['version']
 
@@ -212,6 +213,10 @@ def test_full_four_round_lifecycle_and_restart(client,tmp_path):
     post_body={'revision':0,'content':{'attempt':'第一轮学习记录','evidence':'初始访谈','reflection':'区分模拟和实际运行','checked':[]}}
     assert client.put(base+'/learning/project-context',json=post_body).status_code==200
     for number in range(1,5):
+        if number==3:
+            from tests.v20.test_decision_options import preview
+            from tests.v20.test_decision_apply_recovery import apply
+            apply(client,pid,preview(client,pid,'A').json())
         change=prepare(client,pid)
         stages=client.get(base+'/workflow').json()['steps']
         assert next(s for s in stages if s['id']=='software-change')['status']!='completed'
@@ -239,9 +244,9 @@ def test_full_four_round_lifecycle_and_restart(client,tmp_path):
             assert client.get(base+'/learning').json()==[]
             active=client.get(base+'/artifacts').json()
             assert all(a['data']['teaching_round']==number+1 for a in active)
-            assert len(active)==(9 if number+1==3 else 8)
+            assert len(active)==(10 if number+1==3 else 8)
             post(client,base+'/runs',{'skill_id':'evidence-analysis','mode':'manual','sources':[first_evidence]},409)
-            assert len(client.get(base+f'/property/rounds/{number}/materials').json())==(9 if number==3 else 8)
+            assert len(client.get(base+f'/property/rounds/{number}/materials').json())==(10 if number==3 else 8)
     post(client,base+'/property/rounds/start-next',{'confirmed':True,'expected_round':4},409)
     # Stop the first service before starting another against the same data root.
     client.__exit__(None,None,None)

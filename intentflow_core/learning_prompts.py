@@ -52,7 +52,7 @@ def notebook(number, stage, info, question, material_titles):
     steps=[[text.replace('上一轮','初始脚手架') if number==1 else text for text in part] for part in STAGE_STEPS[stage]]
     focus='、'.join(info['focus'])
     from intentflow_core.learning_samples import sample_for
-    sample=sample_for(number,stage)
+    sample=sample_for(number,stage,info.get('option_id','A'))
     return {'sections':[
         {'id':'attempt','title':'问题一：我的判断','question':question,'steps':steps[0],'placeholder':'按上面的三个小步骤组织答案。'},
         {'id':'evidence','title':'问题二：证据与判断的对应关系','question':f'第{number}轮哪些材料或操作结果支持你的判断？它们分别说明了什么？','steps':steps[1],'placeholder':'材料或操作结果 → 可核对事实 → 支持的判断。'},

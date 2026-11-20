@@ -10,6 +10,6 @@ export const prototypeSteps = [
 ]
 export function prototypeProgress(events:any[],ticketId:string,guide:any[]=prototypeSteps):number{
  let index=0
- for(const event of events){const step=guide[index];if(!step)break;if((step.ticket_id||index>0)&&event.ticket_id!==(step.ticket_id||ticketId))continue;if(['result','contact_at'].some(k=>k in step&&event[k]!==step[k]))continue;if(event.actor===step.actor&&event.event===step.event&&event.accepted===step.accepted)index++}
+ for(const event of events){const step=guide[index];if(!step)break;if((step.ticket_id||index>0)&&event.ticket_id!==(step.ticket_id||ticketId))continue;if(['result','contact_at','at'].some(k=>k in step&&event[k]!==step[k]))continue;if(event.actor===step.actor&&event.event===step.event&&event.accepted===step.accepted)index++}
  return index
 }

@@ -29,7 +29,7 @@ def install_property_case(app, factory, data_root, root):
         output: dict
     class ActionInput(Strict):
         actor: Literal["resident-a","resident-b","dispatcher","worker-a","worker-b"]
-        event: Literal["submit","accept","assign","start","complete","close","view","set_contact","cancel","reopen"]
+        event: Literal["submit","accept","assign","start","complete","close","view","set_contact","cancel","reopen","reschedule","overdue"]
         ticket_id: str=""
         title: str=Field(default="",max_length=300)
         location: str=Field(default="",max_length=300)
@@ -42,6 +42,19 @@ def install_property_case(app, factory, data_root, root):
     class Decision(DraftInput):
         option: str=Field(min_length=1,max_length=300)
         reason: str=Field(min_length=10,max_length=3000)
+    class DecisionRef(Strict):
+        id: str
+        version: str
+        line_from: StrictInt=Field(ge=1)
+        line_to: StrictInt=Field(ge=1)
+    class DecisionPreview(Strict):
+        option_id: Literal['A','B','C']
+        reason: str=Field(min_length=10,max_length=3000)
+        evidence_refs: list[DecisionRef]=Field(min_length=1,max_length=20)
+        expected_basis: dict
+    class DecisionApply(Confirm):
+        expected_basis: dict
+        request_id: str=Field(min_length=1,max_length=100)
     class RoundInput(Confirm):
         expected_round: int=Field(ge=1,le=4)
     class CloseRound(RoundInput):
@@ -52,6 +65,8 @@ def install_property_case(app, factory, data_root, root):
         with factory.begin() as session:
             service=Service(session,data_root,root)
             require_property(service,pid)
+            from intentflow_core.decisions import recover
+            recover(service,pid)
             return fn(service,Versioning(session))
 
     @router.get("")
@@ -67,10 +82,34 @@ def install_property_case(app, factory, data_root, root):
                 EngineeringDraft.kind.in_(["PROPERTY_PROTOTYPE","PROPERTY_DECISION","PROPERTY_CHECK"])).order_by(EngineeringDraft.created_at))
                 if d.content.get("teaching_round")==number]
             return {"round":number,"contract":for_project(svc.project(pid)),"round_state":teaching.state(svc,pid),"drafts":[serialize(d) for d in drafts],
+                "decision_workflow":svc.project(pid).details.get('decision_workflow',''),
+                "decision_selection":svc.project(pid).details.get('decision_selection',{}),
                 "requirement_run_id":runs[-1].id if runs else "", "draft_hash":digest(runs[-1].suggestion) if runs else "",
                 "actors":[{"id":key,"role":role,"name":name} for key,(role,name) in ACTORS.items()],
                 "statuses":STATUS,"base_commit":svc.project(pid).details["base_commit"],"repository_path":svc.project(pid).repository}
         return operation(pid,read)
+
+    @router.get('/decisions/options')
+    def decision_options(pid: str):
+        from intentflow_core.decisions import options
+        return operation(pid,lambda svc,v:options(svc,pid))
+
+    @router.post('/decisions/preview',status_code=201)
+    def decision_preview(pid: str,body: DecisionPreview):
+        from intentflow_core.decisions import preview
+        return operation(pid,lambda svc,v:preview(svc,pid,body.option_id,body.reason,
+            [r.model_dump() for r in body.evidence_refs],body.expected_basis))
+
+    @router.post('/decisions/{preview_id}/apply',status_code=201)
+    def decision_apply(pid: str,preview_id: str,body: DecisionApply):
+        from intentflow_core.decisions import apply
+        return operation(pid,lambda svc,v:apply(svc,pid,preview_id,body.expected_basis,body.request_id))
+
+
+    @router.get('/decisions/validity')
+    def decision_validity(pid: str):
+        from intentflow_core.decisions import validity
+        return operation(pid,lambda svc,v:validity(svc,pid))
 
     @router.post("/requirement-draft")
     def save(pid: str, body: SaveDraft):
@@ -82,10 +121,12 @@ def install_property_case(app, factory, data_root, root):
             current=draft(svc,pid,body.requirement_run_id)
             n=teaching.round_number(svc.project(pid))
             strict=for_project(svc.project(pid))["strict"]
+            contract=for_project(svc.project(pid));option=contract.get('option_id','A')
             item=EngineeringDraft(project_id=pid,baseline_id=v.ensure(pid).baseline_id,kind="PROPERTY_PROTOTYPE",
                 content={"requirement_run_id":current.id,"draft_hash":digest(current.suggestion),"teaching_round":teaching.round_number(svc.project(pid)),
                          "source":"内置需求角色模拟，非学生代码运行", "state":prototype_contracts.initial_state(n) if strict else {"tickets":[],"next_number":1},"events":[],"findings":"",
-                         "scenario_version":prototype_contracts.VERSION if strict else "prototype-1", "steps":prototype_contracts.steps(n) if strict else []})
+                         "scenario_version":prototype_contracts.VERSION if strict else "prototype-1", "steps":prototype_contracts.steps(n,option) if strict else [],
+                         "contract_hash":contract.get('contract_hash','')})
             svc.s.add(item); svc.s.flush()
             v.event(pid,"PROPERTY_PROTOTYPE_STARTED",{"session_id":item.id,"draft_hash":item.content["draft_hash"]})
             return serialize(item)
@@ -113,12 +154,13 @@ def install_property_case(app, factory, data_root, root):
             def transform(previous):
                 if len(previous["events"])>=500:
                     raise ValueError("本次体验操作过多，请重新开始")
-                result=simulate(previous["state"],body.model_dump())
+                result=simulate(previous["state"],body.model_dump(),for_project(svc.project(pid)).get('option_id','A'))
                 answer.update(accepted=result["accepted"],reason=result["reason"])
+                if result.get('detail') is not None:answer['detail']=result['detail']
                 event={**body.model_dump(),"accepted":result["accepted"],"reason":result["reason"],
                        "created_ticket_id":result.get("ticket",{}).get("id","") if body.event=="submit" else ""}
                 if result["accepted"] and body.event=="view":
-                    event["detail"]=prototype_contracts.detail(result["ticket"],n)
+                    event["detail"]=prototype_contracts.detail(result["ticket"],n,for_project(svc.project(pid)).get('option_id','A'))
                     answer["detail"]=event["detail"]
                 return {**previous,"state":result["state"],"events":previous["events"]+[event]}
             return {"session":modify(svc,pid,sid,transform),**answer}

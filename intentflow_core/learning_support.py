@@ -8,7 +8,8 @@ def materials(service,pid):
     return [a for a in Versioning(service.s).current_artifacts(pid) if a.kind=="Evidence"]
 
 def lesson(service,pid,stage):
-    return guide(for_project(service.project(pid))["round"],stage,materials(service,pid))
+    contract=for_project(service.project(pid))
+    return guide(contract["round"],stage,materials(service,pid),contract)
 
 def history(service,pid,stage,number=None):
     current=for_project(service.project(pid))["round"]

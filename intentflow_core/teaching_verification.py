@@ -31,17 +31,28 @@ def _function(root,ref,path,name):
     return None
 
 
-def require_implementation(root,baseline,final,number):
+def require_implementation(root,baseline,final,number,contract=None):
     required={1:[('round1_tasks.py',n) for n in ('create_ticket','assign_ticket','finish_ticket')],
               2:[('readmodel.py','resident_detail')],
               3:[('maintenance.py','act'),('readmodel.py','resident_detail')],
               4:[('maintenance.py','act')]}[number]
+    if contract and contract.get('required_functions'):required=contract['required_functions']
     for path,name in required:
         before=_function(root,baseline,path,name);after=_function(root,final,path,name)
         if after is None or before==after:
             raise ValueError(f'本轮核心实现尚无有效修改：{path}::{name}')
 
 def validate_contract(service, pid, contract):
+    from intentflow_core.case_contracts import candidate_errors,for_project
+    current=for_project(service.project(pid))
+    if current.get('option_id'):
+        errors=candidate_errors('intent-design',contract,current)
+        if errors:raise ValueError('；'.join(e['message'] for e in errors))
+        import hashlib
+        project=service.project(pid)
+        for name,expected in project.details.get('decision_resources',{}).items():
+            actual=hashlib.sha256(git(project.repository,'show',f'HEAD:{name}').encode('utf-8')).hexdigest()
+            if actual!=expected:raise ValueError('已选方案的受信验收资源发生变化：'+name)
     required = {
         "preservation_tests": "test_permissions.py",
         "invariant_tests": "test_invariants.py",

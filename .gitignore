@@ -69,3 +69,7 @@ specs/
 # Local instance state
 .intentflow-launcher/
 .venv.backup-*/
+
+# Versioned implementation specifications
+!docs/superpowers/specs/
+!docs/superpowers/specs/**

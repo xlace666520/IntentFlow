@@ -32,6 +32,22 @@ const ORIGIN=process.env.INTENTFLOW_TEST_URL||'http://127.0.0.1:8766',OUT=proces
   async function accept(d){for(const c of await d.locator('.review-check-panel .el-checkbox').all())if(!await c.getByRole('checkbox').isChecked())await c.click();await d.getByRole('button',{name:'确认并进入下一步',exact:true}).click();await expect(d).not.toBeVisible();await idle()}
   let round;
   for(round=1;round<=4;round++){
+   if(round===3){
+    const option=process.env.INTENTFLOW_DECISION_OPTION||'A';
+    const panel=page.locator('.decision-workspace');
+    const title={A:'展示预计联系时间',B:'增加改约记录',C:'增加逾期人工复核'}[option];
+    await panel.getByLabel('方案'+option+' '+title,{exact:true}).check();
+    await panel.getByLabel('选择理由',{exact:true}).fill('根据本轮材料比较范围与投入，选择方案'+option+'，并通过当前提交检验联系安排及后续维护。');
+    await panel.getByLabel('方案依据材料',{exact:true}).selectOption({index:1});
+    await panel.getByLabel('引用起始行',{exact:true}).fill('5');await panel.getByLabel('引用结束行',{exact:true}).fill('5');
+    await panel.getByRole('button',{name:'预览方案后果',exact:true}).click();
+    await expect(panel.locator('.decision-preview')).toBeVisible();
+    await panel.getByLabel('已核对方案范围、投入及后续维护任务',{exact:true}).check();
+    await panel.getByRole('button',{name:'确认并应用方案',exact:true}).click();
+    await expect(panel).toContainText('当前方案：'+option);await idle();
+    log('通过页面选择并应用方案'+option);
+   }
+
    const evidence=await (await page.request.get(BASE+'/artifacts')).json();expect(evidence.every(a=>a.data.teaching_round===round)).toBeTruthy();
    if(round===1){await page.locator('.iteration-roadmap button').filter({hasText:'第 3 轮'}).click();await expect(page.locator('#iteration-preview')).toContainText('尚未开放');await expect(page.locator('main > .el-alert--error')).toHaveCount(0);await page.locator('.iteration-roadmap button').filter({hasText:'第 1 轮'}).click();}
    for(let index=0;index<2;index++){await stage(index);await learning(index,index===0);dialog=await openReview();await accept(dialog)}

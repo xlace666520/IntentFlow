@@ -102,9 +102,14 @@ class Service:
         project = self.project(project_id)
         assert_active(self, project_id)
         if is_teaching_case(project):
+            if kind!='Evidence':
+                from intentflow_core.decisions import require_ready
+                require_ready(self,project_id)
             if data.get("teaching_round", round_number(project)) != round_number(project):
                 raise VersionConflict("不能把其他轮次材料写入当前轮次")
             data = {**data, "teaching_round": round_number(project)}
+            selected=project.details.get('decision_contracts',{}).get(str(round_number(project)))
+            if selected and kind!='Evidence':data={**data,'contract_hash':selected['contract_hash']}
         for source in sources:
             if not visible(project, self.artifact(project_id, source)):
                 raise VersionConflict("不能引用其他教学轮次的原始材料；请使用明确交接的总结")
@@ -301,6 +306,8 @@ class Service:
                     workflow_step="", prebuilt=None, defer=False):
         from intentflow_core.teaching import assert_active
         assert_active(self, project_id)
+        from intentflow_core.decisions import require_ready
+        require_ready(self,project_id)
         skill = load(skill_id)
         objects = [self.artifact(project_id, i) for i in dict.fromkeys(sources)]
         current_ids = {o.id for o in Versioning(self.s).current_artifacts(project_id)}
@@ -627,7 +634,8 @@ class Service:
                 raise ValueError("尚无实际代码修改，不能把基线当作完成版本")
             from intentflow_core.teaching_verification import validate_contract, require_implementation
             validate_contract(self, project_id, intent.data)
-            require_implementation(root, change.data["baseline_commit"], final, p.details["teaching_round"])
+            from intentflow_core.case_contracts import for_project
+            require_implementation(root, change.data["baseline_commit"], final, p.details["teaching_round"],for_project(p))
         contract = intent.data
         if is_teaching_case(p):
             from intentflow_core.teaching_verification import execution_contract

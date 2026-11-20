@@ -15,7 +15,10 @@ def round_number(project):
     return int(project.details.get("teaching_round", 1))
 
 def visible(project, artifact):
-    return not is_teaching_case(project) or artifact.data.get("teaching_round") == round_number(project)
+    return not is_teaching_case(project) or (artifact.data.get("teaching_round") == round_number(project)
+        and (not artifact.data.get('decision_option') or artifact.data['decision_option']==project.details.get('decision_selection',{}).get('option_id'))
+        and (not artifact.data.get('decision_contract_hash') or artifact.data['decision_contract_hash']==
+             project.details.get('decision_contracts',{}).get(str(round_number(project)),{}).get('contract_hash')))
 
 def formal_chain(objects):
     """A new upstream decision invalidates dependent results without deleting history."""
@@ -39,7 +42,9 @@ def assert_active(service, pid):
 
 def load_materials(service, pid, number):
     from intentflow_core.case_materials import load
-    return load(service, pid, number)
+    load(service, pid, number)
+    from intentflow_core.decisions import load_material
+    load_material(service,pid,number)
 
 def initialize(service, pid):
     for number in range(1, 5):
@@ -77,6 +82,9 @@ def completion(service, pid):
     head = commit(root, "HEAD")
     clean = not git(root, "status", "--porcelain").strip()
     same = bool(ver and clean and ver.data.get("final_commit") == head)
+    selected=project.details.get('decision_contracts',{}).get(str(round_number(project)))
+    if selected:
+        same=bool(same and ver.data.get('contract_hash')==selected['contract_hash'])
     items = [
         ("Context", "项目理解已确认", bool(latest("Context"))),
         ("Problem", "问题与证据已确认", bool(latest("Problem"))),
@@ -87,7 +95,9 @@ def completion(service, pid):
         ("RuntimeEvidence", "当前提交实际运行及保存恢复", bool(runtime and ver and ver.id in runtime.sources and runtime.data.get("source") == "受控业务代码执行"
             and runtime.data.get("code_commit") == head and runtime.data.get("metrics", {}).get("persistence_ok") == 1
             and runtime.data.get("metrics", {}).get("core_closed") == 1
-            and runtime.data.get('after', {}).get('persistence_scope') == 'current_round_state')),
+            and runtime.data.get('after', {}).get('persistence_scope') == 'current_round_state'
+            and (not selected or (runtime.data.get('contract_hash')==selected['contract_hash']
+                 and runtime.data.get('after',{}).get('option_id')==selected['option_id'])))),
         ("EngineeringEvaluation", "评估已人工确认且目标达到", bool(evaluation and ver and runtime and ver.id in evaluation.sources and runtime.id in evaluation.sources
              and evaluation.data.get("implementation_result") == "PASS" and evaluation.data.get("field_outcome") == "PASS"
              and not (evaluation.data.get("new_problem", "").strip() and evaluation.data.get("issue_scope", "BLOCKING") == "BLOCKING"))),

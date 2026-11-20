@@ -28,11 +28,13 @@ def create_property(service, name, description="", ai=None, agile=None):
         "增加第一轮核心报修脚手架")
     p.repository = str(target); p.source_type = "case"
     p.details = {**p.details, "example_kind": "property-management", "teaching_mode": True, "teaching_round": 1, "teaching_round_status": "ACTIVE",
-        "scenario_version": "property-scenario-1", "contract_version":"property-contract-3", "dataset_name": "intentflow-property", "instance_id": "qinghe-core-mvp",
+        "scenario_version": "property-scenario-1", "contract_version":"property-contract-3", "decision_workflow":"finite-1", "dataset_name": "intentflow-property", "instance_id": "qinghe-core-mvp",
         "base_commit": commit(target, "HEAD"), "problem_statement": "口头报修交接不连续，需要可查询和可确认的核心流程",
         "agile": {**p.details["agile"], "progress_semantics": "persisted_teaching_rounds"}}
     service.s.flush(); initialize(service, p.id)
     return p
+
+
 
 
 def reference_draft(skill_id, service, pid):
@@ -55,6 +57,8 @@ def reference_draft(skill_id, service, pid):
         3:["仅负责人在已派单或处理中填写操作后24小时内预计联系时间", "本人详情contact_time仅在已派单或处理中返回", "历史缺字段及终态返回None"],
         4:["本人派单前可以取消", "本人待确认时填写原因返修，保留负责人并清理过期安排", "旧工单可查，终态不保留联系承诺"],
     }[n]
+    if n>=3 and current_contract.get('option_id'):
+        requirements=current_contract['requirements']+( [current_contract['maintenance']] if n==4 else [])
     protected = [p for p in ["maintenance.py", "readmodel.py", "storage.py", "round1_tasks.py"] if p not in allowed]
     protected += ["tests/**", "run_demo.py", "README.md", ".gitignore"]
     result = {
@@ -114,7 +118,9 @@ def run_replay(service, pid):
         checkout = Path(tmp) / "snapshot"
         snapshot(root, ref, checkout, allowed_destination_root=Path(tmp))
         shutil.copy2(service.root / "intentflow_core/teaching_runner.py", checkout / "__teaching_run.py")
-        result = bounded_run([sys.executable, "-B", "__teaching_run.py", str(round_number(p))], checkout, threading.Event(), timeout=30)
+        from intentflow_core.case_contracts import for_project
+        active_contract=for_project(p)
+        result = bounded_run([sys.executable, "-B", "__teaching_run.py", str(round_number(p)),active_contract.get('option_id','A')], checkout, threading.Event(), timeout=30)
         if result["execution_status"] != "FINISHED" or result["exit_code"] != 0:
             raise ValueError("实际业务运行失败：" + result["output"][-3000:])
         try:
@@ -123,6 +129,8 @@ def run_replay(service, pid):
             raise ValueError("运行输出不是可解析记录") from exc
         if output.get('round') != round_number(p) or output.get('persistence_scope') != 'current_round_state' or not output.get('round_checks', {}).get('round_state_roundtrip'):
             raise ValueError('缺少本轮业务state的保存恢复证据')
+        if active_contract.get('option_id') and (output.get('option_id')!=active_contract['option_id'] or not output.get('round_checks',{}).get('decision_branch')):
+            raise ValueError('缺少已选方案的实际运行证据')
         from intentflow_core.teaching_verification import execution_contract
         change=service.artifact(pid,ver.sources[0],'ChangeRecord')
         intent=service.artifact(pid,change.sources[0],'EngineeringIntent')
@@ -142,4 +150,4 @@ def run_replay(service, pid):
     return serialize(service.put(pid, "RuntimeEvidence", f"第{round_number(p)}轮实际提交运行记录", {
         "content": "固定提交临时副本执行跨角色业务、拒绝及保存恢复；不代表生产部署或真实收益。",
         "metrics": metrics, "after": output, "execution": result, "contract_execution": checks,
-        "source": "受控业务代码执行", "code_commit": ref}, [ver.id], actor="controlled-runner", workflow_step="runtime-outcome"))
+        "source": "受控业务代码执行", "code_commit": ref,"contract_hash":active_contract.get('contract_hash','')}, [ver.id], actor="controlled-runner", workflow_step="runtime-outcome"))
