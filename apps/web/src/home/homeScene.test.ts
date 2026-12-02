@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { buildHomeScene, sceneSize } from './homeScene'
+
+const entries = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => ({
+  id: prefix + (index + 1),
+  title: prefix + (index + 1),
+  summary: '',
+  input: '',
+  task: '',
+  output: '',
+}))
+
+function contains(polygon: readonly (readonly [number, number])[], point: readonly [number, number]) {
+  return polygon.every(([startX, startY], index) => {
+    const [endX, endY] = polygon[(index + 1) % polygon.length]
+    return (endX - startX) * (point[1] - startY) - (endY - startY) * (point[0] - startX) >= -0.001
+  })
+}
+
+describe('homepage glass model', () => {
+  const rounds = entries('round-', 4)
+  const stages = entries('stage-', 8)
+  const scene = () => buildHomeScene(rounds, stages)
+
+  it('contains exactly four round slabs and eight separately operable stage cubes', () => {
+    const pieces = scene()
+    expect(pieces.filter(piece => piece.kind === 'round').map(piece => piece.item.id)).toEqual(rounds.map(item => item.id))
+    expect(pieces.filter(piece => piece.kind === 'stage').map(piece => piece.item.id)).toEqual(stages.map(item => item.id))
+    expect(new Set(pieces.map(piece => piece.item.id)).size).toBe(12)
+  })
+
+  it('keeps every visible label inside the scene and clickable above overlapping pieces', () => {
+    const pieces = scene()
+    for (const [index, piece] of pieces.entries()) {
+      const { left, top, width, height } = piece.bounds
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(left + width).toBeLessThanOrEqual(sceneSize.width)
+      expect(top + height).toBeLessThanOrEqual(sceneSize.height)
+      expect(contains(piece.hit, piece.label)).toBe(true)
+      expect(pieces.slice(index + 1).some(next => contains(next.hit, piece.label))).toBe(false)
+    }
+  })
+})

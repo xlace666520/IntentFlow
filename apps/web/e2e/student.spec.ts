@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test'
 
 test('自建项目提供支架、具体反馈与长期学习记录，阶段之间互不覆盖',async({page,request},testInfo)=>{
  await page.goto('/')
- await page.getByRole('button',{name:'新建项目',exact:true}).click()
+ await page.getByRole('button',{name:'创建自己的项目',exact:true}).click()
  const create=page.getByRole('dialog').filter({hasText:'创建 IntentFlow 项目'})
  await create.getByText('空白项目',{exact:true}).click()
  await create.getByRole('textbox',{name:'项目名称',exact:true}).fill('学生独立项目')

@@ -30,7 +30,7 @@ async function review(page:Page,action:string,data:any|null){
 
 async function create(page:Page,name:string,mode:'case'|'benchmark',ai=false,manifest=''){
  await page.goto('/')
- await page.getByRole('button',{name:/新建项目/}).click()
+ await page.getByRole('button',{name:'创建自己的项目',exact:true}).click()
  const dialog=page.getByRole('dialog').filter({hasText:'创建 IntentFlow 项目'})
  await dialog.getByText(mode==='case'?'校园报名旧示例':'基准案例',{exact:true}).click()
  await dialog.getByRole('textbox',{name:'项目名称'}).fill(name)

@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test'
 
 test('首页动效有界且结束后不重复完整演出',async({page})=>{
  await page.goto('/')
- const home=page.locator('.home-view')
+ const home=page.locator('.if-home-hero')
  await expect(home).toBeVisible()
  const initial=await home.evaluate(element=>({name:getComputedStyle(element).animationName,duration:getComputedStyle(element).animationDuration}))
  expect(initial.name).toBe('if-home-enter')
@@ -14,6 +14,7 @@ test('首页动效有界且结束后不重复完整演出',async({page})=>{
 test('侧栏短时切换、快速重复操作和偏好保持真实',async({page})=>{
  await page.setViewportSize({width:1280,height:900})
  await page.goto('/')
+ await page.getByRole('button',{name:'进入工作台',exact:true}).click()
  const sidebar=page.getByRole('complementary',{name:'项目侧栏'})
  const toggle=page.getByRole('button',{name:'折叠项目侧栏'})
  expect(Number.parseFloat(await sidebar.evaluate(element=>getComputedStyle(element).transitionDuration))*1000).toBeLessThanOrEqual(300)
@@ -23,6 +24,7 @@ test('侧栏短时切换、快速重复操作和偏好保持真实',async({page}
  await page.getByRole('button',{name:'折叠项目侧栏'}).click()
  await expect(sidebar).toHaveCSS('width','80px')
  await page.reload()
+ await page.getByRole('button',{name:'进入工作台',exact:true}).click()
  await expect(sidebar).toHaveCSS('width','80px')
  expect(await page.evaluate(()=>localStorage.getItem('intentflow:sidebar-collapsed'))).toBe('true')
 })
@@ -31,7 +33,7 @@ test('减少动态效果关闭编排并保留焦点和移动端可达性',async(
  await page.emulateMedia({reducedMotion:'reduce'})
  await page.setViewportSize({width:375,height:812})
  await page.goto('/')
- const home=page.locator('.home-view')
+ const home=page.locator('.if-home-hero')
  await expect(home).toBeVisible()
  await expect(home).toHaveCSS('animation-name','none')
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
@@ -48,7 +50,7 @@ test('弹窗、帮助和错误反馈保持可操作且不伪造成功',async({pa
  await expect(page.getByRole('dialog',{name:'创建 IntentFlow 项目'})).toBeVisible()
  await page.keyboard.press('Escape')
  await expect(page.getByRole('dialog',{name:'创建 IntentFlow 项目'})).toHaveCount(0)
- await page.getByRole('button',{name:'学习与操作指南'}).first().click()
+ await page.getByRole('button',{name:'学习与操作指南',exact:true}).click()
  await expect(page.getByRole('heading',{name:'软件工程学习与操作指南'})).toBeVisible()
  await page.keyboard.press('Escape')
  await expect(page.getByRole('heading',{name:'软件工程学习与操作指南'})).toHaveCount(0)
