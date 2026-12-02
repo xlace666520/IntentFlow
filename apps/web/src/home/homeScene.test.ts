@@ -41,4 +41,36 @@ describe('homepage glass model', () => {
       expect(pieces.slice(index + 1).some(next => contains(next.hit, piece.label))).toBe(false)
     }
   })
+
+  it('places the eight teaching stages counter-clockwise from the top', () => {
+    const stageIds = [
+      'project-context',
+      'problem-evidence',
+      'specification',
+      'engineering-intent',
+      'software-change',
+      'verification',
+      'runtime-outcome',
+      'next-change',
+    ]
+    const namedStages = stageIds.map(id => ({ id, title: id }))
+    const stagePieces = buildHomeScene(rounds, namedStages)
+      .filter(piece => piece.kind === 'stage')
+      .sort((left, right) => stageIds.indexOf(left.item.id) - stageIds.indexOf(right.item.id))
+    const positions = Object.fromEntries(stagePieces.map(piece => [
+      piece.item.id,
+      [Number(piece.label[0].toFixed(1)), Number(piece.label[1].toFixed(1))],
+    ]))
+
+    expect(positions).toEqual({
+      'project-context': [360, 172],
+      'problem-evidence': [275.5, 225],
+      specification: [190.9, 278],
+      'engineering-intent': [275.5, 331],
+      'software-change': [360, 384],
+      verification: [444.6, 331],
+      'runtime-outcome': [529.1, 278],
+      'next-change': [444.6, 225],
+    })
+  })
 })

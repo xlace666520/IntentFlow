@@ -16,8 +16,8 @@ const roundVolumes: readonly { volume: Volume; labelSide: Side }[] = [
 ]
 
 const stagePositions: readonly Point[] = [
-  [-89, -89], [-89, 0], [0, -89], [-89, 89],
-  [89, -89], [0, 89], [89, 0], [89, 89],
+  [-89, -89], [-89, 0], [-89, 89], [0, 89],
+  [89, 89], [89, 0], [89, -89], [0, -89],
 ]
 
 function project(x: number, y: number, height: number): Point {
