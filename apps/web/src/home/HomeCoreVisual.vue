@@ -38,10 +38,22 @@ type Point = Piece['label']
 const svgPoints = (points: readonly Point[]) => points.map(point => point.join(',')).join(' ')
 const percent = (value: number, total: number) => (100 * value / total).toFixed(3) + '%'
 
+function contractionStyle(piece: Piece, isControl = false) {
+  if (piece.kind !== 'stage') return undefined
+  const factor = isControl ? 100 / sceneSize.width : 1
+  const unit = isControl ? 'cqw' : 'px'
+  const travel = 0.045 * factor
+  return {
+    '--stage-breath-x': `${(sceneSize.width / 2 - piece.label[0]) * travel}${unit}`,
+    '--stage-breath-y': `${(278 - piece.label[1]) * travel}${unit}`,
+  }
+}
+
 function controlStyle(piece: Piece, depth: number) {
   const { left, top, width, height } = piece.bounds
   const hit = piece.hit.map(([x, y]) => percent(x - left, width) + ' ' + percent(y - top, height))
   return {
+    ...contractionStyle(piece, true),
     left: percent(left, sceneSize.width),
     top: percent(top, sceneSize.height),
     width: percent(width, sceneSize.width),
@@ -200,6 +212,8 @@ function updateFocus(event: FocusEvent, id: string | null) {
 
         <g
           class="home-model__piece"
+          :data-model-kind="piece.kind"
+          :style="contractionStyle(piece)"
           :class="{
             'home-model__piece--active': activeId === piece.item.id,
             'home-model__piece--focused': focusedId === piece.item.id,
@@ -296,10 +310,21 @@ function updateFocus(event: FocusEvent, id: string | null) {
 }
 
 .home-model__piece, .home-model__hit {
-  transition: opacity 160ms ease, filter 160ms ease;
+  transition:
+    opacity var(--if-motion-standard) var(--if-ease-standard),
+    filter var(--if-motion-standard) var(--if-ease-standard),
+    transform var(--if-motion-standard) var(--if-ease-standard);
 }
 
-.home-model__focus { opacity: 0; }
+.home-model__piece {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.home-model__focus {
+  opacity: 0;
+  transition: opacity var(--if-motion-standard) var(--if-ease-standard);
+}
 .home-model__piece--focused .home-model__focus { opacity: 1; }
 
 .home-model[data-previewing="true"] .home-model__piece:not(.home-model__piece--active, .home-model__piece--focused) {
@@ -311,7 +336,12 @@ function updateFocus(event: FocusEvent, id: string | null) {
 }
 
 .home-model__piece--active, .home-model__piece--focused {
-  filter: drop-shadow(0 0 5px rgba(133, 191, 255, .62)) brightness(1.19);
+  filter: drop-shadow(0 0 6px rgba(133, 191, 255, .58)) brightness(1.16);
+  transform: translateY(-3px);
+}
+
+.home-model__hit--active {
+  transform: translateY(-3px);
 }
 
 .home-model__hit {
@@ -370,6 +400,11 @@ function updateFocus(event: FocusEvent, id: string | null) {
   height: clamp(13px, 5.05cqw, 39px);
   color: #f6faff;
   filter: drop-shadow(0 0 4px #7daafa);
+  transition: filter var(--if-motion-standard) var(--if-ease-standard), opacity var(--if-motion-standard) var(--if-ease-standard);
+}
+
+.home-model__hit--active .home-model__glyph {
+  filter: drop-shadow(0 0 6px #95c2ff) brightness(1.16);
 }
 
 @container (max-width: 430px) {
@@ -378,5 +413,7 @@ function updateFocus(event: FocusEvent, id: string | null) {
 
 @media (prefers-reduced-motion: reduce) {
   .home-model__piece, .home-model__hit { transition: none; }
+  .home-model__piece--active, .home-model__piece--focused,
+  .home-model__hit--active { transform: none; }
 }
 </style>

@@ -4,7 +4,6 @@
 .sidebar-toggle {align-self:flex-end;margin:-12px -6px 18px;padding:7px 10px;border:1px solid var(--if-sidebar-border);border-radius:var(--if-radius-sm);color:var(--if-sidebar-text);background:transparent;font:inherit;font-size:12px;cursor:pointer}
 .sidebar-toggle:hover,.sidebar-toggle:focus-visible {background:var(--if-sidebar-surface)}
 .collapsed-sidebar-actions {display:none}
-.project-meta .delete-project {align-self:flex-start;margin:6px 0 0;padding:6px 0;height:auto}
 .collapsed-sidebar-actions .delete-project {color:var(--if-danger);border-color:var(--if-danger)}
 .delete-project-name {overflow-wrap:anywhere}
 

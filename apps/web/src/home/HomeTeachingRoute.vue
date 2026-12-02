@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import HomeGlyph from './HomeGlyph.vue'
 import { rounds, stages } from './teaching'
 
-defineProps<{ activeId: string; selectedId?: string }>()
+const props = defineProps<{ activeId: string; selectedId?: string }>()
 const emit = defineEmits<{
   preview: [id: string | null]
   select: [id: string]
@@ -26,10 +26,79 @@ const groups = [
   { kind: 'round', count: '4', label: '轮演进', note: '教学框架 · 不表示实际项目进度', items: rounds },
   { kind: 'stage', count: '8', label: '工程阶段', note: '每一轮都经历八个工程阶段', items: stages },
 ] as const
+
+type RouteGroupKind = (typeof groups)[number]['kind']
+type IndicatorState = { left: number; top: number; width: number; height: number; visible: boolean }
+
+const indicators = reactive<Record<RouteGroupKind, IndicatorState>>({
+  round: { left: 0, top: 0, width: 0, height: 0, visible: false },
+  stage: { left: 0, top: 0, width: 0, height: 0, visible: false },
+})
+const listElements = new Map<RouteGroupKind, HTMLElement>()
+const itemElements = new Map<string, HTMLElement>()
+let resizeObserver: ResizeObserver | undefined
+
+function setListRef(kind: RouteGroupKind, element: Element | null) {
+  if (element instanceof HTMLElement) listElements.set(kind, element)
+  else listElements.delete(kind)
+}
+
+function setItemRef(id: string, element: Element | null) {
+  if (element instanceof HTMLElement) itemElements.set(id, element)
+  else itemElements.delete(id)
+}
+
+function synchronizeIndicator() {
+  const activeKind: RouteGroupKind | null = rounds.some(item => item.id === props.activeId)
+    ? 'round'
+    : stages.some(item => item.id === props.activeId)
+      ? 'stage'
+      : null
+  for (const kind of ['round', 'stage'] as const) {
+    const state = indicators[kind]
+    const list = listElements.get(kind)
+    const item = itemElements.get(props.activeId)
+    if (!list || !item || activeKind !== kind) {
+      state.visible = false
+      continue
+    }
+    const listRect = list.getBoundingClientRect()
+    if (!listRect.width || !listRect.height) {
+      state.visible = false
+      continue
+    }
+    const itemRect = item.getBoundingClientRect()
+    Object.assign(state, {
+      left: itemRect.left - listRect.left,
+      top: itemRect.top - listRect.top,
+      width: itemRect.width,
+      height: itemRect.height,
+      visible: true,
+    })
+  }
+}
+
+function indicatorStyle(kind: RouteGroupKind) {
+  const state = indicators[kind]
+  return {
+    opacity: state.visible ? 1 : 0,
+    width: `${state.width}px`,
+    height: `${state.height}px`,
+    transform: `translate3d(${state.left}px, ${state.top}px, 0)`,
+  }
+}
+
+watch(() => props.activeId, () => nextTick(synchronizeIndicator), { flush: 'post' })
+onMounted(() => {
+  resizeObserver = new ResizeObserver(synchronizeIndicator)
+  listElements.forEach(element => resizeObserver?.observe(element))
+  nextTick(synchronizeIndicator)
+})
+onBeforeUnmount(() => resizeObserver?.disconnect())
 </script>
 
 <template>
-  <section id="teaching-framework" class="teaching-route" aria-labelledby="teaching-route-title">
+  <section id="teaching-route" class="teaching-route" aria-labelledby="teaching-route-title">
     <h2 id="teaching-route-title" class="teaching-route-title">四轮敏捷迭代教学路线</h2>
     <div
       v-for="group in groups"
@@ -44,9 +113,13 @@ const groups = [
           <p>{{ group.note }}</p>
         </div>
       </div>
-      <ol class="route-list" :aria-label="`${group.count} ${group.label}`">
+      <div class="route-list-shell">
+      <span class="route-indicator" :style="indicatorStyle(group.kind)" aria-hidden="true" />
+      <ol :ref="element => setListRef(group.kind, element as Element | null)" class="route-list" :aria-label="`${group.count} ${group.label}`">
         <li v-for="(item, index) in group.items" :key="item.id">
           <button
+            :ref="element => setItemRef(item.id, element as Element | null)"
+            :data-route-id="item.id"
             type="button"
             class="route-item"
             :class="{ 'is-active': activeId === item.id }"
@@ -93,6 +166,7 @@ const groups = [
           </button>
         </li>
       </ol>
+      </div>
     </div>
   </section>
 </template>
@@ -162,10 +236,34 @@ const groups = [
   font-size: clamp(.64rem, .72vw, .79rem);
   line-height: 1.35;
 }
+.route-list-shell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+}
+.route-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border: 1px solid rgb(175 214 255 / 26%);
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgb(125 181 255 / 18%), rgb(82 137 211 / 10%));
+  box-shadow: inset 0 1px 0 rgb(222 240 255 / 18%), 0 4px 12px rgb(38 91 164 / 12%);
+  pointer-events: none;
+  will-change: transform, width, height, opacity;
+  transition:
+    transform var(--if-motion-route) var(--if-ease-standard),
+    width var(--if-motion-route) var(--if-ease-standard),
+    height var(--if-motion-route) var(--if-ease-standard),
+    opacity var(--if-motion-fast) var(--if-ease-standard);
+}
 .route-list {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   align-items: stretch;
+  width: 100%;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -191,6 +289,8 @@ const groups = [
   pointer-events: none;
 }
 .route-item {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-rows: 34px auto;
   justify-items: center;
@@ -211,13 +311,16 @@ const groups = [
   word-break: keep-all;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  transition:
+    color var(--if-motion-standard) var(--if-ease-standard),
+    filter var(--if-motion-standard) var(--if-ease-standard),
+    transform var(--if-motion-standard) var(--if-ease-standard);
 }
 .route-item.is-active,
 .route-item:hover {
   color: #fff;
-  background-color: rgb(110 172 254 / 13%);
-  box-shadow: inset 0 0 0 1px rgb(171 211 255 / 17%);
+  filter: brightness(1.08);
+  transform: translateY(-1px);
 }
 .route-item:focus-visible {
   position: relative;
@@ -259,6 +362,7 @@ const groups = [
   .route-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .route-item, .route-layer-icon { transition: none; }
+  .route-item, .route-layer-icon, .route-indicator { transition: none; }
+  .route-item.is-active, .route-item:hover { transform: none; }
 }
 </style>

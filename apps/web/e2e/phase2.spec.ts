@@ -16,6 +16,11 @@ test('首页按API稳定顺序展示最多三个项目并保留全部入口',asy
   await expect(page.getByText('其他小型练习',{exact:true})).toBeVisible()
   await expect(page.getByText('最近活动',{exact:true})).toHaveCount(0)
   await expect(page.getByText(/完成百分比|完成率/)).toHaveCount(0)
+  if(count===1){
+   const grid=await page.locator('#home-project-list').boundingBox()
+   const card=await page.locator('.home-project-card').boundingBox()
+   expect(card?.width).toBeCloseTo(grid!.width,0)
+  }
   if(count===4){
    const showAll=page.getByRole('button',{name:'查看全部项目（4）'})
    await expect(showAll).toBeVisible()
@@ -42,6 +47,7 @@ test('首页项目卡进入对应真实项目',async({page,request})=>{
  await expect(page.getByRole('navigation',{name:'当前迭代的项目流程'})).toBeVisible()
  await expect(page.locator('.breadcrumb')).toContainText('首页卡片真实项目')
  await page.getByRole('button',{name:'查看全过程追溯',exact:true}).click()
+ await expect(page.getByRole('heading',{name:'项目全过程追溯'})).toHaveCSS('color','rgb(237, 245, 255)')
  await expect(page.getByRole('dialog',{name:'项目全过程追溯'}).getByRole('heading',{name:'分析与确认记录'})).toBeVisible()
 })
 
@@ -52,7 +58,7 @@ test('桌面侧栏折叠偏好只保存布尔值且移动端不受破坏',async(
  await expect(sidebar).toHaveCount(0)
  await page.getByRole('button',{name:'进入工作台',exact:true}).click()
  await expect(sidebar).toHaveCSS('width','254px')
- await page.getByRole('button',{name:'折叠项目侧栏'}).click()
+ await page.getByRole('button',{name:'收起项目侧栏'}).click()
  await expect(sidebar).toHaveCSS('width','80px')
  expect(await page.evaluate(()=>Object.fromEntries(Array.from({length:localStorage.length},(_,index)=>{const key=localStorage.key(index)!;return [key,localStorage.getItem(key)]})))).toEqual({'intentflow:sidebar-collapsed':'true'})
  await page.reload()
@@ -84,7 +90,7 @@ test('960、720、375宽度、200%缩放和键盘入口保持可达',async({page
  await expect(page.getByRole('button',{name:'进入工作台',exact:true})).toBeVisible()
  await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1})
  await page.getByRole('button',{name:'进入工作台',exact:true}).click()
- await expect(page.getByRole('button',{name:'折叠项目侧栏'})).toBeVisible()
+ await expect(page.getByRole('button',{name:'收起项目侧栏'})).toBeVisible()
  await page.reload()
  await page.keyboard.press('Tab')
  await expect(page.getByRole('link',{name:'跳到当前任务'})).toBeFocused()

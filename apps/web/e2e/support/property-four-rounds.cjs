@@ -2,7 +2,8 @@ const {chromium,expect}=require('@playwright/test');
 const fs=require('node:fs'),path=require('node:path');
 const ORIGIN=process.env.INTENTFLOW_TEST_URL||'http://127.0.0.1:8766',OUT=process.env.INTENTFLOW_UI_EVIDENCE_DIR||path.join(__dirname,'../../test-results/four-round-evidence');fs.mkdirSync(OUT,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(25000);
+ const executablePath=process.env.CHROME_EXECUTABLE_PATH;
+ const browser=await chromium.launch({headless:true,...(executablePath?{executablePath}:{})});const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(25000);
  const errors=[],checks=[],rounds=[];page.on('pageerror',e=>errors.push(e.message));let project;
  const log=(s)=>{checks.push(s);console.log(s)};
  const idle=async()=>{await expect(page.locator('main[aria-busy]')).toHaveAttribute('aria-busy','false');await expect(page.locator('.el-loading-mask:visible')).toHaveCount(0)};

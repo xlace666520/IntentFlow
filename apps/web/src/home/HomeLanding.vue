@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import HomeCoreVisual from './HomeCoreVisual.vue'
 import HomeModuleDetails from './HomeModuleDetails.vue'
 import HomeTeachingRoute from './HomeTeachingRoute.vue'
@@ -17,21 +17,53 @@ const emit = defineEmits<{
 
 type PreviewSource = 'model' | 'route'
 const previews = ref<Record<PreviewSource, string | null>>({ model: null, route: null })
-const lastPreview = ref<PreviewSource>('model')
-const selectedId = ref('')
-const activeId = computed(() =>
-  previews.value[lastPreview.value] ?? previews.value.model ?? previews.value.route ?? selectedId.value,
-)
+const selectedId = ref('project-context')
+const activeId = computed(() => previews.value.route ?? previews.value.model ?? selectedId.value)
 const activeItem = computed(() => [...rounds, ...stages].find(item => item.id === activeId.value))
+const previewClearTimers: Partial<Record<PreviewSource, ReturnType<typeof setTimeout>>> = {}
+const modelElement = ref<HTMLElement>()
+let lightMotion: MediaQueryList | undefined
+
+function moveModelLight(event: PointerEvent) {
+  if (event.pointerType !== 'mouse' || !modelElement.value) return
+  lightMotion ??= window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 701px) and (prefers-reduced-motion: no-preference)')
+  if (!lightMotion.matches) return
+  const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const x = (event.clientX - bounds.left) / bounds.width - 0.5
+  const y = (event.clientY - bounds.top) / bounds.height - 0.5
+  modelElement.value.style.setProperty('--hero-light-x', `${x * 16}%`)
+  modelElement.value.style.setProperty('--hero-light-y', `${y * 10}%`)
+}
 
 function showPreview(source: PreviewSource, id: string | null) {
-  previews.value[source] = id
-  if (id) lastPreview.value = source
+  if (previewClearTimers[source]) clearTimeout(previewClearTimers[source])
+  previewClearTimers[source] = undefined
+  if (id) {
+    previews.value[source] = id
+    return
+  }
+  previewClearTimers[source] = setTimeout(() => {
+    previews.value[source] = null
+    previewClearTimers[source] = undefined
+  }, 110)
 }
 
 function selectModule(id: string) {
-  selectedId.value = selectedId.value === id ? '' : id
+  for (const timer of Object.values(previewClearTimers)) {
+    if (timer) clearTimeout(timer)
+  }
+  for (const source of Object.keys(previewClearTimers) as PreviewSource[]) {
+    previewClearTimers[source] = undefined
+  }
+  selectedId.value = id
+  previews.value = { model: id, route: id }
 }
+
+onBeforeUnmount(() => {
+  for (const timer of Object.values(previewClearTimers)) {
+    if (timer) clearTimeout(timer)
+  }
+})
 </script>
 
 <template>
@@ -98,22 +130,41 @@ function selectModule(id: string) {
         <p v-if="error" class="if-home-error" role="alert">{{ error }}</p>
         <div class="if-home-hero">
           <section class="if-home-narrative" aria-labelledby="home-title">
-            <div id="project-philosophy" class="if-home-kicker">INTENTFLOW</div>
-            <h1 id="home-title">意图驱动的<br>软件工程<span>学习范式</span></h1>
-            <p class="if-home-lede">从真实问题出发，在 <strong>四轮演进 × 八阶段实践</strong> 中完成需求分析、工程实现与验证，用证据判断软件有没有变得更好。</p>
-            <div id="practice-case" class="if-home-actions">
+            <div class="if-home-intro" @pointermove="moveModelLight">
+              <div class="if-home-kicker">INTENTFLOW</div>
+              <h1 id="home-title">意图驱动的<br>软件工程<span>学习范式</span></h1>
+              <p class="if-home-lede">从真实问题出发，在 <strong>四轮演进 × 八阶段实践</strong> 中完成需求分析、工程实现与验证，用证据判断软件有没有变得更好。</p>
+            </div>
+            <div class="if-home-actions">
               <button class="if-home-cta if-home-cta-primary" type="button" :disabled="busy" @click="emit('experience')">
                 体验物业管理完整示例 <span aria-hidden="true">→</span>
               </button>
               <a class="if-home-cta" href="#teaching-framework">了解学习路线</a>
             </div>
-            <div class="if-home-start-links">
-              <button type="button" :disabled="busy" @click="emit('create')">创建自己的项目</button>
-              <a href="#home-projects">继续项目</a>
+            <div class="if-home-start-links" aria-label="项目入口">
+              <button class="if-home-start-card" type="button" :disabled="busy" @click="emit('create')">
+                <span class="if-home-start-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <span class="if-home-start-copy"><b>创建自己的项目</b><small>从真实问题出发，开始新的工程实践。</small></span>
+                <span class="if-home-start-arrow" aria-hidden="true">→</span>
+              </button>
+              <a class="if-home-start-card" href="#home-projects">
+                <span class="if-home-start-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M3.5 7.5h6l2 2h9v9.5a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V7.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                    <path d="M3.5 10h17" stroke="currentColor" stroke-opacity=".55"/>
+                  </svg>
+                </span>
+                <span class="if-home-start-copy"><b>继续项目</b><small>回到已有项目，继续当前工程任务。</small></span>
+                <span class="if-home-start-arrow" aria-hidden="true">→</span>
+              </a>
             </div>
           </section>
 
-          <div class="if-home-model">
+          <div ref="modelElement" class="if-home-model">
             <HomeCoreVisual :rounds="rounds" :stages="stages" :active-id="activeId" :selected-id="selectedId"
               @preview="showPreview('model', $event)" @select="selectModule"/>
           </div>
@@ -123,7 +174,7 @@ function selectModule(id: string) {
         <div class="if-home-route">
           <HomeTeachingRoute :active-id="activeId" :selected-id="selectedId" @preview="showPreview('route', $event)" @select="selectModule"/>
         </div>
-        <a class="if-home-explore" href="#home-projects">
+        <a class="if-home-explore" href="#project-philosophy">
           <svg viewBox="0 0 26 34" width="25" height="32" fill="none" aria-hidden="true">
             <rect x="4.5" y="2.5" width="17" height="28" rx="8.5" stroke="currentColor" stroke-width="1.35"/>
             <path d="M13 7v6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
