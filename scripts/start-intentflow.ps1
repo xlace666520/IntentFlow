@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [int]$Port = 8879, [switch]$NoBrowser, [switch]$CheckOnly,
+    [int]$Port = 8880, [switch]$NoBrowser, [switch]$CheckOnly,
     [switch]$AutoSetup, [switch]$AllowEnvironmentRepair,
     [switch]$AllowDependencyInstall, [switch]$AllowWebBuild,
     [switch]$AllowRepositoryPathRepair, [switch]$AllowDatabaseMigration,
