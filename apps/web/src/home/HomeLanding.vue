@@ -142,13 +142,13 @@ onBeforeUnmount(() => {
               <a class="if-home-cta" href="#teaching-framework">了解学习路线</a>
             </div>
             <div class="if-home-start-links" aria-label="项目入口">
-              <button class="if-home-start-card" type="button" :disabled="busy" @click="emit('create')">
+              <button class="if-home-start-card" type="button" aria-labelledby="home-create-label" aria-describedby="home-create-description" :disabled="busy" @click="emit('create')">
                 <span class="if-home-start-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none">
                     <path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                   </svg>
                 </span>
-                <span class="if-home-start-copy"><b>创建自己的项目</b><small>从真实问题出发，开始新的工程实践。</small></span>
+                <span class="if-home-start-copy"><b id="home-create-label">创建自己的项目</b><small id="home-create-description">从真实问题出发，开始新的工程实践。</small></span>
                 <span class="if-home-start-arrow" aria-hidden="true">→</span>
               </button>
               <a class="if-home-start-card" href="#home-projects">
