@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import {computed,nextTick,onMounted,ref,watch} from 'vue'
 import {reflectionFeedback,studentLessons} from './studentGuide'
+import {stages} from './journey'
 import {readSession,removeSession,writeSession} from './session'
 import './student.css'
 const props=defineProps<{projectId:string;stage:string;round:number;closed:boolean;contractHash?:string;isProperty?:boolean;example?:boolean;repository?:string;formalCompleted?:boolean;busy?:boolean;materialsKey?:string}>()
-const emit=defineEmits<{(e:'material',id:string):void;(e:'action',action:string):void;(e:'changed'):void}>()
+const emit=defineEmits<{(e:'material',id:string):void;(e:'action',action:string):void;(e:'changed'):void;(e:'navigate',stage:string):void}>()
 const panel=ref<HTMLElement>(),guide=ref<any>(null),history=ref<any[]>([]),revision=ref(0),busy=ref(false),error=ref(''),message=ref(''),sampleOpen=ref(false)
 const note=ref<Record<string,any>>({attempt:'',evidence:'',reflection:'',checked:[] as string[]})
 const compatibility=ref<Record<string,any>>({})
@@ -17,13 +18,20 @@ const actionNames:Record<string,string>={
 }
 const localLesson=computed(()=>studentLessons[props.stage])
 const legacyAttempts=computed(()=>compatibility.value.attempts?.length?compatibility.value.attempts:compatibility.value.assessment?[compatibility.value.assessment]:[])
+const nextStage=computed(()=>Object.keys(stages)[Object.keys(stages).indexOf(props.stage)+1])
 const citations=ref<any[]>([]),materialId=ref(''),lineFrom=ref(1),lineTo=ref(3),relation=ref('SUPPORTS'),reason=ref('')
+const currentChecks=computed(()=>note.value.checked.filter((id:string)=>guide.value?.notebook.self_checks.some((item:{id:string})=>item.id===id)))
+const legacyChecks=computed(()=>props.isProperty?[]:note.value.checked.flatMap((id:string)=>{
+ if(currentChecks.value.includes(id))return []
+ const index=Number(id.startsWith(`${props.stage}:`)?id.slice(props.stage.length+1):0)-1
+ return [localLesson.value?.checks[index]??id]
+}))
 const feedback=computed(()=>history.value.at(-1)?.content.feedback)
 const titles:Record<string,string>={attempt:'我的判断',evidence:'证据与判断的对应关系',reflection:'我的反思与下一步',checked:'学习自查'}
 const historyRound=ref(props.round),pastHistory=ref<any[]>([]),historyError=ref('')
 const selected=computed(()=>guide.value?.materials.find((m:any)=>m.id===materialId.value))
 const normalizedCitations=(items:any[])=>items.map(({id,version,line_from,line_to,relation,reason}:any)=>({id,version,line_from,line_to,relation,reason}))
-const edited=computed(()=>{const last=history.value.at(-1)?.content;if(!last)return false;return ['attempt','evidence','reflection'].some(k=>note.value[k]!==last.answers[k])||JSON.stringify(note.value.checked)!==JSON.stringify(last.answers.checked||[])||JSON.stringify(citations.value)!==JSON.stringify(normalizedCitations(last.citations))})
+const edited=computed(()=>{const last=history.value.at(-1)?.content;if(!last)return false;return ['attempt','evidence','reflection'].some(k=>note.value[k]!==last.answers[k])||JSON.stringify(currentChecks.value)!==JSON.stringify(last.answers.checked||[])||JSON.stringify(citations.value)!==JSON.stringify(normalizedCitations(last.citations))})
 async function request(path:string,method='GET',body?:any){const r=await fetch(`/api/projects/${props.projectId}${path}`,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const value=await r.json();if(!r.ok)throw Error(typeof value.detail==='string'?value.detail:'学习记录操作失败');return value}
 let guideRequest=0
 async function loadGuide(){
@@ -83,7 +91,7 @@ async function link(){
  } finally {linking.value=false}
 }
 function cite(){if(!selected.value||reason.value.trim().length<10)return;citations.value.push({id:selected.value.id,version:selected.value.version,line_from:Number(lineFrom.value),line_to:Number(lineTo.value),relation:relation.value,reason:reason.value.trim()});reason.value=''}
-async function submit(){busy.value=true;error.value='';try{await saveDraft();const value=await request(`/learning/submissions/${props.stage}`,'POST',{...note.value,citations:citations.value});history.value.push(value);message.value='本次答案和批改已保存，可修改后再次提交。'}catch(e:any){error.value=e.message}finally{busy.value=false}}
+async function submit(){busy.value=true;error.value='';try{await saveDraft();const value=await request(`/learning/submissions/${props.stage}`,'POST',{...note.value,checked:currentChecks.value,citations:citations.value});history.value.push(value);message.value='本次答案和批改已保存，可修改后再次提交。'}catch(e:any){error.value=e.message}finally{busy.value=false}}
 async function readHistory(){historyError.value='';try{pastHistory.value=await request(`/learning/submissions/${props.stage}?round=${historyRound.value}`)}catch(e:any){historyError.value=e.message}}
 </script>
 <template>
@@ -122,7 +130,21 @@ async function readHistory(){historyError.value='';try{pastHistory.value=await r
     <article v-if="feedback" class="grading-card learning-feedback"><h4>{{edited?'上次提交参考分':'参考分'}} {{feedback.score}} / {{feedback.maximum}} · 第{{feedback.number}}次提交</h4><p>{{feedback.notice}}</p><section class="question-grades" aria-label="逐题批改结果"><article v-for="q in feedback.questions" :key="q.id"><div><b>{{guide.notebook.sections.find((s:any)=>s.id===q.id)?.title}}：{{q.score}} / {{q.maximum}}</b></div><p>{{q.comment}}</p><el-button v-if="!closed" plain @click="focusQuestion(q.id)">返回修改{{q.id==='attempt'?'问题一':q.id==='evidence'?'问题二':'问题三'}}</el-button></article></section><p v-if="feedback.comparison">前次 {{feedback.comparison.previous_score}} 分，本次 {{feedback.comparison.current_score}} 分；修改项：{{feedback.comparison.changed_fields.map((k:string)=>titles[k]||k).join('、')||'无'}}。{{feedback.comparison.same_rubric?'评价规则版本相同。':'评价规则版本不同，分数不能直接比较。'}}</p><details v-if="feedback.referencePoints.length"><summary>查看案例参考要点</summary><ul><li v-for="point in feedback.referencePoints" :key="point">{{point}}</li></ul></details><details><summary>提交与批改历史</summary><ol><li v-for="entry in history" :key="entry.id">第{{entry.content.feedback.number}}次 · {{entry.content.feedback.score}}分 · {{entry.content.feedback.rubric_version}}<details><summary>查看当时答案</summary><p>{{entry.content.answers.attempt}}</p><p>{{entry.content.answers.evidence}}</p><p>{{entry.content.answers.reflection}}</p></details></li></ol></details></article>
    </details>
    <details class="past-learning"><summary>回看各轮学习记录</summary><label>查看轮次<select v-model.number="historyRound" @change="readHistory"><option v-for="n in round" :value="n" :key="n">第{{n}}轮</option></select></label><el-button @click="readHistory">读取该轮记录</el-button><p v-if="historyError" role="alert">{{historyError}}</p><p v-if="!pastHistory.length">尚未读取记录，或该轮此阶段没有已提交作答。</p><article v-for="entry in pastHistory" :key="entry.id"><h4>第{{entry.content.round}}轮 · 第{{entry.content.feedback.number}}次 · {{entry.content.feedback.score}}分</h4><p>{{entry.content.answers.attempt}}</p><p>{{entry.content.answers.evidence}}</p><p>{{entry.content.answers.reflection}}</p><ul><li v-for="c in entry.content.citations" :key="c.id">{{c.title}} · {{c.version}} · 第{{c.line_from}}—{{c.line_to}}行：{{c.reason}}</li></ul><p>{{entry.content.feedback.notice}}</p></article></details>
-   <details v-if="legacyAttempts.length" class="past-learning"><summary>旧版学习自检记录（只读）</summary><ul><li v-for="entry in legacyAttempts" :key="entry.number">第{{entry.number}}次 · {{entry.score}}分 · {{entry.level}}<p>{{entry.next}}</p></li></ul></details>
+   <details v-if="legacyAttempts.length||legacyChecks.length" class="past-learning">
+    <summary>旧版学习自检记录（只读）</summary>
+    <ul v-if="legacyChecks.length"><li v-for="check in legacyChecks" :key="check">{{check}}</li></ul>
+    <details v-for="entry in legacyAttempts" :key="entry.number">
+     <summary>第{{entry.number}}次 · {{entry.score}}分 · {{entry.level}}</summary>
+     <article v-for="question in entry.questions" :key="question.id"><b>{{question.title}}：{{question.score}} / {{question.maximum}}</b><p>{{question.comment}}</p></article>
+     <ul><li v-for="dimension in entry.dimensions" :key="dimension.name"><b>{{dimension.name}}：{{dimension.score}} / 25</b> {{dimension.comment}}</li></ul>
+     <p>{{entry.next}}</p><p>{{entry.sourceHint}}</p>
+     <ul v-if="entry.referencePoints?.length"><li v-for="point in entry.referencePoints" :key="point">{{point}}</li></ul>
+    </details>
+   </details>
+   <div v-if="!isProperty" class="student-next">
+    <el-button v-if="nextStage" :disabled="props.busy" @click="emit('navigate',nextStage)">预习下一阶段：{{stages[nextStage]}}</el-button>
+    <el-button v-else :disabled="props.busy" @click="emit('navigate','problem-evidence')">带着新问题开始下一轮</el-button>
+   </div>
   </template><p v-else-if="!error" role="status">正在读取本轮学习引导…</p><p v-if="error" role="alert" class="learning-error">{{!guide && error === 'Failed to fetch' ? '未能读取本轮学习引导，请确认 IntentFlow 服务正在运行后重试。' : error}}</p><p v-if="message" role="status">{{message}}</p>
  </section>
  <el-dialog v-model="sampleOpen" title="内置作答样例" width="min(760px,94vw)" class="sample-dialog" append-to-body><template v-if="guide?.notebook"><p class="sample-context">第{{guide.round}}轮 · {{guide.stage_name}}</p><p class="sample-notice">{{guide.notebook.sample_notice}}</p><div class="sample-answer-list"><article v-for="q in guide.notebook.sections" :key="q.id"><h3>{{q.title}}</h3><p>{{guide.notebook.sample[q.id]}}</p></article></div></template><template #footer><el-button type="primary" @click="sampleOpen=false">关闭示例</el-button></template></el-dialog>

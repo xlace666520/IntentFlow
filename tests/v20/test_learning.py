@@ -32,6 +32,15 @@ def test_case_mode_project_loads_builtin_evidence_into_learning_guide(client):
     assert {'访谈记录', '运行日志'} <= {item['title'] for item in result.json()['materials']}
 
 
+def test_generic_guide_does_not_reuse_legacy_positional_check_ids(client):
+    pid = client.post('/api/projects', json={'name': '旧版自查', 'mode': 'blank'}).json()['id']
+    base = f'/api/projects/{pid}/learning'
+    old_id = 'software-change:1'
+    saved = client.put(base + '/software-change', json={'revision': 0, 'content': {'checked': [old_id]}})
+    assert saved.status_code == 200
+    guide = client.get(base + '/guide/software-change').json()
+    assert old_id not in {item['id'] for item in guide['notebook']['self_checks']}
+    assert client.get(base).json()[0]['content']['checked'] == [old_id]
 def test_learning_notes_are_persistent_scoped_and_not_engineering_evidence(client):
     first = client.post('/api/projects', json={'name': '学习项目甲', 'mode': 'blank'}).json()['id']
     second = client.post('/api/projects', json={'name': '学习项目乙', 'mode': 'blank'}).json()['id']

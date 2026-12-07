@@ -42,7 +42,9 @@ def lesson(service,pid,stage):
             "task": prompt["task"], "display_task": prompt["task"], "question": prompt["question"], "inherited": [],
             "materials": [citation_material(item, False) for item in available], "questions": questions,
             "rubric_version": generic["rubric_version"], "rubric": generic["rubric"],
-            "notebook": {"sections": sections, "self_checks": prompt["self_checks"], "sample": prompt["sample"],
+            "notebook": {"sections": sections,
+                         "self_checks": [{**check, "id": f"{generic['rubric_version']}:{check['id']}"}
+                                         for check in prompt["self_checks"]], "sample": prompt["sample"],
                          "sample_notice": "样例采用独立的校园预约情境。请使用自己项目的材料与核对结果。"}}
 
 def history(service,pid,stage,number=None):

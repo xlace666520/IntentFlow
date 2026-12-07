@@ -23,7 +23,7 @@ class NoteContent(BaseModel):
     attempt: str = Field(default='', max_length=10000)
     evidence: str = Field(default='', max_length=10000)
     reflection: str = Field(default='', max_length=10000)
-    checked: list[str] = Field(default_factory=list, max_length=20)
+    checked: list[str] = Field(default_factory=list, max_length=40)
     citations: list[CitationDraft] = Field(default_factory=list,max_length=30)
     assessment: 'GradeAttempt | None' = None
     attempts: list['GradeAttempt'] = Field(default_factory=list, max_length=20)
