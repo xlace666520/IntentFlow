@@ -40,6 +40,17 @@ def install_learning_support(app,factory,data_root,root):
         stage_check(stage)
         from intentflow_core.learning_support import lesson
         return operation(pid,lambda svc:lesson(svc,pid,stage))
+    @router.get('/learning/materials/{material_id}')
+    def learning_material(pid: str, material_id: str):
+        from intentflow_core.learning_support import materials
+
+        def read(svc):
+            item = next((item for item in materials(svc, pid) if item.id == material_id), None)
+            if item is None:
+                raise HTTPException(404, '当前项目或轮次没有这份材料')
+            return {"title": item.title, "lines": str(item.data.get("content", "")).splitlines()}
+
+        return operation(pid, read)
     @router.get('/learning/submissions/{stage}')
     def submissions(pid:str,stage:str,round:int|None=None):
         stage_check(stage)

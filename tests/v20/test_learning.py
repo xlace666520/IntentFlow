@@ -41,6 +41,20 @@ def test_generic_guide_does_not_reuse_legacy_positional_check_ids(client):
     guide = client.get(base + '/guide/software-change').json()
     assert old_id not in {item['id'] for item in guide['notebook']['self_checks']}
     assert client.get(base).json()[0]['content']['checked'] == [old_id]
+
+
+def test_learning_material_reader_preserves_lines_beyond_preview_and_project_scope(client):
+    pid = client.post('/api/projects', json={'name': '长材料', 'mode': 'blank'}).json()['id']
+    other = client.post('/api/projects', json={'name': '其他项目', 'mode': 'blank'}).json()['id']
+    evidence = client.post(f'/api/projects/{pid}/evidence', json={'title': '观察', 'type': 'Interview',
+                           'content': '长' * 730 + '\r\n后续可引用的一行'}).json()
+    path = f'/learning/materials/{evidence["id"]}'
+    result = client.get(f'/api/projects/{pid}{path}')
+    assert result.status_code == 200
+    assert result.json()['lines'][1] == '后续可引用的一行'
+    assert client.get(f'/api/projects/{other}{path}').status_code == 404
+
+
 def test_learning_notes_are_persistent_scoped_and_not_engineering_evidence(client):
     first = client.post('/api/projects', json={'name': '学习项目甲', 'mode': 'blank'}).json()['id']
     second = client.post('/api/projects', json={'name': '学习项目乙', 'mode': 'blank'}).json()['id']
