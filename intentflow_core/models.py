@@ -325,6 +325,8 @@ def database(url, *, allow_migration=False):
         with engine.begin() as connection:
             Base.metadata.create_all(connection)
             _migrate(connection)
+            connection.execute(text("CREATE INDEX IF NOT EXISTS ix_engineering_drafts_project_kind_created "
+                                    "ON engineering_drafts (project_id, kind, created_at)"))
     except DatabaseMigrationRequired:
         engine.dispose()
         raise
