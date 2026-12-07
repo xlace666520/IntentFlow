@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import {computed,nextTick,onMounted,ref} from 'vue'
-const props=defineProps<{projectId:string;stage:string;round:number;closed:boolean}>()
+import {computed,nextTick,onMounted,ref,watch} from 'vue'
+const props=defineProps<{projectId:string;stage:string;round:number;closed:boolean;contractHash?:string}>()
 const emit=defineEmits<{(e:'material',id:string):void}>()
 const panel=ref<HTMLElement>(),guide=ref<any>(null),history=ref<any[]>([]),revision=ref(0),busy=ref(false),error=ref(''),message=ref(''),sampleOpen=ref(false)
 const note=ref<Record<string,any>>({attempt:'',evidence:'',reflection:'',checked:[] as string[]})
@@ -13,6 +13,18 @@ const selected=computed(()=>guide.value?.materials.find((m:any)=>m.id===material
 const normalizedCitations=(items:any[])=>items.map(({id,version,line_from,line_to,relation,reason}:any)=>({id,version,line_from,line_to,relation,reason}))
 const edited=computed(()=>{const last=history.value.at(-1)?.content;if(!last)return false;return ['attempt','evidence','reflection'].some(k=>note.value[k]!==last.answers[k])||JSON.stringify(note.value.checked)!==JSON.stringify(last.answers.checked||[])||JSON.stringify(citations.value)!==JSON.stringify(normalizedCitations(last.citations))})
 async function request(path:string,method='GET',body?:any){const r=await fetch(`/api/projects/${props.projectId}${path}`,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const value=await r.json();if(!r.ok)throw Error(typeof value.detail==='string'?value.detail:'学习记录操作失败');return value}
+watch(()=>props.contractHash,async (_,__,onCleanup)=>{
+ let stale=false
+ onCleanup(()=>{stale=true})
+ try {
+  const updated=await request(`/learning/guide/${props.stage}`)
+  if(stale)return
+  guide.value=updated
+  if(!updated.materials.some((material:any)=>material.id===materialId.value))materialId.value=updated.materials[0]?.id||''
+ } catch (cause) {
+  if(!stale)error.value=cause instanceof Error?cause.message:'学习引导刷新失败'
+ }
+})
 function grow(event:Event){resize(event.target as HTMLTextAreaElement)}
 function resize(el:HTMLTextAreaElement){el.style.height='auto';el.style.height=Math.max(112,el.scrollHeight+2)+'px'}
 function focusQuestion(id:string){const el=document.getElementById(`answer-${props.projectId}-${props.stage}-${id}`);el?.focus();el?.scrollIntoView({block:'center',behavior:'smooth'})}
@@ -25,7 +37,7 @@ async function readHistory(){historyError.value='';try{pastHistory.value=await r
 </script>
 <template>
  <section ref="panel" class="property-card teaching-learning student-coach" aria-label="本轮学习引导与评分">
-  <template v-if="guide?.notebook"><h3>{{guide.question}}</h3><p><b>本轮任务：</b>{{guide.task}}</p><p><b>继承能力：</b>{{guide.inherited.join('；')}}</p>
+  <template v-if="guide?.notebook"><h3>{{guide.question}}</h3><p><b>本轮任务：</b>{{guide.display_task}}</p><p><b>继承能力：</b>{{guide.inherited.join('；')}}</p>
    <details class="reading-guide" open><summary>先阅读这些材料</summary><ol><li v-for="m in guide.materials" :key="m.id"><button class="material-link" @click="emit('material',m.id)">{{m.title}}</button><small> · {{m.version}}</small></li></ol></details>
    <details class="student-notebook learning-answer" :open="!closed"><summary>主观题作答与批改</summary>
     <fieldset :disabled="closed||busy" class="learning-questions"><legend>建议先独立作答；需要参考时可查看内置样例</legend>
