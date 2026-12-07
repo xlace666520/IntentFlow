@@ -1,5 +1,8 @@
 """Configurable provider registry."""
+from urllib.parse import urlsplit
+
 from .openai_compatible import OpenAICompatibleProvider
+from .secrets import SecretStore
 
 SILICONFLOW = {
     "id": "siliconflow",
@@ -18,19 +21,81 @@ BIGMODEL = {
     "default_model": "glm-4-flash-250414",
 }
 
-PROVIDERS = {"bigmodel": BIGMODEL, "siliconflow": SILICONFLOW}
+OPENAI_COMPATIBLE = {
+    "id": "openai_compatible",
+    "name": "自定义 OpenAI 兼容服务",
+    "endpoint": "",
+    "models": ["deepseek-chat", "qwen2.5-coder:7b", "gpt-4o-mini"],
+    "default_model": "deepseek-chat",
+    "custom_endpoint": True,
+    "optional_api_key_on_loopback": True,
+}
+
+PROVIDERS = {provider["id"]: provider for provider in (BIGMODEL, SILICONFLOW, OPENAI_COMPATIBLE)}
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 def public_catalog():
     return [{key: value for key, value in provider.items() if key != "endpoint"}
-            for provider in (BIGMODEL, SILICONFLOW)]
+            for provider in PROVIDERS.values()]
+
+
+def validate_endpoint(provider_id, custom_endpoint=""):
+    if provider_id not in PROVIDERS:
+        raise ValueError("不支持此智能辅助服务商")
+    if provider_id != OPENAI_COMPATIBLE["id"]:
+        return PROVIDERS[provider_id]["endpoint"]
+    if any(ord(char) < 32 or ord(char) == 127 or char == "\\" for char in custom_endpoint):
+        raise ValueError("服务地址包含无效字符")
+    try:
+        endpoint = urlsplit(custom_endpoint.strip())
+        port = endpoint.port
+    except ValueError:
+        raise ValueError("服务地址格式无效") from None
+    if (endpoint.scheme not in {"http", "https"} or not endpoint.hostname
+            or any(char.isspace() for char in endpoint.netloc) or port == 0
+            or endpoint.username is not None or endpoint.password is not None
+            or endpoint.query or endpoint.fragment):
+        raise ValueError("请输入有效的 HTTP 或 HTTPS 服务地址，地址中不能包含凭据、查询参数或片段")
+    path = endpoint.path.rstrip("/")
+    if path.endswith("/v1"):
+        path += "/chat/completions"
+        return endpoint._replace(path=path).geturl()
+    return endpoint.geturl()
+
+
+def validate_api_key(provider_id, endpoint, api_key):
+    key = api_key.strip()
+    if any(ord(char) < 32 or ord(char) == 127 for char in key):
+        raise ValueError("接口密钥包含无效字符")
+    if not key and not (provider_id == OPENAI_COMPATIBLE["id"] and urlsplit(endpoint).hostname in LOOPBACK_HOSTS):
+        raise ValueError("请填写接口密钥")
+    return key
+
+
+def validate_model(model):
+    model = str(model).strip()
+    if not model or len(model) > 200:
+        raise ValueError("A configurable model_id is required")
+    return model
+
+
+def build_project_ai_details(ai, data_root):
+    if not ai or not ai.get("enabled"):
+        return {"enabled": False}
+    provider_id = ai.get("provider", "bigmodel")
+    endpoint = validate_endpoint(provider_id, ai.get("endpoint", ""))
+    model = validate_model(ai.get("model", ""))
+    key = validate_api_key(provider_id, endpoint, ai.get("api_key", ""))
+    store = SecretStore(data_root / ".intentflow-secrets") if key else None
+    ref = store.put(key) if store else None
+    return {"enabled": True, "provider": provider_id, "model": model,
+            "endpoint": endpoint if provider_id == OPENAI_COMPATIBLE["id"] else "",
+            "credential_ref": ref, "masked": store.masked(ref) if store else ""}
 
 def create_provider(config, secret_store, client=None):
     provider_id = config.get("provider")
-    if provider_id not in PROVIDERS:
-        raise ValueError("Unsupported AI provider")
-    provider = PROVIDERS[provider_id]
-    model = str(config.get("model", "")).strip()
-    if not model or len(model) > 200:
-        raise ValueError("A configurable model_id is required")
-    key = secret_store.get(config.get("credential_ref"))
-    return OpenAICompatibleProvider(provider_id, provider["endpoint"], model, key, client)
+    endpoint = validate_endpoint(provider_id, config.get("endpoint", ""))
+    model = validate_model(config.get("model", ""))
+    ref = config.get("credential_ref")
+    key = validate_api_key(provider_id, endpoint, secret_store.get(ref) if ref else "")
+    return OpenAICompatibleProvider(provider_id, endpoint, model, key, client)

@@ -23,13 +23,14 @@ class OpenAICompatibleProvider(SuggestionProvider):
         self.client = client or httpx.Client(timeout=60)
 
     def _request(self, messages, max_tokens=3000):
-        response = self.client.post(
-            self.endpoint,
-            headers={"Authorization": "Bearer " + self._key, "Content-Type": "application/json"},
-            json={"model": self.identity.model, "messages": messages, "stream": False,
-                  "temperature": 0.2, "max_tokens": max_tokens,
-                  "response_format": {"type": "json_object"}},
-        )
+        headers = {"Authorization": "Bearer " + self._key} if self._key else {}
+        body = {"model": self.identity.model, "messages": messages, "stream": False,
+                "temperature": 0.2, "max_tokens": max_tokens,
+                "response_format": {"type": "json_object"}}
+        response = self.client.post(self.endpoint, headers=headers, json=body, follow_redirects=False)
+        if response.status_code == 400:
+            body.pop("response_format")
+            response = self.client.post(self.endpoint, headers=headers, json=body, follow_redirects=False)
         response.raise_for_status()
         payload = response.json()
         try:

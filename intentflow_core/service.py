@@ -8,6 +8,7 @@ from intentflow_core.models import ArtifactScope, Project, Artifact, SkillRun, A
 from intentflow_core.rules import target_passed
 from adapters.git import repository, clone_repository, context, commit, git, verify
 from adapters.llm import SecretStore, create_provider
+from adapters.llm.providers import build_project_ai_details
 from skill_runtime import load, validate
 from intentflow_core.projects import import_manifest
 from intentflow_core.workflow.input_builder import build
@@ -198,19 +199,7 @@ class Service:
                 imported_materials.append({"title": "规划上下文", "type": "Document", "content": manifest.planning_context})
         elif mode != "blank":
             raise ValueError("Unknown project mode")
-        if ai and ai.get("enabled"):
-            store = SecretStore(self.data_root / ".intentflow-secrets")
-            ref = store.put(ai.get("api_key", ""))
-            model = str(ai.get("model", "")).strip()
-            if not model or len(model) > 200:
-                raise ValueError("A configurable model_id is required")
-            provider_id = str(ai.get("provider", "bigmodel"))
-            if provider_id not in {"bigmodel", "siliconflow"}:
-                raise ValueError("不支持此智能辅助服务商")
-            details["ai"] = {"enabled": True, "provider": provider_id, "model": model,
-                             "credential_ref": ref, "masked": store.masked(ref)}
-        else:
-            details["ai"] = {"enabled": False}
+        details["ai"] = build_project_ai_details(ai, self.data_root)
         p = Project(name=name, description=description, repository=repo, source_type=source_type, details=details)
         self.s.add(p)
         self.s.flush()

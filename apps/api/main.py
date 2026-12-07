@@ -16,7 +16,7 @@ from intentflow_core.service import Service, SINGLETON_FORMAL_KINDS
 from skill_runtime import catalog
 from adapters.llm import public_catalog
 from adapters.llm.openai_compatible import OpenAICompatibleProvider
-from adapters.llm.providers import PROVIDERS
+from adapters.llm.providers import validate_api_key, validate_endpoint, validate_model
 from intentflow_core.versioning import VersionConflict, Versioning
 from apps.api.engineering import install_engineering
 from intentflow_core.release import VERSION, RELEASE_STAGE
@@ -38,8 +38,9 @@ class NewProject(Strict):
     raw_materials: list = []
     manifest_path: str = ""
     ai_enabled: bool = False
-    ai_provider: Literal["bigmodel", "siliconflow"] = "bigmodel"
+    ai_provider: Literal["bigmodel", "siliconflow", "openai_compatible"] = "bigmodel"
     ai_model: str = "glm-4-flash-250414"
+    ai_endpoint: str = ""
     api_key: SecretStr | None = None
     iteration_count: int = Field(default=4, ge=4, le=8)
     iteration_length_weeks: int = Field(default=2, ge=1, le=4)
@@ -71,9 +72,10 @@ class WorkflowRunInput(Strict):
     mode: Literal["manual", "llm"] | None = None
 
 class AITestInput(Strict):
-    provider: Literal["bigmodel", "siliconflow"] = "bigmodel"
+    provider: Literal["bigmodel", "siliconflow", "openai_compatible"] = "bigmodel"
     model: str = Field(min_length=1, max_length=200)
-    api_key: SecretStr
+    endpoint: str = ""
+    api_key: SecretStr = SecretStr("")
 
 class ReviewInput(Strict):
     decision: Literal["accept", "reject"]
@@ -249,9 +251,9 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
 
     @app.post("/api/ai/test")
     def test_ai(body: AITestInput):
-        provider_config = PROVIDERS[body.provider]
-        provider = OpenAICompatibleProvider(body.provider, provider_config["endpoint"], body.model,
-                                            body.api_key.get_secret_value(), provider_client)
+        endpoint = validate_endpoint(body.provider, body.endpoint)
+        key = validate_api_key(body.provider, endpoint, body.api_key.get_secret_value())
+        provider = OpenAICompatibleProvider(body.provider, endpoint, validate_model(body.model), key, provider_client)
         return provider.test_connection()
 
     @app.get("/api/skills")
@@ -264,7 +266,7 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
 
     @app.post("/api/projects", status_code=201)
     def add_project(body: NewProject):
-        ai = {"enabled": body.ai_enabled, "provider": body.ai_provider, "model": body.ai_model,
+        ai = {"enabled": body.ai_enabled, "provider": body.ai_provider, "model": body.ai_model, "endpoint": body.ai_endpoint,
               "api_key": body.api_key.get_secret_value() if body.api_key else ""}
         return operation(lambda svc: serialize(svc.create_project(body.name, body.description, body.mode,
             body.repository, branch=body.branch, base_commit=body.base_commit,

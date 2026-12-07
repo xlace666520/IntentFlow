@@ -12,7 +12,7 @@ class SecretStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def put(self, value):
-        if not isinstance(value, str) or len(value.strip()) < 8:
+        if not isinstance(value, str) or not value.strip():
             raise ValueError("API key is required")
         ref = str(uuid.uuid4())
         path = self.root / (ref + ".key")
