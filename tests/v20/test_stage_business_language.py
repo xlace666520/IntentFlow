@@ -36,6 +36,8 @@ def test_switching_decision_option_immediately_updates_guide_task(decision_case)
     previous = client.get(path).json()
     for option, phrase, focus in (("B", "改约记录", "改约"), ("C", "逾期人工复核", "逾期")):
         candidate = preview(client, pid, option).json()
+        assert phrase in candidate["display_task"]
+        assert "set_contact" not in candidate["display_task"]
         apply(client, pid, candidate, key=f"apply-{option}")
         current = client.get(path).json()
         assert current["contract_hash"] == candidate["contract"]["contract_hash"]

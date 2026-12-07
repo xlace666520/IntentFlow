@@ -101,8 +101,10 @@ def install_property_case(app, factory, data_root, root):
     @router.post('/decisions/preview',status_code=201)
     def decision_preview(pid: str,body: DecisionPreview):
         from intentflow_core.decisions import preview
-        return operation(pid,lambda svc,v:preview(svc,pid,body.option_id,body.reason,
+        from intentflow_core.stage_tasks import property_tasks
+        result = operation(pid,lambda svc,v:preview(svc,pid,body.option_id,body.reason,
             [r.model_dump() for r in body.evidence_refs],body.expected_basis))
+        return {**result, "display_task": property_tasks(3, body.option_id)["business_task"]}
 
     @router.post('/decisions/{preview_id}/apply',status_code=201)
     def decision_apply(pid: str,preview_id: str,body: DecisionApply):
