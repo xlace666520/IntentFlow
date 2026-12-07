@@ -1,6 +1,37 @@
 from tests.v20.test_foundation import client
 
 
+def test_blank_project_supports_server_learning_guide_and_evidence_line_citation(client):
+    pid = client.post('/api/projects', json={'name': '通用引导', 'mode': 'blank'}).json()['id']
+    base = f'/api/projects/{pid}'
+    evidence = client.post(base + '/evidence', json={'title': '访谈', 'type': 'Interview',
+                                                    'content': '角色\n预约\n确认\n取消\n结束'}).json()
+    result = client.get(base + '/learning/guide/problem-evidence')
+    assert result.status_code == 200, result.text
+    guide = result.json()
+    assert guide['rubric_version'] == 'generic-se-evidence-1'
+    item = next(item for item in guide['materials'] if item['id'] == evidence['id'])
+    assert item['version'] == 'user-evidence-1'
+    path = base + '/learning/submissions/problem-evidence'
+    citation = {'id': item['id'], 'version': item['version'], 'line_from': 2, 'line_to': 3,
+                'relation': 'SUPPORTS', 'reason': '材料中的动作支持对主要工作流程的判断。'}
+    body = {'attempt': '先核对访谈所述的预约和确认。', 'reflection': '需要核对实际记录。'}
+    submitted = client.post(path, json={**body, 'citations': [citation]})
+    assert submitted.status_code == 201, submitted.text
+    saved = submitted.json()
+    assert saved['content']['citations'][0]['excerpt'] == '预约\n确认'
+    assert client.post(path, json={**body, 'citations': [{**citation, 'line_to': 6}]}).status_code == 400
+    assert client.get(path).json() == [saved]
+
+
+def test_case_mode_project_loads_builtin_evidence_into_learning_guide(client):
+    pid = client.post('/api/projects', json={'name': '示例引导', 'mode': 'case'}).json()['id']
+    path = f'/api/projects/{pid}/learning/guide/problem-evidence'
+    result = client.get(path)
+    assert result.status_code == 200, result.text
+    assert {'访谈记录', '运行日志'} <= {item['title'] for item in result.json()['materials']}
+
+
 def test_learning_notes_are_persistent_scoped_and_not_engineering_evidence(client):
     first = client.post('/api/projects', json={'name': '学习项目甲', 'mode': 'blank'}).json()['id']
     second = client.post('/api/projects', json={'name': '学习项目乙', 'mode': 'blank'}).json()['id']

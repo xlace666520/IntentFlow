@@ -19,8 +19,8 @@ def install_learning_support(app,factory,data_root,root):
     class Citation(Strict):
         id:str
         version:str
-        line_from:int=Field(ge=1)
-        line_to:int=Field(ge=1)
+        line_from:int=Field(ge=1,strict=True)
+        line_to:int=Field(ge=1,strict=True)
         relation:Literal["SUPPORTS","CONFLICTS","LIMITS"]
         reason:str=Field(min_length=10,max_length=3000)
     class Submission(Strict):
