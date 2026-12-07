@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,ref,watch,nextTick} from 'vue'
+import {version as appVersion} from '../package.json'
 import {ElMessage,ElMessageBox} from 'element-plus'
 import {readApiResponse} from './apiResponse'
 import {decodeField,needsValue,editableFields,restoreFields,supplementFields,undoSupplement,commandErrors} from './forms'
@@ -357,7 +358,7 @@ onMounted(()=>{
    </div>
   </section>
   <button class="sidebar-help" @click="guideOpen=true">学习与操作指南</button>
-  <div class="sidebar-footer"><span class="dot"></span> 学习、实践与复盘<br><small>IntentFlow · 3.3.1</small></div>
+  <div class="sidebar-footer"><span class="dot"></span> 学习、实践与复盘<br><small>IntentFlow · {{ appVersion }}</small></div>
   <div class="collapsed-sidebar-actions">
    <span :title="project?.name||'尚未选择项目'">{{project?'当前项目':'未选项目'}}</span>
    <button type="button" aria-label="展开侧栏并选择项目" title="展开侧栏并选择项目" @click="expandSidebar(true)">项目</button>
