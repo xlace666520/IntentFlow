@@ -77,3 +77,7 @@ specs/
 # Local task records and disposable verification data
 .superpowers/
 tmp/
+
+# Local design references and agent skills
+/A_design_reference/
+/.agents/
