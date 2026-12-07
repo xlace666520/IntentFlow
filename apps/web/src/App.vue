@@ -65,7 +65,26 @@ const draftRevision=ref(0),reviewValidation=ref<any[]>([]),showCompleted=ref(fal
 const stageCompleted=computed(()=>definition.value?.status==='completed')
 const completedStageArtifacts=computed(()=>artifacts.value.filter(a=>a.workflow_step===activeStep.value&&a.current_iteration!==false&&a.current_result!==false))
 const reviewSourcePanel=ref<HTMLElement|null>(null)
-const finalRef=ref(''),aiTest=ref(''),projectDescription=ref(''),createForm=ref({name:'',description:'',mode:'property',repository:'',branch:'',base_commit:'',problem_statement:'',raw_materials:'',manifest_path:'',iteration_count:4,iteration_length_weeks:2,iteration_goals:[...propertyIterationGoals],ai_enabled:false,ai_provider:'bigmodel',ai_model:'glm-4-flash-250414',api_key:''})
+const finalRef=ref(''),aiTest=ref(''),projectDescription=ref(''),createForm=ref({name:'',description:'',mode:'property',repository:'',branch:'',base_commit:'',problem_statement:'',raw_materials:'',manifest_path:'',iteration_count:4,iteration_length_weeks:2,iteration_goals:[...propertyIterationGoals],ai_enabled:false,ai_provider:'bigmodel',ai_model:'',ai_endpoint:'',api_key:''})
+type AIProvider = {id:string;name:string;models:string[];default_model:string;custom_endpoint?:boolean;optional_api_key_on_loopback?:boolean}
+const aiProviders=ref<AIProvider[]>([])
+const selectedAIProvider=computed(()=>aiProviders.value.find(provider=>provider.id===createForm.value.ai_provider))
+const canUseAnonymousAI=computed(()=>{
+ if(!selectedAIProvider.value?.optional_api_key_on_loopback)return false
+ try {
+  const endpoint=new URL(createForm.value.ai_endpoint)
+  return ['http:','https:'].includes(endpoint.protocol)&&['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname)
+ } catch {return false}
+})
+const canUseAI=computed(()=>Boolean(selectedAIProvider.value&&createForm.value.ai_model.trim()
+ &&(!selectedAIProvider.value.custom_endpoint||createForm.value.ai_endpoint.trim())
+ &&(canUseAnonymousAI.value||createForm.value.api_key.trim())))
+function changeAIProvider(){
+ createForm.value.ai_model=selectedAIProvider.value?.default_model||''
+ createForm.value.ai_endpoint=''
+ createForm.value.api_key=''
+}
+watch(()=>[createForm.value.ai_provider,createForm.value.ai_model,createForm.value.ai_endpoint,createForm.value.api_key],()=>{aiTest.value=''})
 const evidenceForm=ref({title:'',type:'User Feedback',content:''}),runtimeForm=ref({title:'',verification_id:'',content:'',metrics:'{}'})
 watch(evidenceForm,value=>{if(projectId.value)writeSession(`evidence:${projectId.value}`,value)},{deep:true,flush:'sync'})
 watch(runtimeForm,value=>{if(projectId.value)writeSession(`runtime:${projectId.value}`,value)},{deep:true,flush:'sync'})
@@ -178,7 +197,7 @@ function projectLabel(p:any){return `${p.name}，${p.details?.v2_case?'教学案
 function onModeChange(mode:string){if(['case','property'].includes(mode)&&!createForm.value.name.trim()){createForm.value.name=mode==='property'?'我的物业管理实践':'校园报名旧示例';createForm.value.description=mode==='property'?'完成居民提交、客服受理派单、维修处理和居民确认的最小可用版本。':'跟随页面引导完成四轮敏捷迭代'}if(['case','property'].includes(mode)){createForm.value.iteration_count=4;createForm.value.iteration_length_weeks=2;createForm.value.iteration_goals=mode==='property'?[...propertyIterationGoals]:iterationGoals(4)}}
 function resizeIterationGoals(){createForm.value.iteration_goals=iterationGoals(createForm.value.iteration_count,createForm.value.iteration_goals)}
 async function createProject(){await act(async()=>{const body={...createForm.value,base_commit:createForm.value.base_commit||'HEAD',raw_materials:createForm.value.raw_materials.split(/\r?\n/).map(item=>item.trim()).filter(Boolean)};const p=await api('/projects','POST',body);projectId.value=p.id;activeStep.value='project-context';creating.value=false;await refresh();ElMessage.success('项目已创建，请先核对项目背景')})}
-async function testAI(){await act(async()=>{const r=await api('/ai/test','POST',{provider:createForm.value.ai_provider,model:createForm.value.ai_model,api_key:createForm.value.api_key});aiTest.value=`连接成功：${r.model}`})}
+async function testAI(){await act(async()=>{const r=await api('/ai/test','POST',{provider:createForm.value.ai_provider,model:createForm.value.ai_model,endpoint:createForm.value.ai_endpoint,api_key:createForm.value.api_key});aiTest.value=`连接成功：${r.model}`})}
 function openEvidence(){evidenceOpen.value=true}
 function openRuntime(){runtimeForm.value.verification_id=runtimeForm.value.verification_id||latest('Verification')?.id||'';runtimeOpen.value=true}
 async function saveEvidence(){await act(async()=>{await api(`/projects/${projectId.value}/evidence`,'POST',evidenceForm.value);removeSession(`evidence:${projectId.value}`);evidenceForm.value={title:'',type:'User Feedback',content:''};evidenceOpen.value=false;await refresh()})}
@@ -252,6 +271,7 @@ const actionLabel=computed(()=>({"project-context":"开始项目理解","problem
 onMounted(()=>{
  document.documentElement.classList.add('if-home-first')
  window.setTimeout(()=>document.documentElement.classList.remove('if-home-first'),600)
+ void api('/ai/providers').then(providers=>{aiProviders.value=providers;changeAIProvider()}).catch(()=>{aiTest.value='智能辅助服务商列表加载失败，请刷新后重试。'})
  void act(async()=>{
   sidebarCollapsed.value=readSidebarCollapsed(browserStorage())
   skills.value=await api('/skills');await refresh()
@@ -434,9 +454,21 @@ onMounted(()=>{
   <el-alert v-if="['case','property'].includes(createForm.mode)" title="示例固定为 4 轮，每轮 2 周；创建后可在工作台查看完整路线。" type="info" :closable="false"/>
   <div v-else class="form-two"><el-form-item label="计划迭代轮数（至少 4 轮）"><el-select v-model="createForm.iteration_count" @change="resizeIterationGoals"><el-option v-for="n in [4,5,6,7,8]" :key="n" :value="n" :label="`${n} 轮`"/></el-select></el-form-item><el-form-item label="每轮周期"><el-select v-model="createForm.iteration_length_weeks"><el-option v-for="n in [1,2,3,4]" :key="n" :value="n" :label="`${n} 周`"/></el-select></el-form-item></div>
   <div class="iteration-editor" aria-label="迭代目标"><article v-for="(goal,index) in createForm.iteration_goals" :key="index"><span>第 {{index+1}} 轮</span><b>{{iterationTitle(index)}}</b><el-input v-if="!['case','property'].includes(createForm.mode)" v-model="createForm.iteration_goals[index]" :aria-label="`第 ${index+1} 轮目标`" placeholder="用一句话说明本轮要验证或交付什么"/><p v-else>{{goal}}</p></article></div>
-  <h3 class="project-form-section">智能辅助（可选）</h3><p v-if="createForm.mode==='property'" class="demo-mode-note">启用后会调用真实模型生成分析候选；案例材料与工单为模拟数据，正式结论仍需人工确认。</p><el-switch v-model="createForm.ai_enabled" active-text="使用智能辅助" inactive-text="使用手工模式"/><template v-if="createForm.ai_enabled"><el-alert title="启用后请先测试连接。密钥仅保存在本机独立密钥目录中。" type="info" :closable="false"/><div class="form-two"><el-form-item label="模型"><el-select v-model="createForm.ai_model"><el-option value="glm-4-flash-250414" label="智谱轻量模型"/><el-option value="glm-4-flashx-250414" label="智谱增强轻量模型"/></el-select></el-form-item><el-form-item label="智谱接口密钥"><el-input v-model="createForm.api_key" type="password" show-password/></el-form-item></div><el-button :disabled="!createForm.api_key.trim()" @click="testAI">测试连接</el-button><span class="success-text">{{aiTest}}</span></template>
+  <h3 class="project-form-section">智能辅助（可选）</h3>
+  <p v-if="createForm.mode==='property'" class="demo-mode-note">启用后会调用真实模型生成分析候选；案例材料与工单为模拟数据，正式结论仍需人工确认。</p>
+  <el-switch v-model="createForm.ai_enabled" active-text="使用智能辅助" inactive-text="使用手工模式"/>
+  <template v-if="createForm.ai_enabled">
+   <el-alert title="启用后请先测试连接。密钥仅保存在本机独立密钥目录中。" type="info" :closable="false"/>
+   <div class="form-two">
+    <el-form-item label="服务商"><el-select v-model="createForm.ai_provider" :disabled="busy" @change="changeAIProvider"><el-option v-for="provider in aiProviders" :key="provider.id" :value="provider.id" :label="provider.name"/></el-select></el-form-item>
+    <el-form-item label="模型"><el-select v-model="createForm.ai_model" :disabled="busy" filterable allow-create default-first-option><el-option v-for="model in selectedAIProvider?.models" :key="model" :value="model" :label="model"/></el-select></el-form-item>
+    <el-form-item v-if="selectedAIProvider?.custom_endpoint" label="服务地址"><el-input v-model="createForm.ai_endpoint" :disabled="busy" placeholder="http://localhost:11434/v1"/></el-form-item>
+    <el-form-item :label="createForm.ai_provider==='bigmodel'?'智谱接口密钥':canUseAnonymousAI?'接口密钥（选填）':'接口密钥'"><el-input v-model="createForm.api_key" :disabled="busy" type="password" show-password/></el-form-item>
+   </div>
+   <el-button :disabled="busy||!canUseAI" @click="testAI">测试连接</el-button><span class="success-text">{{aiTest}}</span>
+  </template>
  </el-form>
- <template #footer><el-button :disabled="busy" @click="creating=false">取消</el-button><el-button type="primary" :loading="busy" :disabled="busy||!createForm.name.trim()||(createForm.mode==='property'&&!createForm.description.trim())||(createForm.ai_enabled&&!createForm.api_key.trim())" @click="createProject">创建并进入第 1 轮</el-button></template>
+ <template #footer><el-button :disabled="busy" @click="creating=false">取消</el-button><el-button type="primary" :loading="busy" :disabled="busy||!createForm.name.trim()||(createForm.mode==='property'&&!createForm.description.trim())||(createForm.ai_enabled&&!canUseAI)" @click="createProject">创建并进入第 1 轮</el-button></template>
 </el-dialog>
 <el-dialog v-model="reviewOpen" :title="'确认'+(skill?.name||'分析结果')" width="min(1180px,96vw)" class="review-dialog" :close-on-click-modal="false" :before-close="reviewClose" :show-close="!busy" :close-on-press-escape="!busy">
  <el-alert v-if="!isProperty" :title="run?.inputs?.draft_source?run.inputs.draft_source:candidate?'请检查或修改候选内容。':'请填写并确认下面的内容。'" type="info" :closable="false" show-icon/>
