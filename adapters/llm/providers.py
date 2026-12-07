@@ -79,18 +79,23 @@ def validate_model(model):
     return model
 
 
-def build_project_ai_details(ai, data_root):
+def project_ai_settings(ai):
     if not ai or not ai.get("enabled"):
-        return {"enabled": False}
+        return {"enabled": False}, ""
     provider_id = ai.get("provider", "bigmodel")
     endpoint = validate_endpoint(provider_id, ai.get("endpoint", ""))
     model = validate_model(ai.get("model", ""))
     key = validate_api_key(provider_id, endpoint, ai.get("api_key", ""))
+    return {"enabled": True, "provider": provider_id, "model": model,
+            "endpoint": endpoint if provider_id == OPENAI_COMPATIBLE["id"] else ""}, key
+
+
+def build_project_ai_details(settings, key, data_root):
+    if not settings["enabled"]:
+        return settings
     store = SecretStore(data_root / ".intentflow-secrets") if key else None
     ref = store.put(key) if store else None
-    return {"enabled": True, "provider": provider_id, "model": model,
-            "endpoint": endpoint if provider_id == OPENAI_COMPATIBLE["id"] else "",
-            "credential_ref": ref, "masked": store.masked(ref) if store else ""}
+    return {**settings, "credential_ref": ref, "masked": store.masked(ref) if store else ""}
 
 def create_provider(config, secret_store, client=None):
     provider_id = config.get("provider")

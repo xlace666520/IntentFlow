@@ -8,7 +8,7 @@ from intentflow_core.models import ArtifactScope, Project, Artifact, SkillRun, A
 from intentflow_core.rules import target_passed
 from adapters.git import repository, clone_repository, context, commit, git, verify
 from adapters.llm import SecretStore, create_provider
-from adapters.llm.providers import build_project_ai_details
+from adapters.llm.providers import build_project_ai_details, project_ai_settings
 from skill_runtime import load, validate
 from intentflow_core.projects import import_manifest
 from intentflow_core.workflow.input_builder import build
@@ -143,6 +143,7 @@ class Service:
         if mode == "property":
             from intentflow_core.property_case import create_property
             return create_property(self, name, description, ai, agile)
+        ai_settings, api_key = project_ai_settings(ai)
         repo = ""
         details = {"agile": agile}
         source_type = "benchmark" if mode == "case" else mode
@@ -199,7 +200,7 @@ class Service:
                 imported_materials.append({"title": "规划上下文", "type": "Document", "content": manifest.planning_context})
         elif mode != "blank":
             raise ValueError("Unknown project mode")
-        details["ai"] = build_project_ai_details(ai, self.data_root)
+        details["ai"] = build_project_ai_details(ai_settings, api_key, self.data_root)
         p = Project(name=name, description=description, repository=repo, source_type=source_type, details=details)
         self.s.add(p)
         self.s.flush()

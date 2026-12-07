@@ -76,3 +76,14 @@ def test_both_project_types_accept_both_providers(api, mode, provider):
     assert response.status_code == 201, response.text
     assert response.json()["details"]["ai"]["provider"] == provider
     assert "test-only-key" not in response.text
+
+
+def test_invalid_provider_settings_do_not_prepare_a_case_repository(api, tmp_path):
+    client, _ = api
+    response = client.post("/api/projects", json={
+        "name": "无效模型配置", "mode": "case", "ai_enabled": True, "ai_provider": CUSTOM,
+        "ai_model": "model", "ai_endpoint": "file:///tmp/model", "api_key": "test-only-key",
+    })
+    assert response.status_code == 400
+    assert not list((tmp_path / "repositories").glob("*"))
+    assert not list((tmp_path / ".intentflow-secrets").glob("*.key"))
