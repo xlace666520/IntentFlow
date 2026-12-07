@@ -16,12 +16,10 @@ import {formatDateTime,stageGuidance} from './presentation'
 import NumberEntries from './NumberEntries.vue'
 import MarkdownContent from './MarkdownContent.vue'
 import NaturalData from './NaturalData.vue'
-import AnalysisWalkthrough from './AnalysisWalkthrough.vue'
 import {naturalScalar} from './naturalData'
 import AgentRunTrace from './AgentRunTrace.vue'
-import CandidateViewer from './CandidateViewer.vue'
-import TextEntries from './TextEntries.vue'
 import ProjectCreateDialog from './ProjectCreateDialog.vue'
+import StageReviewDialog from './StageReviewDialog.vue'
 import {readSession,writeSession,removeSession,removeProjectSession} from './session'
 import {iterationReading,propertyIterationGoals,requiredIterations} from './agile'
 import {homeProjects,readSidebarCollapsed,writeSidebarCollapsed} from './uiLayout'
@@ -64,7 +62,6 @@ const referenceValues=ref<Record<string,string>>({})
 const draftRevision=ref(0),reviewValidation=ref<any[]>([]),showCompleted=ref(false)
 const stageCompleted=computed(()=>definition.value?.status==='completed')
 const completedStageArtifacts=computed(()=>artifacts.value.filter(a=>a.workflow_step===activeStep.value&&a.current_iteration!==false&&a.current_result!==false))
-const reviewSourcePanel=ref<HTMLElement|null>(null)
 const finalRef=ref(''),aiTest=ref(''),projectDescription=ref(''),createForm=ref({name:'',description:'',mode:'property',repository:'',branch:'',base_commit:'',problem_statement:'',raw_materials:'',manifest_path:'',iteration_count:4,iteration_length_weeks:2,iteration_goals:[...propertyIterationGoals],ai_enabled:false,ai_provider:'bigmodel',ai_model:'',ai_endpoint:'',api_key:''})
 const aiProviders=ref<{id:string;name:string;models:string[];default_model:string;custom_endpoint?:boolean;optional_api_key_on_loopback?:boolean}[]>([])
 const evidenceForm=ref({title:'',type:'User Feedback',content:''}),runtimeForm=ref({title:'',verification_id:'',content:'',metrics:'{}'})
@@ -101,7 +98,6 @@ const progressPercent=computed(()=>Math.round(completedCount.value/8*100))
 const labels:Record<string,string>={Context:'正式项目上下文',Problem:'正式问题',Specification:'正式需求规格',EngineeringIntent:'正式工程意图',ChangeRecord:'变更记录',Verification:'验证结果',RuntimeEvidence:'运行证据',EngineeringEvaluation:'工程评估',Evidence:'原始证据',CandidateProblem:'候选问题',ChangeProposal:'变更提案',Requirement:'需求'}
 const sourceTypes:Record<string,string>={blank:'空白项目',git:'版本库项目',benchmark:'基准案例',case:'物业管理示例'}
 const statusNames:Record<string,string>={GENERATED:'已生成',ACCEPTED:'已接受',EDITED:'已编辑',REJECTED:'已拒绝',CONFIRMED:'已确认',PASS:'通过',WARNING:'警告',OPEN:'待完成',VERIFIED:'已验证'}
-const enumNames:Record<string,string>={GO:'通过',OBSERVE:'观察',REJECT:'拒绝',CLOSE:'结束',ADJUST:'调整',ROLLBACK:'回退到上一版本',BLOCKING:'本轮阻断问题',BACKLOG:'后续积压事项',OBSERVATION:'待观察事项'}
 const evidenceTypes=[{value:'User Feedback',label:'用户反馈'},{value:'Runtime Log',label:'运行日志'},{value:'Metric',label:'指标'},{value:'Business Data',label:'业务数据'},{value:'Issue',label:'问题单'},{value:'Document',label:'文档'},{value:'Observation',label:'现场观察'}]
 const skillNames:Record<string,string>={'project-understanding':'项目理解方法','evidence-analysis':'证据分析方法','requirement-engineering':'需求工程方法','intent-design':'工程意图设计方法','outcome-evaluation':'效果评估方法'}
 const providerNames:Record<string,string>={bigmodel:'智谱智能服务',siliconflow:'硅基流动智能服务'}
@@ -185,9 +181,7 @@ async function saveEvidence(){await act(async()=>{await api(`/projects/${project
 async function saveProjectDescription(){await act(async()=>{await api(`/projects/${projectId.value}`,'PATCH',{description:projectDescription.value.trim()});projectDescription.value='';await refresh();ElMessage.success('项目说明已保存，可以开始项目理解')})}
 async function beginAnalysis(){if(busy.value)return;draftRevision.value=0;reviewValidation.value=[];if(currentDraft.value){await act(async()=>{await resume(currentDraft.value)});return}agentPending.value=!!project.value?.details?.ai?.enabled;try{await act(async()=>{run.value=await api(`/projects/${projectId.value}/workflow/${activeStep.value}/runs`,'POST',{mode:project.value?.details?.ai?.enabled?'llm':'manual'});skill.value=skills.value.find(s=>s.id===run.value.skill_id);fields.value=restoreFields(fieldEntries.value);referenceFilled.value=[];referenceValues.value={};checks.value=skill.value.checklist.map(()=>false);reviewOpen.value=true;await refresh()})}finally{agentPending.value=false}}
 
-function fieldTitle(key:string,schema:any){return ({preservation_tests:'保护行为测试（每行 JSON 参数数组）',acceptance_tests:'验收测试（每行 JSON 参数数组）',invariant_tests:'不变量测试（每行 JSON 参数数组）'} as any)[key]||schema.title}
 const commandIssues=computed(()=>Object.fromEntries(fieldEntries.value.filter(([,schema])=>schema.type==='array'&&schema.items?.type==='array').map(([key])=>[key,commandErrors(fields.value[key]||'')])))
-function errorField(path:string){const key=path.split(/[.\[]/)[0];return skill.value?.output_schema?.properties?.[key]?.title||path}
 function fillReference(){
  const result=supplementFields(fieldEntries.value,fields.value,run.value?.suggestion,referenceValues.value)
  fields.value=result.fields;referenceValues.value=result.references;referenceFilled.value=Object.keys(result.references)
@@ -430,27 +424,14 @@ onMounted(()=>{
 <ProjectCreateDialog v-model="creating" v-model:form="createForm" :busy="busy" :error="error" :ai-test="aiTest"
  :ai-providers="aiProviders" :review-close="reviewClose" @create="createProject" @test-connection="testAI"
  @configuration-changed="aiTest=''"/>
-<el-dialog v-model="reviewOpen" :title="'确认'+(skill?.name||'分析结果')" width="min(1180px,96vw)" class="review-dialog" :close-on-click-modal="false" :before-close="reviewClose" :show-close="!busy" :close-on-press-escape="!busy">
- <el-alert v-if="!isProperty" :title="run?.inputs?.draft_source?run.inputs.draft_source:candidate?'请检查或修改候选内容。':'请填写并确认下面的内容。'" type="info" :closable="false" show-icon/>
- <el-alert v-if="error" :title="error" type="error" :closable="false"/><ul v-if="reviewValidation.length" class="candidate-errors"><li v-for="(e,i) in reviewValidation" :key="i">{{errorField(e.field)}}：{{e.message}}</li></ul>
- <AnalysisWalkthrough v-if="isProperty&&run?.suggestion" :inputs="walkthroughInputs" :field-entries="fieldEntries"/><details v-if="run?.mode==='llm'" class="agent-review-details"><summary>查看本次智能体运行记录</summary><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :active-run-id="run?.id" :step="activeStep" :pending="agentPending" :round="isProperty?agilePlan?.current_iteration:undefined"/></details><details v-else-if="run?.suggestion" class="reference-candidate"><summary>查看参考候选 · 只读</summary><CandidateViewer :value="run.suggestion"/></details>
- <div class="review-layout">
-  <section ref="reviewSourcePanel" class="review-source-panel" aria-label="本次分析资料">
-   <h3>分析资料</h3>
-   <details v-if="run?.inputs?.project_context?.project?.description" class="source-item" open><summary>项目说明</summary><MarkdownContent :source="run.inputs.project_context.project.description"/></details>
-   <details v-for="(o,index) in run?.inputs?.sources" :key="o.id" class="source-item" :open="index===0"><summary>{{o.title}}</summary><MarkdownContent v-if="typeof o.data?.content==='string'" :source="o.data.content"/><NaturalData v-else :value="o.data"/></details>
-   <template v-if="run?.inputs?.project_context?.engineering?.objects?.length"><h3>当前正式规则与设计约束</h3><details v-for="o in run.inputs.project_context.engineering.objects" :key="o.id"><summary>{{o.title}}，第 {{o.number}} 次修订</summary><NaturalData :value="o.content"/></details></template>
-   <template v-if="run?.inputs?.project_context?.repository"><h3>项目说明文件</h3><MarkdownContent :source="run.inputs.project_context.repository.readme||'没有说明文档'"/><details><summary>查看项目文件（开发者）</summary><ul><li v-for="file in (run.inputs.project_context.repository.files||[]).filter((f:string)=>!f.startsWith('tests/'))" :key="file">{{file}}</li></ul><details v-if="run.inputs.project_context.repository.files?.some((f:string)=>f.startsWith('tests/'))"><summary>tests/ · {{run.inputs.project_context.repository.files.filter((f:string)=>f.startsWith('tests/')).length}} 个测试资源</summary><ul><li v-for="file in run.inputs.project_context.repository.files.filter((f:string)=>f.startsWith('tests/'))" :key="file">{{file}}</li></ul></details></details><details><summary>查看版本记录（开发者）</summary><pre>{{run.inputs.project_context.repository.history||'没有版本历史'}}</pre></details></template>
-  </section>
-  <el-form label-position="top" :disabled="busy" class="review-fields">
-   <div class="review-section-title">填写结论</div>
-   <div v-if="run?.suggestion" class="reference-actions"><span>模型或参考候选已生成，请先独立填写；需要参考时可补充空白字段。</span><el-button :disabled="busy" @click="fillReference">补充空白字段</el-button><el-button plain :disabled="busy||!referenceFilled.length" @click="clearReference">撤销参考补全</el-button><span v-if="referenceFilled.length">已补充 {{referenceFilled.length}} 项</span></div>
-    <el-form-item v-for="([key,schema]) in fieldEntries" :key="key" :label="fieldTitle(key,schema)" :required="needsValue(schema)"><el-select :aria-label="schema.title" v-if="schema.enum" v-model="fields[key]"><el-option v-for="v in schema.enum" :key="v" :value="v" :label="enumNames[v]||v"/></el-select><TextEntries v-else-if="schema.type==='array'&&schema.items?.type!=='array'" v-model="fields[key]" :label="schema.title" :placeholder="`添加${schema.title}`"/><div v-else-if="schema.type==='array'" class="command-input"><el-input :aria-label="schema.title" v-model="fields[key]" type="textarea" :autosize="{minRows:4,maxRows:16}" resize="vertical"/><p v-for="message in commandIssues[key]" :key="message" class="command-error" role="alert">{{message}}</p></div><el-input v-else :aria-label="schema.title" v-model="fields[key]"/><span v-if="key==='issue_scope'" class="field-help">本轮必须解决的问题选“本轮阻断问题”；范围外的后续工作选“后续积压事项”；证据不足、需继续观察的事项选“待观察事项”。</span><span v-if="schema.description" class="field-help">{{schema.description}}</span></el-form-item>
-   <div class="review-check-panel"><div class="review-section-title review-check-title">确认质量</div><el-checkbox v-for="(c,i) in skill?.checklist" :key="c" v-model="checks[Number(i)]" class="review-check">{{c}}</el-checkbox></div>
-  </el-form>
- </div>
- <template #footer><div class="review-remain" role="status"><span v-if="missingFields.length">未完成：{{missingFields.join('、')}}</span><span v-else-if="checks.some(x=>!x)">还有 {{checks.filter(x=>!x).length}} 项待确认</span><small v-if="!draftStored">当前浏览器无法暂存。</small></div><el-button v-if="isProperty&&run?.skill_id==='requirement-engineering'" :disabled="busy||missingFields.length>0" @click="saveRequirementDraft">保存草稿并去体验</el-button><el-button :disabled="busy" @click="saveReviewDraft">暂存并关闭</el-button><el-button :disabled="busy" type="danger" plain @click="finish('reject')">放弃</el-button><el-button type="primary" :loading="busy" :disabled="!canFinish" @click="finish('accept')">确认并进入下一步</el-button></template>
-</el-dialog>
+<StageReviewDialog v-model="reviewOpen" v-model:fields="fields" v-model:checks="checks"
+ :is-property="isProperty" :has-candidate="!!candidate" :busy="busy" :error="error" :run="run" :skill="skill"
+ :stage="activeStep" :round="isProperty?projectRound:undefined" :agent-pending="agentPending"
+ :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :walkthrough-inputs="walkthroughInputs"
+ :field-entries="fieldEntries" :review-validation="reviewValidation" :command-issues="commandIssues"
+ :reference-filled="referenceFilled" :missing-fields="missingFields" :draft-stored="draftStored" :can-finish="canFinish"
+ :review-close="reviewClose" @fill-reference="fillReference" @clear-reference="clearReference"
+ @save-requirement="saveRequirementDraft" @save-draft="saveReviewDraft" @finish="finish"/>
 <el-dialog v-model="evidenceOpen" :title="'为“'+project?.name+'”添加原始证据'" :close-on-click-modal="false" :before-close="reviewClose"><el-alert v-if="error" :title="error" type="error" :closable="false"/><el-form label-position="top"><el-form-item label="标题"><el-input v-model="evidenceForm.title"/></el-form-item><el-form-item label="类型"><el-select v-model="evidenceForm.type"><el-option v-for="t in evidenceTypes" :key="t.value" :value="t.value" :label="t.label"/></el-select></el-form-item><el-form-item label="内容"><el-input v-model="evidenceForm.content" type="textarea" :rows="8"/></el-form-item></el-form><template #footer><span>未保存内容只在此项目和当前标签页保留。</span><el-button :disabled="busy" @click="evidenceOpen=false">暂存并关闭</el-button><el-button type="primary" :loading="busy" :disabled="busy||!evidenceForm.title.trim()||!evidenceForm.content.trim()" @click="saveEvidence">保存证据</el-button></template></el-dialog>
 <el-dialog v-model="runtimeOpen" title="录入变更后运行证据" :close-on-click-modal="false" :before-close="reviewClose"><el-alert v-if="error" :title="error" type="error" :closable="false"/><el-form label-position="top"><el-form-item label="对应验证"><el-select v-model="runtimeForm.verification_id"><el-option v-for="v in artifacts.filter(x=>x.kind==='Verification')" :key="v.id" :label="v.title" :value="v.id"/></el-select></el-form-item><el-form-item label="标题"><el-input v-model="runtimeForm.title"/></el-form-item><el-form-item label="观察"><el-input v-model="runtimeForm.content" type="textarea"/></el-form-item><NumberEntries v-model="runtimeForm.metrics" label="运行指标（可选）"/></el-form><template #footer><el-button type="primary" :loading="busy" :disabled="busy||!runtimeForm.metrics||!runtimeForm.title.trim()||!runtimeForm.content.trim()||!runtimeForm.verification_id" @click="saveRuntime">保存运行证据</el-button></template></el-dialog>
 <el-drawer v-model="traceOpen" title="项目全过程追溯" size="70%"><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts"/><h2>分析与确认记录</h2><div class="trace-row" v-for="o in artifacts" :key="o.id"><span>{{o.sources.map(id=>artifacts.find(x=>x.id===id)?.title||'已有项目记录').join('、')||'原始输入'}}</span><b>→</b><button>{{labels[o.kind]||'工程记录'}}，{{o.title}}</button></div><h2>规则、代码与测试</h2><div v-for="o in engineeringTrace.objects" :key="o.id" class="trace-row"><span>{{o.title}}</span><b>→</b><span>第 {{o.number}} 次修订</span></div><h2>当前关系</h2><NaturalData :value="engineeringTrace.relations"/><h2>版本与操作记录</h2><p>时间均为北京时间。</p><details v-for="e in engineeringTrace.events" :key="e.id"><summary>{{formatDateTime(e.created_at)}}，{{naturalScalar(e.kind)}}</summary><NaturalData :value="e.details"/></details></el-drawer>
