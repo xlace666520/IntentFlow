@@ -21,8 +21,9 @@ import {naturalScalar} from './naturalData'
 import AgentRunTrace from './AgentRunTrace.vue'
 import CandidateViewer from './CandidateViewer.vue'
 import TextEntries from './TextEntries.vue'
+import ProjectCreateDialog from './ProjectCreateDialog.vue'
 import {readSession,writeSession,removeSession,removeProjectSession} from './session'
-import {iterationGoals,iterationTitle,iterationReading,propertyIterationGoals,requiredIterations} from './agile'
+import {iterationReading,propertyIterationGoals,requiredIterations} from './agile'
 import {homeProjects,readSidebarCollapsed,writeSidebarCollapsed} from './uiLayout'
 const sidebarCollapsed=ref(false),projectSelect=ref<any>(null)
 function browserStorage(){try{return window.localStorage}catch{return null}}
@@ -65,25 +66,7 @@ const stageCompleted=computed(()=>definition.value?.status==='completed')
 const completedStageArtifacts=computed(()=>artifacts.value.filter(a=>a.workflow_step===activeStep.value&&a.current_iteration!==false&&a.current_result!==false))
 const reviewSourcePanel=ref<HTMLElement|null>(null)
 const finalRef=ref(''),aiTest=ref(''),projectDescription=ref(''),createForm=ref({name:'',description:'',mode:'property',repository:'',branch:'',base_commit:'',problem_statement:'',raw_materials:'',manifest_path:'',iteration_count:4,iteration_length_weeks:2,iteration_goals:[...propertyIterationGoals],ai_enabled:false,ai_provider:'bigmodel',ai_model:'',ai_endpoint:'',api_key:''})
-type AIProvider = {id:string;name:string;models:string[];default_model:string;custom_endpoint?:boolean;optional_api_key_on_loopback?:boolean}
-const aiProviders=ref<AIProvider[]>([])
-const selectedAIProvider=computed(()=>aiProviders.value.find(provider=>provider.id===createForm.value.ai_provider))
-const canUseAnonymousAI=computed(()=>{
- if(!selectedAIProvider.value?.optional_api_key_on_loopback)return false
- try {
-  const endpoint=new URL(createForm.value.ai_endpoint)
-  return ['http:','https:'].includes(endpoint.protocol)&&['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname)
- } catch {return false}
-})
-const canUseAI=computed(()=>Boolean(selectedAIProvider.value&&createForm.value.ai_model.trim()
- &&(!selectedAIProvider.value.custom_endpoint||createForm.value.ai_endpoint.trim())
- &&(canUseAnonymousAI.value||createForm.value.api_key.trim())))
-function changeAIProvider(){
- createForm.value.ai_model=selectedAIProvider.value?.default_model||''
- createForm.value.ai_endpoint=''
- createForm.value.api_key=''
-}
-watch(()=>[createForm.value.ai_provider,createForm.value.ai_model,createForm.value.ai_endpoint,createForm.value.api_key],()=>{aiTest.value=''})
+const aiProviders=ref<{id:string;name:string;models:string[];default_model:string;custom_endpoint?:boolean;optional_api_key_on_loopback?:boolean}[]>([])
 const evidenceForm=ref({title:'',type:'User Feedback',content:''}),runtimeForm=ref({title:'',verification_id:'',content:'',metrics:'{}'})
 watch(evidenceForm,value=>{if(projectId.value)writeSession(`evidence:${projectId.value}`,value)},{deep:true,flush:'sync'})
 watch(runtimeForm,value=>{if(projectId.value)writeSession(`runtime:${projectId.value}`,value)},{deep:true,flush:'sync'})
@@ -194,8 +177,6 @@ async function chooseCampusExample(){
 function startNewPropertyDemo(){createForm.value={...createForm.value,name:`青禾社区物业智能演示 ${new Date().toLocaleString('zh-CN',{hour12:false})}`,description:'在脚手架上完成物业报修核心闭环，保留需求、设计、实现、测试和运行证据。',mode:'property',problem_statement:'',raw_materials:'',iteration_count:4,iteration_length_weeks:2,iteration_goals:[...propertyIterationGoals],ai_enabled:true,api_key:''};aiTest.value='';creating.value=true}
 async function selectStep(id:string){if(busy.value)return;showCompleted.value=false;activeStep.value=id;followStage();await act(loadInput);await nextTick();document.querySelector('.stage-overview')?.scrollIntoView({block:'nearest'})}
 function projectLabel(p:any){return `${p.name}，${p.details?.v2_case?'教学案例':sourceTypes[p.source_type]||'项目'}`}
-function onModeChange(mode:string){if(['case','property'].includes(mode)&&!createForm.value.name.trim()){createForm.value.name=mode==='property'?'我的物业管理实践':'校园报名旧示例';createForm.value.description=mode==='property'?'完成居民提交、客服受理派单、维修处理和居民确认的最小可用版本。':'跟随页面引导完成四轮敏捷迭代'}if(['case','property'].includes(mode)){createForm.value.iteration_count=4;createForm.value.iteration_length_weeks=2;createForm.value.iteration_goals=mode==='property'?[...propertyIterationGoals]:iterationGoals(4)}}
-function resizeIterationGoals(){createForm.value.iteration_goals=iterationGoals(createForm.value.iteration_count,createForm.value.iteration_goals)}
 async function createProject(){await act(async()=>{const body={...createForm.value,base_commit:createForm.value.base_commit||'HEAD',raw_materials:createForm.value.raw_materials.split(/\r?\n/).map(item=>item.trim()).filter(Boolean)};const p=await api('/projects','POST',body);projectId.value=p.id;activeStep.value='project-context';creating.value=false;await refresh();ElMessage.success('项目已创建，请先核对项目背景')})}
 async function testAI(){await act(async()=>{const r=await api('/ai/test','POST',{provider:createForm.value.ai_provider,model:createForm.value.ai_model,endpoint:createForm.value.ai_endpoint,api_key:createForm.value.api_key});aiTest.value=`连接成功：${r.model}`})}
 function openEvidence(){evidenceOpen.value=true}
@@ -271,7 +252,7 @@ const actionLabel=computed(()=>({"project-context":"开始项目理解","problem
 onMounted(()=>{
  document.documentElement.classList.add('if-home-first')
  window.setTimeout(()=>document.documentElement.classList.remove('if-home-first'),600)
- void api('/ai/providers').then(providers=>{aiProviders.value=providers;changeAIProvider()}).catch(()=>{aiTest.value='智能辅助服务商列表加载失败，请刷新后重试。'})
+ void api('/ai/providers').then(providers=>{aiProviders.value=providers;createForm.value.ai_model=aiProviders.value.find(provider=>provider.id===createForm.value.ai_provider)?.default_model||''}).catch(()=>{aiTest.value='智能辅助服务商列表加载失败，请刷新后重试。'})
  void act(async()=>{
   sidebarCollapsed.value=readSidebarCollapsed(browserStorage())
   skills.value=await api('/skills');await refresh()
@@ -446,34 +427,9 @@ onMounted(()=>{
   </template></main></div>
 </Transition>
 
-<el-dialog v-model="creating" class="project-create-dialog" title="创建 IntentFlow 项目" width="min(860px,96vw)" :close-on-click-modal="false" :before-close="reviewClose">
- <el-form :disabled="busy" label-position="top">
-  <el-alert v-if="error" :title="error" type="error" :closable="false"/>
-  <el-alert title="所有项目都按敏捷方式推进；物业管理示例已安排完整四轮。" type="info" :closable="false"/>
-  <el-form-item label="你想从哪里开始？"><el-radio-group v-model="createForm.mode" @change="onModeChange"><el-radio-button value="property">物业管理示例</el-radio-button><el-radio-button value="case">校园报名旧示例</el-radio-button><el-radio-button value="blank">空白项目</el-radio-button><el-radio-button value="git">版本库项目</el-radio-button><el-radio-button value="benchmark">基准案例</el-radio-button></el-radio-group><div class="source-description">{{createForm.mode==='property'?'四轮体验物业报修改进：最小原型、前向部署访谈、数据需求、运行维护。':createForm.mode==='case'?'校园报名的小型并发修复练习，同样采用四轮计划。':createForm.mode==='git'?'从已有 Git 仓库开始，系统会读取目录、说明和历史。':createForm.mode==='benchmark'?'从符合格式的本地案例清单导入。':'从项目说明开始，代码仓库可以稍后连接。'}}</div></el-form-item>
-  <div class="form-two"><el-form-item label="项目名称"><el-input v-model="createForm.name" aria-label="项目名称" placeholder="例如：青禾社区物业服务改进"/></el-form-item><el-form-item :label="createForm.mode==='property'?'本次用户请求':'项目说明'"><el-input v-model="createForm.description" :type="createForm.mode==='property'?'textarea':'text'" :rows="3" :placeholder="createForm.mode==='property'?'说明居民遇到的问题和希望智能体完成的任务':'一句话说明要改进什么'"/></el-form-item></div>
-  <template v-if="createForm.mode==='git'||createForm.mode==='blank'"><el-form-item :label="createForm.mode==='git'?'代码仓库网址或本地路径':'代码仓库（可选）'"><el-input v-model="createForm.repository"/></el-form-item><div class="form-two"><el-form-item label="分支（可选）"><el-input v-model="createForm.branch"/></el-form-item><el-form-item label="初始代码版本"><el-input v-model="createForm.base_commit" placeholder="留空表示使用当前版本"/></el-form-item></div></template>
-  <el-form-item v-if="createForm.mode==='benchmark'" label="基准案例清单本地路径"><el-input v-model="createForm.manifest_path"/></el-form-item><el-form-item v-if="!['case','property'].includes(createForm.mode)" label="问题陈述"><el-input v-model="createForm.problem_statement" placeholder="用一句话说明当前结果与期望结果的差距"/></el-form-item><el-form-item v-if="!['case','property'].includes(createForm.mode)" label="原始材料（可选）"><TextEntries v-model="createForm.raw_materials" label="原始材料" placeholder="例如：访谈记录、运行日志或问题单"/></el-form-item>
-  <h3 class="project-form-section">敏捷迭代计划</h3>
-  <el-alert v-if="['case','property'].includes(createForm.mode)" title="示例固定为 4 轮，每轮 2 周；创建后可在工作台查看完整路线。" type="info" :closable="false"/>
-  <div v-else class="form-two"><el-form-item label="计划迭代轮数（至少 4 轮）"><el-select v-model="createForm.iteration_count" @change="resizeIterationGoals"><el-option v-for="n in [4,5,6,7,8]" :key="n" :value="n" :label="`${n} 轮`"/></el-select></el-form-item><el-form-item label="每轮周期"><el-select v-model="createForm.iteration_length_weeks"><el-option v-for="n in [1,2,3,4]" :key="n" :value="n" :label="`${n} 周`"/></el-select></el-form-item></div>
-  <div class="iteration-editor" aria-label="迭代目标"><article v-for="(goal,index) in createForm.iteration_goals" :key="index"><span>第 {{index+1}} 轮</span><b>{{iterationTitle(index)}}</b><el-input v-if="!['case','property'].includes(createForm.mode)" v-model="createForm.iteration_goals[index]" :aria-label="`第 ${index+1} 轮目标`" placeholder="用一句话说明本轮要验证或交付什么"/><p v-else>{{goal}}</p></article></div>
-  <h3 class="project-form-section">智能辅助（可选）</h3>
-  <p v-if="createForm.mode==='property'" class="demo-mode-note">启用后会调用真实模型生成分析候选；案例材料与工单为模拟数据，正式结论仍需人工确认。</p>
-  <el-switch v-model="createForm.ai_enabled" active-text="使用智能辅助" inactive-text="使用手工模式"/>
-  <template v-if="createForm.ai_enabled">
-   <el-alert title="启用后请先测试连接。密钥仅保存在本机独立密钥目录中。" type="info" :closable="false"/>
-   <div class="form-two">
-    <el-form-item label="服务商"><el-select v-model="createForm.ai_provider" :disabled="busy" @change="changeAIProvider"><el-option v-for="provider in aiProviders" :key="provider.id" :value="provider.id" :label="provider.name"/></el-select></el-form-item>
-    <el-form-item label="模型"><el-select v-model="createForm.ai_model" :disabled="busy" filterable allow-create default-first-option><el-option v-for="model in selectedAIProvider?.models" :key="model" :value="model" :label="model"/></el-select></el-form-item>
-    <el-form-item v-if="selectedAIProvider?.custom_endpoint" label="服务地址"><el-input v-model="createForm.ai_endpoint" :disabled="busy" placeholder="http://localhost:11434/v1"/></el-form-item>
-    <el-form-item :label="createForm.ai_provider==='bigmodel'?'智谱接口密钥':canUseAnonymousAI?'接口密钥（选填）':'接口密钥'"><el-input v-model="createForm.api_key" :disabled="busy" type="password" show-password/></el-form-item>
-   </div>
-   <el-button :disabled="busy||!canUseAI" @click="testAI">测试连接</el-button><span class="success-text">{{aiTest}}</span>
-  </template>
- </el-form>
- <template #footer><el-button :disabled="busy" @click="creating=false">取消</el-button><el-button type="primary" :loading="busy" :disabled="busy||!createForm.name.trim()||(createForm.mode==='property'&&!createForm.description.trim())||(createForm.ai_enabled&&!canUseAI)" @click="createProject">创建并进入第 1 轮</el-button></template>
-</el-dialog>
+<ProjectCreateDialog v-model="creating" v-model:form="createForm" :busy="busy" :error="error" :ai-test="aiTest"
+ :ai-providers="aiProviders" :review-close="reviewClose" @create="createProject" @test-connection="testAI"
+ @configuration-changed="aiTest=''"/>
 <el-dialog v-model="reviewOpen" :title="'确认'+(skill?.name||'分析结果')" width="min(1180px,96vw)" class="review-dialog" :close-on-click-modal="false" :before-close="reviewClose" :show-close="!busy" :close-on-press-escape="!busy">
  <el-alert v-if="!isProperty" :title="run?.inputs?.draft_source?run.inputs.draft_source:candidate?'请检查或修改候选内容。':'请填写并确认下面的内容。'" type="info" :closable="false" show-icon/>
  <el-alert v-if="error" :title="error" type="error" :closable="false"/><ul v-if="reviewValidation.length" class="candidate-errors"><li v-for="(e,i) in reviewValidation" :key="i">{{errorField(e.field)}}：{{e.message}}</li></ul>
