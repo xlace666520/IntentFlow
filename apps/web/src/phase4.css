@@ -320,11 +320,17 @@ body {margin:0;overflow-x:visible}
 .workflow-bar,.iteration-roadmap,.coach,.workspace-grid,.unified-analysis,.analysis-walkthrough,
 .engineering,.property-case,.student-coach {min-width:0;max-width:100%}
 .iteration-roadmap,.coach,.stage-card,.panel,.unified-analysis,.analysis-stage,
-.engineering .eng-card,.engineering .eng-record,.property-case .property-card,
+.engineering .eng-card,.engineering .eng-record,.shell .property-card,
 .property-brief,.student-coach,.student-heading,.student-notebook,.student-verification {
  border-color:var(--if-border-subtle);border-radius:var(--if-radius-lg);background:var(--if-surface-primary);box-shadow:var(--if-shadow-sm)
 }
 .iteration-roadmap,.coach,.property-brief,.student-heading {background:var(--if-surface-brand)}
+.coach.stage-overview {border-color:var(--if-primary-border);box-shadow:var(--if-shadow-card)}
+.workflow-bar.unified-journey {
+ padding:var(--if-space-2);border:1px solid var(--if-border-subtle);border-radius:var(--if-radius-lg);
+ background:var(--if-surface-secondary);box-shadow:var(--if-shadow-sm)
+}
+.workflow-bar.unified-journey button {border-radius:var(--if-radius-md)}
 .eyebrow,.workspace-label,.kind-label,.step-label {color:var(--if-primary-emphasis)}
 .eng-nav button.active,.analysis-modules button.active {border-color:var(--if-primary);background:var(--if-primary);color:var(--if-text-on-primary)}
 .workflow-bar button.ready {border-color:var(--if-primary-border);background:var(--if-surface-selected);color:var(--if-primary-emphasis)}
