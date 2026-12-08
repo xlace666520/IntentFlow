@@ -1,12 +1,16 @@
 """HTTP types and routes for immutable V2 learning submissions."""
+from contextlib import contextmanager
+import logging
 from typing import Annotated, Literal
 
+import httpx
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from sqlalchemy import text
 
 from apps.api.learning import Stage
-from intentflow_core import evidence_protocol
+from intentflow_core import evidence_feedback, evidence_protocol
+from intentflow_core.learning_support import learning_round
 from intentflow_core.service import Service
 
 
@@ -79,25 +83,104 @@ class Submission(Strict):
     parent_submission_id: Identifier | None = None
 
 
-def install_evidence_protocol(app, factory, data_root, root):
+class FeedbackRetry(Strict):
+    request_id: str = Field(min_length=8, max_length=128)
+    expected_feedback_attempt: int = Field(ge=1)
+
+
+LOGGER = logging.getLogger(__name__)
+ADVICE_SKILL = {
+    'id': 'evidence-advice',
+    'instructions': '仅提供帮助学习者核对引文和完善表达的追问。只输出建议列表，不判定判断是否正确，不要求执行命令。',
+    'output_schema': {'type': 'object', 'additionalProperties': False, 'required': ['suggestions'],
+                      'properties': {'suggestions': {'type': 'array', 'maxItems': 5,
+                                                    'items': {'type': 'string', 'maxLength': 800}}}},
+}
+
+
+def install_evidence_protocol(app, factory, data_root, root, provider_client=None):
     router = APIRouter(prefix='/api/projects/{pid}/learning/v2')
 
-    @router.post('/submissions/{stage}', status_code=201)
-    def submit(pid: str, stage: Stage, body: Submission, response: Response):
+    @contextmanager
+    def write_operation():
         with factory.begin() as session:
             if session.get_bind().dialect.name == 'sqlite':
                 session.execute(text('BEGIN IMMEDIATE'))
-            service = Service(session, data_root, root)
+            yield Service(session, data_root, root)
+
+    def finish_advice(submission, attempt):
+        if attempt['content']['status'] != 'PENDING_MODEL':
+            return attempt
+        pid = submission['project_id']
+        content = submission['content']
+        safe_citations = [{key: citation[key] for key in ('citation_id', 'title', 'relation', 'excerpt') if key in citation}
+                          for citation in content['citations']]
+        claims = [{'claim_id': claim['claim_id'], 'text': claim['text']} for claim in content['claims']]
+        try:
+            with factory() as session:
+                provider = Service(session, data_root, root).project_provider(pid, provider_client)
+            output, _ = provider.suggest(ADVICE_SKILL, {'claims': claims, 'citations': safe_citations})
+            advice = {'enabled': True, 'provider_status': 'SUCCEEDED', 'suggestions': output['suggestions'],
+                      'error_summary': ''}
+        except (ValueError, httpx.HTTPError) as error:
+            LOGGER.warning('Evidence advice failed for submission %s (%s)', submission['id'], type(error).__name__)
+            advice = {'enabled': True, 'provider_status': 'FAILED', 'suggestions': [],
+                      'error_summary': '模型建议暂不可用，可以从本次提交重新请求。'}
+        with write_operation() as service:
+            evidence_feedback.attach_advice(service, attempt, advice)
+            return evidence_feedback.display_feedback(service, attempt)
+
+    @router.get('/topics')
+    def topics(pid: str, round_no: Annotated[int | None, Query(ge=1)] = None, stage: Stage | None = None):
+        with factory.begin() as session:
+            project = Service(session, data_root, root).project(pid)
+            active = learning_round(project)
+            if round_no is not None and round_no > active:
+                raise ValueError('教学轮次尚未开放')
+            return {'topic_schema_version': evidence_protocol.TOPIC_DATA['topic_schema_version'],
+                    'topics': evidence_feedback.visible_topics(project, round_no or active)}
+
+    @router.post('/submissions/{stage}', status_code=201)
+    def submit(pid: str, stage: Stage, body: Submission, response: Response):
+        with write_operation() as service:
             result, created = evidence_protocol.submit(service, pid, stage, body.model_dump())
+            if created:
+                entry = evidence_feedback.add_attempt(service, result, 1)
+            else:
+                entry = evidence_feedback.latest_feedback(service, pid, result['id'])
         if not created:
             response.status_code = 200
-        return result
+        else:
+            entry = finish_advice(result, entry)
+        return {**result, 'feedback': entry}
 
     @router.get('/submissions/{stage}')
     def history(pid: str, stage: Stage, round_no: Annotated[int | None, Query(ge=1)] = None,
                 cursor: Annotated[str | None, Query(max_length=256)] = None,
                 limit: Annotated[int, Query(ge=1, le=100)] = 20):
         with factory.begin() as session:
-            return evidence_protocol.list_submissions(Service(session, data_root, root), pid, stage, round_no, cursor, limit)
+            service = Service(session, data_root, root)
+            result = evidence_protocol.list_submissions(service, pid, stage, round_no, cursor, limit)
+            for entry in result['items']:
+                entry['feedback'] = evidence_feedback.latest_feedback(service, pid, entry['id'])
+            return result
+
+    @router.get('/submissions/{submission_id}/feedback')
+    def feedback(pid: str, submission_id: str, cursor: Annotated[int, Query(ge=0)] = 0,
+                 limit: Annotated[int, Query(ge=1, le=100)] = 20):
+        with factory.begin() as session:
+            return evidence_feedback.feedback_history(Service(session, data_root, root), pid, submission_id, cursor, limit)
+
+    @router.post('/submissions/{submission_id}/feedback-retries', status_code=201)
+    def retry(pid: str, submission_id: str, body: FeedbackRetry, response: Response):
+        with write_operation() as service:
+            result, entry, created = evidence_feedback.retry(service, pid, submission_id, body.request_id,
+                                                            body.expected_feedback_attempt)
+            if not created:
+                entry = evidence_feedback.display_feedback(service, entry)
+        if not created:
+            response.status_code = 200
+            return entry
+        return finish_advice(result, entry)
 
     app.include_router(router)

@@ -1,0 +1,671 @@
+{
+  "rubric_version": "evidence-feedback-v1",
+  "topic_schema_version": "property-topics-1.0",
+  "evaluation_order": [
+    "1_UNCLASSIFIED_TOPIC -> REVIEW_REQUIRED",
+    "2_ELIGIBLE_SOURCE_AND_SPAN_CHECK -> INSUFFICIENT (IRRELEVANT_CITATION)",
+    "3_RELATION_DIRECTION_AND_OVERCLAIM_GUARD -> CONFLICTED",
+    "4_PREDICATE_MATCH_AGAINST_TRUSTED_FACTS -> SUPPORTED / LIMITED / INSUFFICIENT / CONFLICTED"
+  ],
+  "rules": [
+    {
+      "topic_id": "T01_FACT_VS_HYPOTHESIS",
+      "required_sources_any": [
+        "property-round-02-03-feedback",
+        "property-round-02-03-feedback"
+      ],
+      "required_spans": {
+        "property-round-02-03-feedback": [
+          15,
+          16
+        ]
+      },
+      "expected_predicates": {
+        "treats_material_as_clue_not_proven_bug": true,
+        "identifies_verification_action": true
+      },
+      "contradicted_predicates": {
+        "treats_material_as_clue_not_proven_bug": false,
+        "identifies_verification_action": false
+      },
+      "overclaim_guards": [
+        "已证实线上崩溃",
+        "百分之百存在代码缺陷",
+        "无需实测即可确认故障"
+      ],
+      "criteria": {
+        "SUPPORTED": "T01_FACT_VS_HYPOTHESIS:VERIFIED_SUPPORT",
+        "LIMITED": "T01_FACT_VS_HYPOTHESIS:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T01_FACT_VS_HYPOTHESIS:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T01_FACT_VS_HYPOTHESIS:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T01_FACT_VS_HYPOTHESIS:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T01_FACT_VS_HYPOTHESIS:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "已准确区分虚构反馈线索与待实测代码表现，并给出了核查路径。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "已准确区分虚构反馈线索与待实测代码表现，并给出了核查路径。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "尚未提供覆盖反馈条目与边界说明的有效引文，或缺少在起始版本上核对字段状态的验证步骤。",
+          "next_action": "请同时引用反馈条目（第5—8行）与末尾边界提示（第16行），写明如何在当前基线提交上实测区分‘未保存’与‘未展示’。"
+        },
+        "CONFLICTED": {
+          "gap": "将待核对的反馈线索直接等同于已证实代码故障，或把限制性说明反向标为支持既成故障。",
+          "next_action": "请同时引用反馈条目（第5—8行）与末尾边界提示（第16行），写明如何在当前基线提交上实测区分‘未保存’与‘未展示’。"
+        }
+      }
+    },
+    {
+      "topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "required_sources_any": [
+        "property-round-03-orders",
+        "property-round-03-03-call-notes"
+      ],
+      "required_spans": {
+        "property-round-03-orders": [
+          1,
+          10
+        ],
+        "property-round-03-03-call-notes": [
+          3,
+          7
+        ]
+      },
+      "expected_predicates": {
+        "acknowledges_simulated_nature": true,
+        "claims_real_community_rate": false
+      },
+      "contradicted_predicates": {
+        "acknowledges_simulated_nature": false,
+        "claims_real_community_rate": true
+      },
+      "overclaim_guards": [
+        "真实社区催办率下降",
+        "证明真实小区投诉率",
+        "真实运营满意度提升50%"
+      ],
+      "criteria": {
+        "SUPPORTED": "T02_SIMULATED_SOURCE_BOUNDARY:VERIFIED_SUPPORT",
+        "LIMITED": "T02_SIMULATED_SOURCE_BOUNDARY:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T02_SIMULATED_SOURCE_BOUNDARY:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T02_SIMULATED_SOURCE_BOUNDARY:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T02_SIMULATED_SOURCE_BOUNDARY:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T02_SIMULATED_SOURCE_BOUNDARY:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "已明确标注模拟数据属性，并将结论严格限制在教学需求线索范围内。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "已明确标注模拟数据属性，并将结论严格限制在教学需求线索范围内。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "未引用材料顶部的来源性质声明，或未明确排除对真实社区催办率的外推。",
+          "next_action": "核对 orders.json 第1—3行与 03-call-notes.md 第3—7行的来源声明，将结论限定在‘模拟样本提示的需求线索’。"
+        },
+        "CONFLICTED": {
+          "gap": "把虚构/模拟教学样本直接当作真实社区运营统计或线上用户满意度证据。",
+          "next_action": "核对 orders.json 第1—3行与 03-call-notes.md 第3—7行的来源声明，将结论限定在‘模拟样本提示的需求线索’。"
+        }
+      }
+    },
+    {
+      "topic_id": "T03_CAUSAL_OVERCLAIM",
+      "required_sources_any": [
+        "property-round-03-orders",
+        "property-round-03-orders"
+      ],
+      "required_spans": {
+        "property-round-03-orders": [
+          12,
+          45
+        ]
+      },
+      "expected_predicates": {
+        "unscheduled_count_in_sample": 6,
+        "acknowledges_scheduled_repeat_calls": true,
+        "claims_sole_cause": false
+      },
+      "contradicted_predicates": {
+        "unscheduled_count_in_sample": 12,
+        "acknowledges_scheduled_repeat_calls": false,
+        "claims_sole_cause": true
+      },
+      "overclaim_guards": [
+        "所有催办都是因为未显示",
+        "唯一原因是缺少预计联系",
+        "只要展示时间就能消除全部重复咨询"
+      ],
+      "criteria": {
+        "SUPPORTED": "T03_CAUSAL_OVERCLAIM:VERIFIED_SUPPORT",
+        "LIMITED": "T03_CAUSAL_OVERCLAIM:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T03_CAUSAL_OVERCLAIM:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T03_CAUSAL_OVERCLAIM:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T03_CAUSAL_OVERCLAIM:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T03_CAUSAL_OVERCLAIM:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "准确核对了6条无排期与已有排期仍重复咨询（如D3-02/D3-06/D3-10）的双向对照，没有作唯一因果夸大。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "准确核对了6条无排期与已有排期仍重复咨询（如D3-02/D3-06/D3-10）的双向对照，没有作唯一因果夸大。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "仅引用了无安排工单片段，漏掉了已有安排但 repeat_calls=1 的反例样本（如 D3-02、D3-06、D3-10），对照不完整。",
+          "next_action": "请同时引用无排期样本（如 D3-01/D3-03，第4—24行）与有排期仍催办样本（如 D3-02/D3-06，第12—45行），结合 03-call-notes.md 第15行说明到场误解等其他因素。"
+        },
+        "CONFLICTED": {
+          "gap": "伪造了样本统计数量，或无视已有联系安排仍出现重复咨询的记录而断言‘唯一原因’。",
+          "next_action": "请同时引用无排期样本（如 D3-01/D3-03，第4—24行）与有排期仍催办样本（如 D3-02/D3-06，第12—45行），结合 03-call-notes.md 第15行说明到场误解等其他因素。"
+        }
+      }
+    },
+    {
+      "topic_id": "T04_READONLY_NO_SIDE_EFFECT",
+      "required_sources_any": [
+        "property-decision-choice-cards",
+        "property-round-03-06-acceptance"
+      ],
+      "required_spans": {
+        "property-decision-choice-cards": [
+          15,
+          18
+        ],
+        "property-round-03-06-acceptance": [
+          1,
+          15
+        ]
+      },
+      "expected_predicates": {
+        "enforces_readonly_query": true,
+        "returns_defensive_copy": true
+      },
+      "contradicted_predicates": {
+        "enforces_readonly_query": false,
+        "returns_defensive_copy": false
+      },
+      "overclaim_guards": [
+        "查询时顺便自动标记逾期状态",
+        "直接返回内部原字典引用供前端修改"
+      ],
+      "criteria": {
+        "SUPPORTED": "T04_READONLY_NO_SIDE_EFFECT:VERIFIED_SUPPORT",
+        "LIMITED": "T04_READONLY_NO_SIDE_EFFECT:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T04_READONLY_NO_SIDE_EFFECT:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T04_READONLY_NO_SIDE_EFFECT:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T04_READONLY_NO_SIDE_EFFECT:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T04_READONLY_NO_SIDE_EFFECT:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "同时覆盖了查询过程零状态写入与返回防御性副本两项只读不变量。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "同时覆盖了查询过程零状态写入与返回防御性副本两项只读不变量。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "仅提到了查询不写库，但遗漏了返回列表/字典副本（防止调用方修改返回值污染内部 state）的保护要求。",
+          "next_action": "对照方案比较卡 C（第15—18行）与验收要求，补齐‘查询不写状态’和‘返回深拷贝副本’两项设计约束。"
+        },
+        "CONFLICTED": {
+          "gap": "允许在只读查询接口中附带修改工单状态或暴露内部可变引用，违反只读契约。",
+          "next_action": "对照方案比较卡 C（第15—18行）与验收要求，补齐‘查询不写状态’和‘返回深拷贝副本’两项设计约束。"
+        }
+      }
+    },
+    {
+      "topic_id": "T05_ROLE_PERMISSION_BOUNDARY",
+      "required_sources_any": [
+        "property-round-01-03-rules",
+        "property-round-01-02-business"
+      ],
+      "required_spans": {
+        "property-round-01-03-rules": [
+          1,
+          14
+        ],
+        "property-round-01-02-business": [
+          6,
+          8
+        ]
+      },
+      "expected_predicates": {
+        "enforces_actor_ownership": true,
+        "rejected_action_keeps_state_unchanged": true
+      },
+      "contradicted_predicates": {
+        "enforces_actor_ownership": false,
+        "rejected_action_keeps_state_unchanged": false
+      },
+      "overclaim_guards": [
+        "任意邻居均可代为确认",
+        "先修改状态再检查权限报错"
+      ],
+      "criteria": {
+        "SUPPORTED": "T05_ROLE_PERMISSION_BOUNDARY:VERIFIED_SUPPORT",
+        "LIMITED": "T05_ROLE_PERMISSION_BOUNDARY:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T05_ROLE_PERMISSION_BOUNDARY:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T05_ROLE_PERMISSION_BOUNDARY:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T05_ROLE_PERMISSION_BOUNDARY:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T05_ROLE_PERMISSION_BOUNDARY:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "清晰界定了居民本人、客服与指派师傅的权责边界，并确保拒绝操作先于状态写入。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "清晰界定了居民本人、客服与指派师傅的权责边界，并确保拒绝操作先于状态写入。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "说明了角色分工，但未明确越权操作被拒绝时必须保持原工单字段零脏写（先校验后变更）。",
+          "next_action": "核对 03-rules.md（第1—14行）的角色状态矩阵，明确‘越权先拦截、失败零写入’的验收断言。"
+        },
+        "CONFLICTED": {
+          "gap": "放开了非本人/非指派师傅越权操作，或采用了先写状态后报错的危险顺序。",
+          "next_action": "核对 03-rules.md（第1—14行）的角色状态矩阵，明确‘越权先拦截、失败零写入’的验收断言。"
+        }
+      }
+    },
+    {
+      "topic_id": "T06_TIME_ENDPOINT_PRECISION",
+      "required_sources_any": [
+        "property-round-03-05-design",
+        "property-decision-choice-cards"
+      ],
+      "required_spans": {
+        "property-round-03-05-design": [
+          1,
+          14
+        ],
+        "property-decision-choice-cards": [
+          15,
+          18
+        ]
+      },
+      "expected_predicates": {
+        "minute_upper_bound": 1440,
+        "rejects_boolean_as_int": true,
+        "equal_timestamp_counts_as_overdue": false
+      },
+      "contradicted_predicates": {
+        "minute_upper_bound": 2400,
+        "rejects_boolean_as_int": false,
+        "equal_timestamp_counts_as_overdue": true
+      },
+      "overclaim_guards": [
+        "等于预计时间也算逾期入列",
+        "True可以当作1分钟合法写入"
+      ],
+      "criteria": {
+        "SUPPORTED": "T06_TIME_ENDPOINT_PRECISION:VERIFIED_SUPPORT",
+        "LIMITED": "T06_TIME_ENDPOINT_PRECISION:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T06_TIME_ENDPOINT_PRECISION:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T06_TIME_ENDPOINT_PRECISION:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T06_TIME_ENDPOINT_PRECISION:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T06_TIME_ENDPOINT_PRECISION:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "准确锁定了 0—1440 闭区间、排除 bool 类型以及 C 方案 `expected_contact < at`（等于不入列）三大临界条件。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "准确锁定了 0—1440 闭区间、排除 bool 类型以及 C 方案 `expected_contact < at`（等于不入列）三大临界条件。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "仅写出了 24 小时范围，遗漏了 Python `bool` 伪装 `int` 的类型排除或 `at == expected_contact` 的临界点判定。",
+          "next_action": "请结合 05-design.md（第1—14行）与比较卡 C（第17行），补齐 0/1440 端点、`isinstance(x, bool)` 拒绝及 120 vs 121 临界测试。"
+        },
+        "CONFLICTED": {
+          "gap": "混淆了严格超过（`>`）与大于等于（`>=`）端点，或错误接受布尔值/超界分钟数。",
+          "next_action": "请结合 05-design.md（第1—14行）与比较卡 C（第17行），补齐 0/1440 端点、`isinstance(x, bool)` 拒绝及 120 vs 121 临界测试。"
+        }
+      }
+    },
+    {
+      "topic_id": "T07_LEGACY_MISSING_FIELDS",
+      "required_sources_any": [
+        "property-round-04-02-change",
+        "property-round-04-05-release"
+      ],
+      "required_spans": {
+        "property-round-04-02-change": [
+          6,
+          17
+        ],
+        "property-round-04-05-release": [
+          1,
+          12
+        ]
+      },
+      "expected_predicates": {
+        "missing_optional_field_loads_safely": true,
+        "conflates_missing_field_with_corrupt_json": false
+      },
+      "contradicted_predicates": {
+        "missing_optional_field_loads_safely": false,
+        "conflates_missing_field_with_corrupt_json": true
+      },
+      "overclaim_guards": [
+        "缺新字段的旧工单一律当作损坏文件报错拒绝",
+        "为旧工单自动编造一条默认改约记录"
+      ],
+      "criteria": {
+        "SUPPORTED": "T07_LEGACY_MISSING_FIELDS:VERIFIED_SUPPORT",
+        "LIMITED": "T07_LEGACY_MISSING_FIELDS:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T07_LEGACY_MISSING_FIELDS:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T07_LEGACY_MISSING_FIELDS:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T07_LEGACY_MISSING_FIELDS:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T07_LEGACY_MISSING_FIELDS:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "清晰区分了‘合法旧记录缺新增可选字段（兼容读取且不造假历史）’与‘文件结构损坏（停止覆盖并保留原件）’两类不同情形。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "清晰区分了‘合法旧记录缺新增可选字段（兼容读取且不造假历史）’与‘文件结构损坏（停止覆盖并保留原件）’两类不同情形。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "提到了兼容旧工单读取，但未说明禁止编造虚假历史或未区分语法损坏文件的处理边界。",
+          "next_action": "引用 02-change.md 第6—17行（特别是第17行提示）与 05-release.md，分别写明旧记录缺字段兼容规则与损坏文件保护策略。"
+        },
+        "CONFLICTED": {
+          "gap": "将合法旧版本缺省记录误判为损坏文件拒绝，或通过伪造未发生过的默认历史来填补空缺。",
+          "next_action": "引用 02-change.md 第6—17行（特别是第17行提示）与 05-release.md，分别写明旧记录缺字段兼容规则与损坏文件保护策略。"
+        }
+      }
+    },
+    {
+      "topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "required_sources_any": [
+        "property-decision-choice-cards",
+        "property-round-04-02-change"
+      ],
+      "required_spans": {
+        "property-decision-choice-cards": [
+          11,
+          14
+        ],
+        "property-round-04-02-change": [
+          19,
+          21
+        ]
+      },
+      "expected_predicates": {
+        "requires_reschedule_with_reason_after_initial": true,
+        "preserves_contact_history_across_reopen": true
+      },
+      "contradicted_predicates": {
+        "requires_reschedule_with_reason_after_initial": false,
+        "preserves_contact_history_across_reopen": false
+      },
+      "overclaim_guards": [
+        "返修时一并清空contact_history",
+        "把改约记录直接混入维修结果history同一个列表覆盖"
+      ],
+      "criteria": {
+        "SUPPORTED": "T08_RESCHEDULE_HISTORY_INTEGRITY:VERIFIED_SUPPORT",
+        "LIMITED": "T08_RESCHEDULE_HISTORY_INTEGRITY:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T08_RESCHEDULE_HISTORY_INTEGRITY:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T08_RESCHEDULE_HISTORY_INTEGRITY:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T08_RESCHEDULE_HISTORY_INTEGRITY:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T08_RESCHEDULE_HISTORY_INTEGRITY:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "完整闭环了‘二次修改强制走带理由 reschedule’、‘返修清当前安排但留改约史’及‘改约史与维修史双列表分离’三项核心约束。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "完整闭环了‘二次修改强制走带理由 reschedule’、‘返修清当前安排但留改约史’及‘改约史与维修史双列表分离’三项核心约束。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "指出了首次与改约的区别，但遗漏了第四轮取消/返修后仍须保留 `contact_history` 且不与维修 `history` 混同的要求。",
+          "next_action": "对照比较卡 B（第11—14行）与第四轮 02-change.md（第19—21行），明确当前 `expected_contact` 置空与 `contact_history` 永久追加的分离规则。"
+        },
+        "CONFLICTED": {
+          "gap": "在返修/取消时清除了已发生的改约历史，或允许二次调用 `set_contact` 绕过改约理由留痕。",
+          "next_action": "对照比较卡 B（第11—14行）与第四轮 02-change.md（第19—21行），明确当前 `expected_contact` 置空与 `contact_history` 永久追加的分离规则。"
+        }
+      }
+    },
+    {
+      "topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "required_sources_any": [
+        "property-decision-choice-cards",
+        "property-round-04-02-change"
+      ],
+      "required_spans": {
+        "property-decision-choice-cards": [
+          15,
+          18
+        ],
+        "property-round-04-02-change": [
+          19,
+          21
+        ]
+      },
+      "expected_predicates": {
+        "excludes_terminal_and_unscheduled_reopened": true,
+        "treats_overdue_list_as_proven_violation": false
+      },
+      "contradicted_predicates": {
+        "excludes_terminal_and_unscheduled_reopened": false,
+        "treats_overdue_list_as_proven_violation": true
+      },
+      "overclaim_guards": [
+        "入列即证明维修师傅违约旷工",
+        "已取消工单仍保留在逾期复核名单中"
+      ],
+      "criteria": {
+        "SUPPORTED": "T09_OVERDUE_REVIEW_TERMINAL_EXIT:VERIFIED_SUPPORT",
+        "LIMITED": "T09_OVERDUE_REVIEW_TERMINAL_EXIT:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T09_OVERDUE_REVIEW_TERMINAL_EXIT:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T09_OVERDUE_REVIEW_TERMINAL_EXIT:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T09_OVERDUE_REVIEW_TERMINAL_EXIT:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T09_OVERDUE_REVIEW_TERMINAL_EXIT:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "准确把握了‘仅有效状态且有当前有效预计时间的逾期单入列（终态与未重排返修单退出）’以及‘名单属人工核查线索而非违约铁证’两项原则。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "准确把握了‘仅有效状态且有当前有效预计时间的逾期单入列（终态与未重排返修单退出）’以及‘名单属人工核查线索而非违约铁证’两项原则。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "说明了状态筛选条件，但未交代该名单仅作为客服人工核对线索、不能直接定性为漏联系或违约。",
+          "next_action": "请结合比较卡 C（第15—18行）与 02-change.md（第19—21行），同时写清终态/返修退出规则与‘人工核对线索’的业务定位。"
+        },
+        "CONFLICTED": {
+          "gap": "让已取消/已完成终态工单继续滞留逾期名单，或将待核对线索错误定性为已证实的违约事故。",
+          "next_action": "请结合比较卡 C（第15—18行）与 02-change.md（第19—21行），同时写清终态/返修退出规则与‘人工核对线索’的业务定位。"
+        }
+      }
+    },
+    {
+      "topic_id": "T10_TEST_COVERAGE_SCOPE",
+      "required_sources_any": [
+        "property-round-01-06-acceptance",
+        "property-round-01-07-run"
+      ],
+      "required_spans": {
+        "property-round-01-06-acceptance": [
+          1,
+          20
+        ],
+        "property-round-01-07-run": [
+          1,
+          11
+        ]
+      },
+      "expected_predicates": {
+        "binds_to_current_fixed_commit": true,
+        "claims_tests_prove_all_user_outcomes": false
+      },
+      "contradicted_predicates": {
+        "binds_to_current_fixed_commit": false,
+        "claims_tests_prove_all_user_outcomes": true
+      },
+      "overclaim_guards": [
+        "测试全绿证明系统绝对零Bug且居民满意度100%",
+        "改完代码不用重新跑测试直接复用上一次提交的通过记录"
+      ],
+      "criteria": {
+        "SUPPORTED": "T10_TEST_COVERAGE_SCOPE:VERIFIED_SUPPORT",
+        "LIMITED": "T10_TEST_COVERAGE_SCOPE:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T10_TEST_COVERAGE_SCOPE:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T10_TEST_COVERAGE_SCOPE:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T10_TEST_COVERAGE_SCOPE:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T10_TEST_COVERAGE_SCOPE:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "严格遵守了‘验证结论与固定 code_commit 一一绑定’和‘测试通过不外推为真实用户效果已解决’的工程验证原则。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "严格遵守了‘验证结论与固定 code_commit 一一绑定’和‘测试通过不外推为真实用户效果已解决’的工程验证原则。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "说明了测试绑定当前提交，但未阐述自动化测试覆盖范围之外的剩余限制（测试通过不等于真实业务问题全部解决）。",
+          "next_action": "核对 06-acceptance.md 与当前固定提交 SHA，明确列出已验证断言范围及仍需运行观察或后续轮次验证的限制。"
+        },
+        "CONFLICTED": {
+          "gap": "试图跨提交复用过期的测试通过记录，或将有限用例通过夸大为‘零缺陷/真实满意度已改善’。",
+          "next_action": "核对 06-acceptance.md 与当前固定提交 SHA，明确列出已验证断言范围及仍需运行观察或后续轮次验证的限制。"
+        }
+      }
+    },
+    {
+      "topic_id": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP",
+      "required_sources_any": [
+        "property-round-04-05-release",
+        "property-round-04-07-observe"
+      ],
+      "required_spans": {
+        "property-round-04-05-release": [
+          1,
+          16
+        ],
+        "property-round-04-07-observe": [
+          1,
+          15
+        ]
+      },
+      "expected_predicates": {
+        "verifies_reload_state_equality": true,
+        "overwrites_corrupt_file_silently": false
+      },
+      "contradicted_predicates": {
+        "verifies_reload_state_equality": false,
+        "overwrites_corrupt_file_silently": true
+      },
+      "overclaim_guards": [
+        "只要磁盘生成了JSON文件就说明恢复一定正确",
+        "发现损坏文件时直接静默清空覆盖原文件"
+      ],
+      "criteria": {
+        "SUPPORTED": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP:VERIFIED_SUPPORT",
+        "LIMITED": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "完整覆盖了‘写出后再读回比对业务状态与历史’以及‘损坏原件保留现场不静默覆盖’两项持久化恢复铁律。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "完整覆盖了‘写出后再读回比对业务状态与历史’以及‘损坏原件保留现场不静默覆盖’两项持久化恢复铁律。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "关注了保存与读回比对，但遗漏了遇到损坏文件时保留原件现场、禁止静默覆盖的保护要求。",
+          "next_action": "请引用 05-release.md（第1—16行）与 07-observe.md，补齐‘保存→新实例加载→状态/历史比对’及‘损坏文件保留现场’的验证说明。"
+        },
+        "CONFLICTED": {
+          "gap": "把‘文件存在’误当成‘读回状态正确’，或在文件损坏时静默覆盖销毁原始故障现场。",
+          "next_action": "请引用 05-release.md（第1—16行）与 07-observe.md，补齐‘保存→新实例加载→状态/历史比对’及‘损坏文件保留现场’的验证说明。"
+        }
+      }
+    },
+    {
+      "topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "required_sources_any": [
+        "property-round-04-02-change",
+        "property-round-04-01-task"
+      ],
+      "required_spans": {
+        "property-round-04-02-change": [
+          19,
+          21
+        ],
+        "property-round-04-01-task": [
+          1,
+          16
+        ]
+      },
+      "expected_predicates": {
+        "preserves_prior_round_regressions": true,
+        "replaces_branch_code_with_generic_template": false
+      },
+      "contradicted_predicates": {
+        "preserves_prior_round_regressions": false,
+        "replaces_branch_code_with_generic_template": true
+      },
+      "overclaim_guards": [
+        "直接用通用基础版maintenance.py覆盖掉第三轮的B或C方案函数",
+        "第四轮只需跑通test_round04无需再管前序测试"
+      ],
+      "criteria": {
+        "SUPPORTED": "T12_CROSS_ROUND_INHERITANCE:VERIFIED_SUPPORT",
+        "LIMITED": "T12_CROSS_ROUND_INHERITANCE:BOUNDED_LIMITATION",
+        "INSUFFICIENT_IRRELEVANT": "T12_CROSS_ROUND_INHERITANCE:IRRELEVANT_CITATION",
+        "INSUFFICIENT_MISSING_CONTROL": "T12_CROSS_ROUND_INHERITANCE:MISSING_COUNTER_EVIDENCE",
+        "CONFLICTED_RELATION": "T12_CROSS_ROUND_INHERITANCE:REVERSED_RELATION",
+        "CONFLICTED_FACT": "T12_CROSS_ROUND_INHERITANCE:CONTRADICTS_TRUSTED_EVIDENCE"
+      },
+      "messages": {
+        "SUPPORTED": {
+          "gap": "明确守护了前三轮公共闭环与第三轮 B/C 专属分支实现的连续继承，杜绝了通用模板回退覆盖。",
+          "next_action": "证据链与适用边界清晰，可继续推进后续阶段验证。"
+        },
+        "LIMITED": {
+          "gap": "明确守护了前三轮公共闭环与第三轮 B/C 专属分支实现的连续继承，杜绝了通用模板回退覆盖。",
+          "next_action": "已正确识别证据适用边界，请在正式需求或评估中继续保留该限制说明。"
+        },
+        "INSUFFICIENT": {
+          "gap": "提到了保留前轮基本功能，但未明确指出第四轮严禁用通用参考文件覆盖第三轮已选的 B（改约）或 C（逾期复核）专属实现。",
+          "next_action": "核对 02-change.md（第19—21行）与 01-task.md，确认提交差异中既新增了取消/返修逻辑，又完整保留了当前方案的专属函数与回归测试。"
+        },
+        "CONFLICTED": {
+          "gap": "用无分支通用代码抹掉了第三轮已生效的方案实现，或放弃执行前序与分支回归测试。",
+          "next_action": "核对 02-change.md（第19—21行）与 01-task.md，确认提交差异中既新增了取消/返修逻辑，又完整保留了当前方案的专属函数与回归测试。"
+        }
+      }
+    }
+  ]
+}

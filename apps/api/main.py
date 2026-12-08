@@ -435,7 +435,7 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     from apps.api.learning_support import install_learning_support
     install_learning_support(app, factory, data, ROOT)
     from apps.api.evidence_protocol import install_evidence_protocol
-    install_evidence_protocol(app, factory, data, ROOT)
+    install_evidence_protocol(app, factory, data, ROOT, provider_client)
     dist = ROOT / "apps" / "web" / "dist"
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")

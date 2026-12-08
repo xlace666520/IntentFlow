@@ -193,7 +193,7 @@ for _record in (Revision, Baseline, Iteration, TypedRelation, EngineeringEvent, 
     event.listen(_record, "before_delete", _immutable)
 
 def _learning_immutable(mapper, connection, target):
-    if target.kind in {"LEARNING_SUBMISSION", "LEARNING_SUBMISSION_V2", "LEARNING_FEEDBACK",
+    if target.kind in {"LEARNING_SUBMISSION", "LEARNING_SUBMISSION_V2", "LEARNING_FEEDBACK", "LEARNING_FEEDBACK_ADVICE",
                        "DECISION_PREVIEW", "DECISION_APPLIED"}:
         raise ValueError("学习提交及当时反馈只追加保存，不能覆盖历史")
 

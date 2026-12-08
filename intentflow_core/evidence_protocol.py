@@ -102,10 +102,13 @@ def claim_citations(claims, citations, project, basis):
                 raise ValueError('未选择主题时请留空主题条件和版本')
             continue
         topic = TOPICS.get(claim['topic_id'])
-        if (not topic or claim['topic_schema_version'] != TOPIC_DATA['topic_schema_version']
-                or project.details.get('example_kind') != TOPIC_DATA['case_id']
+        if claim['topic_schema_version'] != TOPIC_DATA['topic_schema_version']:
+            raise ValueError('判断主题版本已变化，请重新选择主题')
+        if (not topic or project.details.get('example_kind') != TOPIC_DATA['case_id']
                 or basis['round_no'] not in topic['applicable_rounds']):
-            raise ValueError('判断主题或其版本不适用于当前案例和轮次')
+            if claim['conditions']:
+                raise ValueError('主题条件不适用于当前案例和轮次')
+            continue
         types = {item['predicate_id']: {'int': int, 'bool': bool}[item['type']] for item in topic['predicates']}
         seen = set()
         for condition in claim['conditions']:
