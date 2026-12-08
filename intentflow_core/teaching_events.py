@@ -94,16 +94,21 @@ def event_instance(service, pid, event_id):
 
 
 def list_events(service, pid):
+    from intentflow_core.teaching_event_replay import EXECUTION, PENDING, registered_commit
+
     project, option = scope(service, pid)
     recover(service.s, repository(project.repository), pid)
     current = basis(service, project)
     definitions, _, _ = resources(service.root)
     rows = service.s.scalars(event_rows(service, pid).order_by(EngineeringDraft.created_at, EngineeringDraft.id)).all()
+    runs = service.s.scalars(select(EngineeringDraft).where(EngineeringDraft.project_id == pid,
+        EngineeringDraft.kind.in_((PENDING,EXECUTION))).order_by(EngineeringDraft.created_at, EngineeringDraft.id))
     return {'basis': current, 'option_id': option,
             'definitions': [{key: event[key] for key in ('event_id', 'revision', 'kind', 'title', 'summary',
                                                         'requires_contract_revision', 'required_checks')}
                             for event in definitions.values() if event['option_id'] == option],
-            'instances': [serialize(row) for row in rows]}
+            'instances': [serialize(row) for row in rows], 'executions': [serialize(run) for run in runs],
+            'registered_commit': registered_commit(service, project)}
 
 
 def publish_evidence(service, project, event, files):

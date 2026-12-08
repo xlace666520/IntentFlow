@@ -6,7 +6,8 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
-from intentflow_core import maintenance_contracts, teaching_events
+from intentflow_core import maintenance_contracts, teaching_events, teaching_event_replay
+from intentflow_core.models import EngineeringDraft
 from intentflow_core.service import Service
 
 
@@ -24,6 +25,12 @@ class Trigger(Expected):
 class Confirm(Expected):
     request_id: str = Field(min_length=8, max_length=128)
     confirmed: Literal[True]
+
+
+class Replay(Expected):
+    fixed_commit: str = Field(pattern=r'^[a-f0-9]{40}$')
+    request_id: str = Field(min_length=8, max_length=128)
+    historical: bool = False
 
 
 def install_teaching_events(app, factory, data_root, root):
@@ -63,5 +70,18 @@ def install_teaching_events(app, factory, data_root, root):
         if not created:
             response.status_code = 200
         return result
+
+    @router.post('/{instance_id}/replays', status_code=201)
+    def replay(pid: str, instance_id: str, body: Replay, response: Response):
+        with operation(write=True) as service:
+            record, created = teaching_event_replay.prepare(service, pid, instance_id, body.fixed_commit,
+                body.expected_basis, body.request_id, body.historical)
+            repository_path = service.project(pid).repository
+        if not created:
+            response.status_code = 200
+            return record
+        result = teaching_event_replay.run(root, data_root, repository_path, record)
+        with operation(write=True) as service:
+            return teaching_event_replay.complete(service.s, service.s.get(EngineeringDraft, record['id']), result)
 
     app.include_router(router)

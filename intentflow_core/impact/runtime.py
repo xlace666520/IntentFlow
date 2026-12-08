@@ -48,6 +48,8 @@ class ExecutionManager:
             raise RuntimeError("此数据目录已有执行服务运行，请勿重复启动") from None
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="intentflow-execution")
         with self.factory.begin() as s:
+            from intentflow_core.teaching_event_replay import recover_interrupted
+            recover_interrupted(s)
             for job in s.scalars(select(EngineeringRun).where(EngineeringRun.status.in_(["RUNNING", "CANCELLING"]))):
                 job.status = "INTERRUPTED"
                 job.finished_at = now()

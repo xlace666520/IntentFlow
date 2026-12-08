@@ -193,6 +193,8 @@ for _record in (Revision, Baseline, Iteration, TypedRelation, EngineeringEvent, 
     event.listen(_record, "before_delete", _immutable)
 
 def _learning_immutable(mapper, connection, target):
+    if target.kind == 'TEACHING_EVENT_EXECUTION' and inspect(target).attrs.kind.history.deleted == ['TEACHING_EVENT_RUN']:
+        return
     if target.kind in {"LEARNING_SUBMISSION", "LEARNING_SUBMISSION_V2", "LEARNING_FEEDBACK", "LEARNING_FEEDBACK_ADVICE",
                        "DECISION_PREVIEW", "DECISION_APPLIED", "TEACHING_EVENT_EXECUTION",
                        "MAINTENANCE_CONTRACT_PREVIEW", "MAINTENANCE_CONTRACT_APPLIED"}:

@@ -109,8 +109,11 @@ class Service:
             if data.get("teaching_round", round_number(project)) != round_number(project):
                 raise VersionConflict("不能把其他轮次材料写入当前轮次")
             data = {**data, "teaching_round": round_number(project)}
-            selected=project.details.get('decision_contracts',{}).get(str(round_number(project)))
-            if selected and kind!='Evidence':data={**data,'contract_hash':selected['contract_hash']}
+            if kind != 'Evidence':
+                from intentflow_core.case_contracts import for_project
+                contract_hash = for_project(project).get('contract_hash')
+                if contract_hash:
+                    data = {**data, 'contract_hash': contract_hash}
         for source in sources:
             if not visible(project, self.artifact(project_id, source)):
                 raise VersionConflict("不能引用其他教学轮次的原始材料；请使用明确交接的总结")
