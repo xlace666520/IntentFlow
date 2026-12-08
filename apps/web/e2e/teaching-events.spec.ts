@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { enterPropertyFixture } from './support/property-fixture'
 
 test('第四轮打开原始材料、确认合同、重新绑定并处置两条事件后冻结', async ({ page, request }) => {
   const seeded = await request.post('/__test__/maintenance')
   expect(seeded.ok(), await seeded.text()).toBe(true)
   const { id, name } = await seeded.json()
-  await page.goto('/')
-  await page.getByRole('button', { name: `进入项目 ${name}`, exact: true }).click()
+  await enterPropertyFixture(page, { name })
   const events = page.getByRole('region', { name: '第四轮维护事件' })
   const business = events.locator('article').filter({ has: page.getByRole('heading', { name: /联系窗口调整/ }) })
   const anomaly = events.locator('article').filter({ has: page.getByRole('heading', { name: /详情仍残留/ }) })
