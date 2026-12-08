@@ -1,0 +1,1159 @@
+{
+  "schema_version": "property-sample-mappings-1.0",
+  "total_samples": 64,
+  "preserve_existing_text_notice": "保留原64份样例三段文本与哈希不变，本映射提供V3.4结构化主张与引文拆解示范。",
+  "mappings": [
+    {
+      "sample_key": "common_or_A:r1:project-context",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 1,
+      "stage": "project-context",
+      "existing_text_sha256": "19c98e91f204e9419ed6de2ea793022c53b6e94f2231d528aa5cd858ba83e479",
+      "recommended_topic_id": "T05_ROLE_PERMISSION_BOUNDARY",
+      "exemplar_claim": "首轮提交和人工派单的目标，是让居民、客服和维修负责人围绕同一张工单完成交接。脚手架已有角色、状态和本地保存约束，仍需实现三个核心函数；通知和联系安排不属于首轮。",
+      "exemplar_citation": {
+        "source_id": "property-round-01-01-task",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 12,
+        "relation": "SUPPORTS",
+        "reason": "首轮任务书规定闭环范围，角色约定说明谁能提交、派单、处理和确认。脚手架文件能定位已有校验，但文件存在不能证明核心函数已经实现，更不能证明现场效果。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r1:problem-evidence",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 1,
+      "stage": "problem-evidence",
+      "existing_text_sha256": "0273910778d529c68b32ba7aa227f4633e6552320f3e78933393371dd2b2fbbb",
+      "recommended_topic_id": "T01_FACT_VS_HYPOTHESIS",
+      "exemplar_claim": "提交和派单前依赖口头交接，缺少统一工单记录，是初始访谈指出的业务差距。它支持建立可追踪交接的需求；具体丢单原因和发生频率仍需记录与实际操作核对。",
+      "exemplar_citation": {
+        "source_id": "property-round-01-02-business",
+        "source_version": "property-materials-1.1",
+        "line_from": 5,
+        "line_to": 9,
+        "relation": "SUPPORTS",
+        "reason": "业务访谈描述报修人、客服和维修人员之间的交接，字段规则给出期望记录。两者对应“实际无统一记录”和“期望同单可查”；尚未运行代码时，不应声称已复现系统故障。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r1:specification",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 1,
+      "stage": "specification",
+      "existing_text_sha256": "84222dc7272a2d2f3b7a23bc7752b4c9759e64bd7b247ffae6ac891765813c64",
+      "recommended_topic_id": "T05_ROLE_PERMISSION_BOUNDARY",
+      "exemplar_claim": "居民提交后，客服受理并人工派单，只有负责人可处理，只有报修本人可确认。首轮验收应包含这些正常及拒绝路径；同单查询是闭环的一部分，不延后到第二轮重新实现。",
+      "exemplar_citation": {
+        "source_id": "property-round-01-03-rules",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "需求草稿与角色体验任务提供操作条件，字段和状态约定提供预期。体验非负责人处理、他人确认时，应记录是否拒绝及工单是否保持不变；体验发现用于修订需求，不能代替代码验收。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r1:engineering-intent",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 1,
+      "stage": "engineering-intent",
+      "existing_text_sha256": "74f02c88373f9b77dbe432a7becc67e3d4aff167b9710c83e5181c17255be3ff",
+      "recommended_topic_id": "T05_ROLE_PERMISSION_BOUNDARY",
+      "exemplar_claim": "提交和派单的实现集中在round1_tasks.py，完成create_ticket、assign_ticket和finish_ticket。新增测试可放learner_tests，既有测试、运行入口和其他业务模块按本轮保护范围保留。",
+      "exemplar_citation": {
+        "source_id": "property-round-01-05-starter",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 12,
+        "relation": "SUPPORTS",
+        "reason": "首轮脚手架说明定位三个待办函数，验收映射把角色拒绝、状态和闭环对应到测试。保护行为命令检查权限，不变量命令检查状态与只读，全量验收命令核对当前已释放测试。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r1:software-change",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 1,
+      "stage": "software-change",
+      "existing_text_sha256": "5ef532de7a9ce0fcf209b5ea3870b99768c269344f280b230351140871d5324b",
+      "recommended_topic_id": "T10_TEST_COVERAGE_SCOPE",
+      "exemplar_claim": "首轮提交和派单的完成依据是三个函数的实际代码差异与新的本地提交，而非基线记录。差异应实现创建、派单和完成处理，并保留脚手架的拒绝条件；未实现项单独列出。",
+      "exemplar_citation": {
+        "source_id": "property-round-01-05-starter",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 12,
+        "relation": "SUPPORTS",
+        "reason": "比较基线与最终提交中的round1_tasks.py，将每个分支对应到正式需求。模型候选只是建议，应用后还要核对工作区与提交内容，不能用候选文本或HEAD输入值代替实际差异。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r1:verification",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 1,
+      "stage": "verification",
+      "existing_text_sha256": "9d8839055ef4155d698d4abcc522783b718b14e33eb26f6d53e38b938165d3af",
+      "recommended_topic_id": "T10_TEST_COVERAGE_SCOPE",
+      "exemplar_claim": "首轮提交、派单和处理需要在同一固定提交上检查权限、状态不变量与闭环验收。每组结果分别记为通过、失败或未运行；只有取得真实输出后，才能判断本轮实现是否符合约定。",
+      "exemplar_citation": {
+        "source_id": "property-round-01-06-acceptance",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 20,
+        "relation": "SUPPORTS",
+        "reason": "保护测试应能说明非客服派单、非负责人处理为何被拒绝；验收检查正常流转，不变量检查失败操作不改数据。命令、退出结果和提交号共同支持结论，测试文件存在不等于已执行。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r1:runtime-outcome",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 1,
+      "stage": "runtime-outcome",
+      "existing_text_sha256": "a6bcff1b7a376775a7613747ddfe0d96b6b2e70535add7729c5fc01469c44632",
+      "recommended_topic_id": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP",
+      "exemplar_claim": "首轮提交和派单的运行评估应使用已验证提交完成同单闭环，并检查保存后重新载入。核心完成数、保存恢复和本轮回归指标需由实际记录取得，不能直接复制设计目标值。",
+      "exemplar_citation": {
+        "source_id": "property-round-01-07-run",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 11,
+        "relation": "SUPPORTS",
+        "reason": "受控运行任务规定输入和角色动作；执行轨迹应包含提交、受理、派单、处理、本人确认及恢复后的工单。若缺少恢复记录，只能说明已观察到的步骤，不能推断持久化通过。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r1:next-change",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 1,
+      "stage": "next-change",
+      "existing_text_sha256": "cc0ad4e6965dbfc3dc112816ac6b2f5f0200c1eb1e964a6ef499879112b68cf2",
+      "recommended_topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "exemplar_claim": "首轮提交和人工派单闭环是否完成，要串联正式需求、设计、实际提交、测试和业务运行。结束本轮只冻结有证据支持的成果，不把第二轮展示改进或后续联系安排写成本轮交付。",
+      "exemplar_citation": {
+        "source_id": "property-round-01-08-summary",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 12,
+        "relation": "SUPPORTS",
+        "reason": "总结表应逐条引用本轮固定提交与验收、运行记录，说明三项函数怎样解决交接缺少统一记录的问题。材料模板和模型总结只辅助表达，不能补齐缺失的实际执行证据。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r2:project-context",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 2,
+      "stage": "project-context",
+      "existing_text_sha256": "a3f2c5d8e997e2991e4b1ab7e796df39785bd3bae3dcbe57d11b6a1acd320a05",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第二轮新增的是负责人姓名和维修结果的居民详情展示，继承首轮提交、受理、派单、处理和确认闭环。范围集中在详情读取，不把整套报修重新开发，也不提前加入联系安排。",
+      "exemplar_citation": {
+        "source_id": "property-round-02-01-task",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 11,
+        "relation": "SUPPORTS",
+        "reason": "第二轮任务书限定详情增量，前向试用安排明确居民、客服和维修角色。前轮冻结总结用于确认继承基础，当前试用材料用于说明新任务；两类材料不能互相替代。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r2:problem-evidence",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 2,
+      "stage": "problem-evidence",
+      "existing_text_sha256": "c1034fa681eeabe9548ae0a9007d59c600290e1dfad0cd025613888da5353b2b",
+      "recommended_topic_id": "T01_FACT_VS_HYPOTHESIS",
+      "exemplar_claim": "本轮要核对负责人和结果“已有保存、居民详情却不可见”的差距。F2-01、F2-02提供反馈线索，不能单凭反馈就认定读取代码错误，也不能继续把首轮口头交接当作本轮新问题。",
+      "exemplar_citation": {
+        "source_id": "property-round-02-03-feedback",
+        "source_version": "property-materials-1.1",
+        "line_from": 5,
+        "line_to": 8,
+        "relation": "SUPPORTS",
+        "reason": "将同一工单的已保存字段与居民详情返回逐项比较，区分未派单、尚未填写结果和已填但未展示。试用反馈支持调查方向，字段对照与实际操作才用于确认差距及原因。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r2:specification",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 2,
+      "stage": "specification",
+      "existing_text_sha256": "d1e36e37d91e84e140d86b2c8f0d5a3d2cd739a08297cc1fd7888afa508d1c35",
+      "recommended_topic_id": "T04_READONLY_NO_SIDE_EFFECT",
+      "exemplar_claim": "居民本人查看工单时应看到已保存的负责人姓名和维修结果；未填写时明确缺失，不编造结果。其他居民仍不能访问，查询不改变数据，首轮流转继续保持。",
+      "exemplar_citation": {
+        "source_id": "property-round-02-04-scope",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 15,
+        "relation": "SUPPORTS",
+        "reason": "第二轮范围材料和需求体验应覆盖已派单、未派单、已处理与未处理工单。把角色、工单状态、字段是否已填和期望显示一一对应，避免只用一张完整工单推断全部场景。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r2:engineering-intent",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 2,
+      "stage": "engineering-intent",
+      "existing_text_sha256": "6cccc2f2bd7e58a8a991a42a87abe6ac1781f56b30bd08f5b8e344d5901875e3",
+      "recommended_topic_id": "T04_READONLY_NO_SIDE_EFFECT",
+      "exemplar_claim": "负责人和结果展示通过readmodel.py扩展assignee_name和result，保持本人读取权限与只读特性。round1_tasks等继承模块按本轮约定保护，新增断言放入learner_tests。",
+      "exemplar_citation": {
+        "source_id": "property-round-02-05-design",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 11,
+        "relation": "SUPPORTS",
+        "reason": "第二轮工程设计材料把字段映射到居民详情，验收与回归说明新增展示和首轮闭环都须检查。三组命令仍可能复用，但各轮释放的断言不同；命令相同不表示任务相同。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r2:software-change",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 2,
+      "stage": "software-change",
+      "existing_text_sha256": "fbd1cdd1b022d77ea5761d1c5e5b5e083d4c3e7400ce6fbca333acd8e425de86",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第二轮差异应新增负责人和结果的读取展示，保留前轮的创建、派单和确认。基线与最终提交之间应能看到readmodel.py的实际变化；重复提交首轮实现不能算本轮完成。",
+      "exemplar_citation": {
+        "source_id": "property-round-02-05-design",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 11,
+        "relation": "SUPPORTS",
+        "reason": "检查字段从哪条工单读出、缺失值如何处理、返回是否为独立结果。将代码差异与详情需求逐项对应，记录人工修改及最终提交，区分候选建议与真正进入仓库的代码。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r2:verification",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 2,
+      "stage": "verification",
+      "existing_text_sha256": "c818a06e377ae55525860776e8c717d8c85b85b038bdb916994333a235147083",
+      "recommended_topic_id": "T10_TEST_COVERAGE_SCOPE",
+      "exemplar_claim": "负责人和结果展示的验收应覆盖有值与未填写状态，并保留本人访问限制、只读和首轮闭环回归。新增与继承检查要分别解释，不能因全量命令退出成功就省略覆盖范围说明。",
+      "exemplar_citation": {
+        "source_id": "property-round-02-06-acceptance",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 20,
+        "relation": "SUPPORTS",
+        "reason": "第二轮断言说明居民详情应返回哪些字段，权限测试说明他人不可读，不变量检查读取不改原数据。核对实际命令、输出和固定提交后，才填写各组状态；未执行保持未运行。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r2:runtime-outcome",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 2,
+      "stage": "runtime-outcome",
+      "existing_text_sha256": "0744eb91646e59b7f21cd4230d1af953dfa57934e895cf7dca5a294d6b502f7a",
+      "recommended_topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "exemplar_claim": "第二轮运行评估比较实际详情是否返回负责人和结果，而不是再次宣称完成首轮报修流程。应使用已验证提交及明确工单，记录有值和未填写的输出，并核对继承能力仍可运行。",
+      "exemplar_citation": {
+        "source_id": "property-round-02-07-observe",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 11,
+        "relation": "SUPPORTS",
+        "reason": "试用观察模板提供记录方式，实际轨迹提供当前返回内容。将源字段、详情显示、角色和状态对应起来；教学反馈不是当次运行输出，也不能证明真实居民满意度已经提高。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r2:next-change",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "COMMON",
+      "round_no": 2,
+      "stage": "next-change",
+      "existing_text_sha256": "f88f87216cdae13dcf3c7cd01034bc54ebe2f3bbbe4b40694f200dd6aeac1d43",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第二轮总结的增量是负责人和结果呈现，首轮闭环作为继承成果说明。结束前需要当前提交的展示验收、权限只读回归与运行记录，不能把历史“口头交接不连续”原样作为新结论。",
+      "exemplar_citation": {
+        "source_id": "property-round-02-08-summary",
+        "source_version": "property-materials-1.1",
+        "line_from": 1,
+        "line_to": 11,
+        "relation": "SUPPORTS",
+        "reason": "从需求的两个展示字段追溯到readmodel差异、固定提交测试与详情运行记录。对照试用反馈说明哪些差距已有证据支持解决，哪些真实用户效果仍未观察。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r3:project-context",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 3,
+      "stage": "project-context",
+      "existing_text_sha256": "bdbc9a2db5183059cfed66f0ded9f548e71b574167e8a623b3757eba9b33fcce",
+      "recommended_topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "exemplar_claim": "第三轮联系安排是在前两轮闭环、负责人和结果展示基础上的新增任务。它涉及预计联系时间的填写、读取、权限和时间边界，不等同第二轮把已有字段显示出来。",
+      "exemplar_citation": {
+        "source_id": "property-round-03-01-task",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 15,
+        "relation": "SUPPORTS",
+        "reason": "第三轮任务书与字段字典规定数据口径，独立工单和催办记录提供分析输入。前轮总结说明继承能力，当前材料说明联系安排的新缺口；模拟样本必须保持模拟标识。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r3:problem-evidence",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 3,
+      "stage": "problem-evidence",
+      "existing_text_sha256": "e87d619ea0d66498ee3e8bc7e6a627585bed8b835d517982110e6229026cbe4f",
+      "recommended_topic_id": "T03_CAUSAL_OVERCLAIM",
+      "exemplar_claim": "第三轮问题是联系安排缺口与重复咨询之间是否存在可核对关系，不能直接沿用负责人和结果未显示的问题。应区分联系时间未填、已填不可见和与联系无关的催办原因。",
+      "exemplar_citation": {
+        "source_id": "property-round-03-orders",
+        "source_version": "property-materials-1.1",
+        "line_from": 4,
+        "line_to": 45,
+        "relation": "SUPPORTS",
+        "reason": "按字段字典和修订后的D3-03、D3-04、D3-06记录核对快照及事件时点；样本有安排6条、无安排6条，重复咨询合计18，仅作模拟描述。模拟样本能支持教学分析，不能推出真实社区发生率，也不能单凭重复咨询证明因果。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r3:specification",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 3,
+      "stage": "specification",
+      "existing_text_sha256": "fb1eb186bf348b011e5d156c415cf60a808d84b2cf31cea023052876e94731ca",
+      "recommended_topic_id": "T06_TIME_ENDPOINT_PRECISION",
+      "exemplar_claim": "联系安排要求仅负责人在有效状态填写24小时内的整数预计联系时间，本人在允许状态查看。需求需包含越权、超时、非法类型和旧字段缺失情形，并继承负责人及结果展示。",
+      "exemplar_citation": {
+        "source_id": "property-round-03-05-design",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "第三轮分析材料说明为何新增安排，工程及验收规则给出可执行边界。角色体验需分别尝试合法填写、非负责人填写和无效状态读取，记录差异后再修订正式需求。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r3:engineering-intent",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 3,
+      "stage": "engineering-intent",
+      "existing_text_sha256": "f8e58556a134c85ea10c8542bff7c6092d52ba765fd343ef0d6428aa8637ed40",
+      "recommended_topic_id": "T06_TIME_ENDPOINT_PRECISION",
+      "exemplar_claim": "联系安排写入定位maintenance.py，读取定位readmodel.py，实现set_contact、expected_contact和contact_time。保护前两轮字段、角色与状态规则，旧工单缺字段时应兼容读取。",
+      "exemplar_citation": {
+        "source_id": "property-round-03-05-design",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 16,
+        "relation": "SUPPORTS",
+        "reason": "第三轮设计及验收材料将负责人写入、本人读取、时间边界与旧字段对应到断言。本轮回归包含已登记和实际新增的学习检查；已登记命令不能零测试通过，未新增时明确无新增，不伪造通过。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r3:software-change",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 3,
+      "stage": "software-change",
+      "existing_text_sha256": "e902ac9ce724c19dc43e985b4368425b1c6b7966eb0e31e6a6e058a2553c2be5",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第三轮提交应包含联系安排的写入和读取差异，并保留负责人、结果及闭环行为。仅修改readmodel显示而没有set_contact实现，或仅记录基线，都不足以说明本轮完成。",
+      "exemplar_citation": {
+        "source_id": "property-round-03-05-design",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 16,
+        "relation": "SUPPORTS",
+        "reason": "对比maintenance.py和readmodel.py的最终差异，标出权限、有效状态、整数时间与旧字段处理位置。新增学习测试应对应联系边界，实际提交与模型候选分开记录。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r3:verification",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 3,
+      "stage": "verification",
+      "existing_text_sha256": "90ff087d4f1f807e79c59987e5a1839af01cd3e8dcadc82852f4938074aca733",
+      "recommended_topic_id": "T10_TEST_COVERAGE_SCOPE",
+      "exemplar_claim": "第三轮联系安排验收要同时检查填写权限、整数与24小时时间边界、状态显示和旧字段兼容。保护测试仍检查前轮角色与数据约束；全量回归不能缺少已释放测试和学习测试。",
+      "exemplar_citation": {
+        "source_id": "property-round-03-06-acceptance",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 22,
+        "relation": "SUPPORTS",
+        "reason": "将第三轮断言及新增学习测试的输入、预期、退出结果关联到固定提交。尤其区分正常写入、布尔值拒绝、非负责人拒绝和旧工单读取，不能用单个成功场景代表所有分支。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r3:runtime-outcome",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 3,
+      "stage": "runtime-outcome",
+      "existing_text_sha256": "caf2ab0722f229e9795603274d6bbaac4273a9bacfcdf026bb7799cf6aeef739",
+      "recommended_topic_id": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP",
+      "exemplar_claim": "第三轮运行应观察联系安排在有效、无效和旧字段情形的实际表现，并确认前两轮闭环和详情仍保留。指标来自固定提交业务轨迹，不能把设计中24小时限制写成已观察的响应时效。",
+      "exemplar_citation": {
+        "source_id": "property-round-03-07-observe",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 19,
+        "relation": "SUPPORTS",
+        "reason": "对照本轮运行模板，记录负责人填写值、本人详情返回以及拒绝场景后的数据。模拟工单用于解释输入，实际执行记录用于说明行为；二者都不证明真实用户催办量下降。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r3:next-change",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 3,
+      "stage": "next-change",
+      "existing_text_sha256": "7646f709afc70f2a80e88fc8d0dd703f5e273706b6c0ea0aaf997ab558fafb5d",
+      "recommended_topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "exemplar_claim": "第三轮总结聚焦联系安排新增、时间权限约束和旧字段读取，继承负责人及结果展示。联系问题需要自己的需求、提交、验证和运行证据，不能复制第二轮的展示总结。",
+      "exemplar_citation": {
+        "source_id": "property-round-03-08-summary",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 15,
+        "relation": "SUPPORTS",
+        "reason": "把样本分析得出的需求追溯到set_contact和详情字段差异，再对应固定提交测试与运行记录。明确数据分析是假设来源，代码行为由执行核对，业务收益仍需真实观察。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r4:project-context",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 4,
+      "stage": "project-context",
+      "existing_text_sha256": "e3418a3ef5f2312c8618e0d32bb0d67d8de7153d3f50177fb8e98eb334b3fba9",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第四轮取消和返修属于既有系统维护增量：派单前本人取消、待确认时带原因返修、保留维修历史并兼容旧工单。前三轮闭环、详情和联系安排作为继承基础继续保护。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-01-task",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 16,
+        "relation": "SUPPORTS",
+        "reason": "第四轮任务书和M4维护变更说明提出新规则，旧工单与影响分析说明兼容风险。它们界定本轮维护范围，不代表真实认证、并发持久化、通知服务也在本轮交付。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r4:problem-evidence",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 4,
+      "stage": "problem-evidence",
+      "existing_text_sha256": "1c5e007918a533c50e4749f3c9105bbff79bb76fa8c4592c4243ba7ee0c692f9",
+      "recommended_topic_id": "T07_LEGACY_MISSING_FIELDS",
+      "exemplar_claim": "本轮取消、返修和旧工单问题来自新的维护情形：错误报修需撤销，处理后未解决需重新派修，缺字段数据需恢复。它们不同于前三轮的交接、展示和联系安排缺口。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 6,
+        "line_to": 17,
+        "relation": "SUPPORTS",
+        "reason": "M4-01、M4-02、M4-03分别提供撤销、未解决和旧数据场景。逐条对照当前状态、期望动作和受影响历史；变更单能说明维护需求，实际失败仍需固定输入复现。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r4:specification",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 4,
+      "stage": "specification",
+      "existing_text_sha256": "8da92c06720018718dd6139508b08358d3be0bff93776fc9b68eca7f413febac",
+      "recommended_topic_id": "T05_ROLE_PERMISSION_BOUNDARY",
+      "exemplar_claim": "取消仅限报修本人在派单前；返修仅限待确认且必须填写原因，同时保留维修历史并清理旧联系安排。终态应隐藏失效安排，旧工单缺字段读取与恢复应有明确预期。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-03-rules",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 17,
+        "relation": "SUPPORTS",
+        "reason": "第四轮维护规则、影响分析和验收材料分别给出触发、影响与预期。体验需包含他人取消、错误状态返修、空原因和旧数据恢复，记录哪些拒绝保护业务历史。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r4:engineering-intent",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 4,
+      "stage": "engineering-intent",
+      "existing_text_sha256": "47e8d4f8aaa11699b80feef3df56be6a0db54439faea6e7b58f4a317745a739e",
+      "recommended_topic_id": "T07_LEGACY_MISSING_FIELDS",
+      "exemplar_claim": "取消和返修实现于maintenance.py，终态与旧字段展示在readmodel.py，兼容保存恢复在storage.py。保护前三轮核心模块和既有测试，新增维护断言放入学习测试目录。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-04-impact",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 16,
+        "relation": "SUPPORTS",
+        "reason": "发布设计与验收映射要求cancel/reopen、返修原因、历史保留和恢复检查相互对应。把各修改位置关联到正式规则，运行指标仍需由固定提交执行取得，目标不是实际记录。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r4:software-change",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 4,
+      "stage": "software-change",
+      "existing_text_sha256": "335b7c6f489e43f04b50aaed1ecef1b5b8b2dcff95e5c8992c6b571fc895659d",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第四轮取消和返修提交应同时体现维护动作、历史保留、终态隐藏与旧数据兼容。只添加新状态文字或只展示维护候选，不能算实际维护能力已进入最终版本。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "核对maintenance、readmodel、storage差异，说明返修原因与历史如何保存、旧联系安排何时失效、缺字段如何读取。记录实际本地提交，并检查是否触碰本轮保护模块。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r4:verification",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 4,
+      "stage": "verification",
+      "existing_text_sha256": "0b0204115db49d79daa532553740d181182e7addcb855cd86e5f54824d4a7f1f",
+      "recommended_topic_id": "T10_TEST_COVERAGE_SCOPE",
+      "exemplar_claim": "第四轮取消、返修、历史和恢复验收必须与前三轮回归一起核对。合法维护动作与越权、错误状态、空原因拒绝各有断言；旧数据恢复也需实际运行，不能由格式兼容推断成功。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-06-acceptance",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 24,
+        "relation": "SUPPORTS",
+        "reason": "从第四轮验收与学习测试读取具体输入及预期，将执行输出关联到最终提交。对照不变量检查拒绝后数据和历史不变，区别本轮新增覆盖与继承权限、状态和只读覆盖。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r4:runtime-outcome",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 4,
+      "stage": "runtime-outcome",
+      "existing_text_sha256": "4f050c283966ab1e9fbd989c7eb0ac9248641a456045429cfd1d288d045fb331",
+      "recommended_topic_id": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP",
+      "exemplar_claim": "第四轮运行应记录取消、返修、再次处理及旧工单恢复的完整轨迹，观察联系安排和维修历史是否符合维护规则。指标来自当前提交，不能把四轮完成直接等同生产可用。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-05-release",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 16,
+        "relation": "SUPPORTS",
+        "reason": "维护运行模板规定场景；实际记录应给出操作前后状态、history.reason/previous_result及每次complete结果，并对本轮完整state、缺字段旧记录和损坏恢复分别取证。终态详情是否隐藏旧安排也要核查，样例文字不能替代执行事实。"
+      }
+    },
+    {
+      "sample_key": "common_or_A:r4:next-change",
+      "module": "intentflow_core/learning_samples.py",
+      "option_scope": "A",
+      "round_no": 4,
+      "stage": "next-change",
+      "existing_text_sha256": "f69df1e067c921f569080d726539f8612f2839721b1c3e915670cbb4999e9c9f",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第四轮取消和返修目标达到并取得维护、回归与恢复证据后，才可总结四轮教学闭环。总结应区分新增成果、继承能力、本轮阻断和后续积压，而不是承诺软件没有任何问题。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-08-summary",
+        "source_version": "property-materials-1.2",
+        "line_from": 1,
+        "line_to": 16,
+        "relation": "SUPPORTS",
+        "reason": "分别将四轮的核心闭环、详情展示、联系安排、维护恢复关联到各轮冻结提交与执行记录。本轮结束只证明约定教学任务的证据闭合，不能证明未实施的生产功能。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r3:project-context",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 3,
+      "stage": "project-context",
+      "existing_text_sha256": "24b1d493700b4a9b98778b5a29adb2fff8c9e2ef4b53fc13cd550e47313a00c1",
+      "recommended_topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "exemplar_claim": "本轮选择联系改约留痕。前两轮的报修与详情能力继续继承，新增的是原约定改变后的责任记录。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 11,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "比较卡B规定前后时间、理由与操作者；原12条工单只能提示信息缺口，不能证明真实改约频率。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r3:problem-evidence",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 3,
+      "stage": "problem-evidence",
+      "existing_text_sha256": "40db183e4e94ad252c80b11de30dba8f375c25df2874daa111b5f1ce99f5e721",
+      "recommended_topic_id": "T03_CAUSAL_OVERCLAIM",
+      "exemplar_claim": "模拟安排信息不足与新增的改约约定共同界定教学问题，不能直接断言某人擅自改约。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 11,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "引用工单中缺安排的具体行，再引用比较卡中的历史保留要求；分别标注线索与需求约定。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r3:specification",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 3,
+      "stage": "specification",
+      "existing_text_sha256": "256b3a5ceca120f53038b7eb9c8f56ed0bca62b6a91f0165c5a299c3628b09a6",
+      "recommended_topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "exemplar_claim": "首次填写使用set_contact；已有安排由负责人通过reschedule更新并写理由，居民只能查看本人历史。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 11,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "用原时间120、动作时刻110、新时间180体验；应观察前后时点与理由，非负责人和空理由应拒绝。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r3:engineering-intent",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 3,
+      "stage": "engineering-intent",
+      "existing_text_sha256": "45f62122486e44c7ff8933de9777c19622882aa678be253235eb884b0b9d2b45",
+      "recommended_topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "exemplar_claim": "maintenance.py负责校验后追加改约记录，readmodel.py负责本人只读展示；公共时间与权限测试保留。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 11,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "将reschedule、contact_history和居民详情分别对应到正式需求、专属测试及运行输入。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r3:software-change",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 3,
+      "stage": "software-change",
+      "existing_text_sha256": "f12c5691ba59d6593f780fa7d337abe2d82ba9cf3239d3ff83cd60812cd38888",
+      "recommended_topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "exemplar_claim": "实际差异应包括改约动作及历史读取；仅添加说明或字段名称不足以完成本轮任务。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 11,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "引用固定提交中的校验、追加记录和返回副本位置；区分参考预览、人工编辑及实际应用。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r3:verification",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 3,
+      "stage": "verification",
+      "existing_text_sha256": "1d0b9d57e74a57f57506a0f90fe745d1aaa98007580aa68dffd9a0c0b3bab41c",
+      "recommended_topic_id": "T10_TEST_COVERAGE_SCOPE",
+      "exemplar_claim": "验收需证明两次改约顺序正确、首次设置不能绕过后续理由要求，且非法操作无副作用。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 11,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "将120→180→200的记录与测试实际输出对照，再核对全部已释放回归和当前提交。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r3:runtime-outcome",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 3,
+      "stage": "runtime-outcome",
+      "existing_text_sha256": "3a3af73c451425302680f8144bb2c1f18be46f5bcdf36c85895ae98e6d465d9d",
+      "recommended_topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "exemplar_claim": "运行应观察前后约定、操作者和原因，并对同一本轮state保存恢复；这不证明真实投诉减少。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 11,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "用固定提交的round_trace、contact_history和恢复后state支持结论，教学样例不是执行证据。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r3:next-change",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 3,
+      "stage": "next-change",
+      "existing_text_sha256": "750b7a45fcf7f5fd322e1f070794a95a12ba066b959c60c2af417ef007f6eacc",
+      "recommended_topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "exemplar_claim": "第三轮可在实现与运行证据齐全后结束，第四轮继续检查取消、返修和再次维修不删改约历史。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 11,
+        "line_to": 14,
+        "relation": "SUPPORTS",
+        "reason": "将选择理由、合同哈希、实际提交与本轮测试逐项关联，不能只提交一段完成总结。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r4:project-context",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 4,
+      "stage": "project-context",
+      "existing_text_sha256": "e69580e7ae8e93d300b1e36411a482769ad76105ed680fb5a54bbf1cdcae0d08",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第四轮继承改约历史，新增取消返修及旧数据维护；原约定与维修结果属于不同的历史对象。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "第三轮冻结结果说明来源，本轮维护约定说明返修时应保留哪些记录；两者不能互相替代。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r4:problem-evidence",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 4,
+      "stage": "problem-evidence",
+      "existing_text_sha256": "3f275181bf4c28409af0576818d4b2b576a37cf3a20e80ab5b61cda190e09fae",
+      "recommended_topic_id": "T07_LEGACY_MISSING_FIELDS",
+      "exemplar_claim": "维修未解决需要返修，但清除过期联系承诺不应抹去已经发生的改约事实。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "对照维护材料中的返修要求与第三轮历史样例，区分当前安排、改约记录和每次维修结果。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r4:specification",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 4,
+      "stage": "specification",
+      "existing_text_sha256": "b1b9b6787d456cbb573324f1a52785e0e50367eaa38bf24d8c8fe3b83c4bc23c",
+      "recommended_topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "exemplar_claim": "本人带原因返修后清空当前联系安排、保留负责人和改约历史；再次安排和改约继续追加。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "体验返修前后contact_history与维修history，记录旧记录是否逐项保留，并检查他人返修拒绝。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r4:engineering-intent",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 4,
+      "stage": "engineering-intent",
+      "existing_text_sha256": "59335535f6ab0af588619f5b069ae42f9f22751ee2f7ed0ce6acc70e9bfb0ad5",
+      "recommended_topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "exemplar_claim": "扩展维护动作与保存恢复，复用第三轮改约结构；取消和返修校验先于状态写入。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "把历史不删除、旧字段兼容和损坏保护对应到模块、官方回归与运行恢复断言。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r4:software-change",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 4,
+      "stage": "software-change",
+      "existing_text_sha256": "9e0edaf1085dc4188c63e6ea5876f64fb991c27a9c702dff4f6af10a70ef4e41",
+      "recommended_topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "exemplar_claim": "第四轮实际修改要实现取消返修并保留B方案，不能用通用维护文件覆盖第三轮改约函数。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "核对提交差异中的reschedule仍存在，新增维护分支没有重置contact_history，读取保持副本。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r4:verification",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 4,
+      "stage": "verification",
+      "existing_text_sha256": "4786a9b4656e9af2149d3381b0163bbc417b658629a3f6dfdfde87363cb5826e",
+      "recommended_topic_id": "T10_TEST_COVERAGE_SCOPE",
+      "exemplar_claim": "维护验收同时检查权限状态、返修原因、维修结果历史和改约历史保留，前轮测试仍必须执行。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "对比返修前后的原记录前缀，再确认新增记录顺序；记录每组测试对应的实际提交。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r4:runtime-outcome",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 4,
+      "stage": "runtime-outcome",
+      "existing_text_sha256": "51417cd045f8d692dbf6987ccd2ef62a9bb92da022725e477354e99099e10aa5",
+      "recommended_topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "exemplar_claim": "运行应连续经历改约、完成、返修和再次完成，然后保存恢复，历史仍能追溯原约定。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "查看同一本轮state的contact_history及history，另检查缺字段旧数据和损坏文件保护结果。"
+      }
+    },
+    {
+      "sample_key": "branch_B:r4:next-change",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "B",
+      "round_no": 4,
+      "stage": "next-change",
+      "existing_text_sha256": "fe28d16eaae22fbcdf2ae44ce05756a15b7a4afe84b34e6754e39b4ddb5c7f21",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第四轮结束意味着本次维护与继承任务有证据闭合，不意味着系统具备生产审计或长期可靠性。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "以各轮冻结提交、分支合同和维护恢复记录说明成果，并保留原项目的选择与修订历史。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r3:project-context",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 3,
+      "stage": "project-context",
+      "existing_text_sha256": "b94dc5d81f71789423b83bc0673c3e3c647fc02d756bd7326c95f1a37505899a",
+      "recommended_topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "exemplar_claim": "本轮选择客服逾期人工复核，居民联系展示继续保留，新增的是只读的待核对名单。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 15,
+        "line_to": 18,
+        "relation": "SUPPORTS",
+        "reason": "比较卡C是新增教学约定；名单提示超过约定的有效工单，不能证明未联系或违约。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r3:problem-evidence",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 3,
+      "stage": "problem-evidence",
+      "existing_text_sha256": "6840a1456e4abccd09ed6ccb70e80d1b98c7248cc82ce6e506c6b55a761a4ece",
+      "recommended_topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "exemplar_claim": "问题是客服缺少集中复核线索，不能把仍处于处理中直接解释为负责人没有联系居民。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 15,
+        "line_to": 18,
+        "relation": "SUPPORTS",
+        "reason": "引用模拟工单的时间和状态，再注明人工复核要求来自案例作者约定，区分事实与推断。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r3:specification",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 3,
+      "stage": "specification",
+      "existing_text_sha256": "c5ab03867c7441e1a1e0a4707e0d1a0a4e0057fea6edbab5f4e3f34dce64c1be",
+      "recommended_topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "exemplar_claim": "仅客服在整数业务时点查询；有效状态且预计时间严格小于当前时点才入列，返回副本。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 15,
+        "line_to": 18,
+        "relation": "SUPPORTS",
+        "reason": "角色体验应包含居民拒绝、120不入列和121入列；记录名单不会改变原工单。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r3:engineering-intent",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 3,
+      "stage": "engineering-intent",
+      "existing_text_sha256": "3ea5e64a08b4488f77060a6afd95dd3f7c424efafbf4c63cf56f7b903d17e3bf",
+      "recommended_topic_id": "T04_READONLY_NO_SIDE_EFFECT",
+      "exemplar_claim": "MaintenanceSystem.overdue承担只读筛选，原联系写入和居民详情继续使用公共规则。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 15,
+        "line_to": 18,
+        "relation": "SUPPORTS",
+        "reason": "将客服权限、严格边界、缺字段排除与返回副本分别对应专属测试和固定时钟运行。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r3:software-change",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 3,
+      "stage": "software-change",
+      "existing_text_sha256": "9598de530bbb182a377e1be7af678890c8ca13abf5cd0f03a19c7532b738eca4",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "实现overdue并保留原act与resident_detail的本轮增量，不能只增加页面名单标题。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 15,
+        "line_to": 18,
+        "relation": "SUPPORTS",
+        "reason": "固定提交差异应能定位筛选条件、权限校验和深复制；预览或模型建议不等于已执行实现。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r3:verification",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 3,
+      "stage": "verification",
+      "existing_text_sha256": "5b0e4da976199a069bb5db65fa03269be570670a177eda3f38c7881ea38487b6",
+      "recommended_topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "exemplar_claim": "验收区分等于与超过，覆盖居民、维修角色拒绝和旧记录缺时间，确认查询无副作用。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 15,
+        "line_to": 18,
+        "relation": "SUPPORTS",
+        "reason": "对照120空、121含单的实际断言，并核对状态矩阵及全部已释放回归。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r3:runtime-outcome",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 3,
+      "stage": "runtime-outcome",
+      "existing_text_sha256": "bc079f52673bd09f66543f942e707f979d5cc91644de3028c282dc7b15931562",
+      "recommended_topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "exemplar_claim": "运行应先出现逾期线索，工单完成后退出，保存恢复后使用同一时点重算得到一致结果。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 15,
+        "line_to": 18,
+        "relation": "SUPPORTS",
+        "reason": "将固定提交、逻辑时钟、名单和state摘要对应到运行记录；不要写成真实生产监控。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r3:next-change",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 3,
+      "stage": "next-change",
+      "existing_text_sha256": "d15f7c69a635fef264836ee9e453f32f361ba668b3d76f64d8ced4550f0e93d5",
+      "recommended_topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "exemplar_claim": "第三轮复核能力完成后，第四轮继续处理取消返修、终态退出及旧工单恢复。",
+      "exemplar_citation": {
+        "source_id": "property-decision-choice-cards",
+        "source_version": "property-decisions-1",
+        "line_from": 15,
+        "line_to": 18,
+        "relation": "SUPPORTS",
+        "reason": "选择依据、合同、代码和名单运行要形成同一来源链；测试通过不等于催办率下降。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r4:project-context",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 4,
+      "stage": "project-context",
+      "existing_text_sha256": "951f5f2696c04df816742e12dbd337a26c08b336e4bc029381f6baf36fefaca8",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "第四轮继承客服只读复核，增加取消返修与数据维护；状态变化后名单应按当前事实重算。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "第三轮冻结合同界定筛选条件，本轮维护材料规定终态与返修，不能继续显示过期承诺。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r4:problem-evidence",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 4,
+      "stage": "problem-evidence",
+      "existing_text_sha256": "4447211b3bbcafa072a59ba855d1076f15741ef8ea654d5af04592d2f85545a6",
+      "recommended_topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "exemplar_claim": "已完成工单仍留在复核名单是需验证的维护差距；重新返修后也不能沿用旧联系时点。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "对照工单状态、expected_contact和名单输出，区分展示缓存、筛选错误与缺少新安排。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r4:specification",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 4,
+      "stage": "specification",
+      "existing_text_sha256": "ed9a628c48432c77c683c46e671b6fa84da7a34a041796e795953f4f07fd2918",
+      "recommended_topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "exemplar_claim": "取消及完成状态不入列；返修清空旧安排，重新设置合法联系时点后才参与后续筛选。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "体验本人返修、他人拒绝和客服再次读取，观察状态变化与名单，而不靠总结文字确认。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r4:engineering-intent",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 4,
+      "stage": "engineering-intent",
+      "existing_text_sha256": "edcf535a54d590c446707bf7bf7f598fd5ae34469249721b99873f397df4ca53",
+      "recommended_topic_id": "T04_READONLY_NO_SIDE_EFFECT",
+      "exemplar_claim": "维护状态写入与只读筛选保持分离，复用现有保存恢复；禁止查询附带清理工单。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "将终态移出、返修旧安排清除和损坏保护分别映射到maintenance.py、storage.py及运行断言。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r4:software-change",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 4,
+      "stage": "software-change",
+      "existing_text_sha256": "6fb3f1db59996927a1ef12c2b841950eef0c25a4a8e34f80bc0517bb7e63caba",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "实现取消返修时保留overdue和只读权限；使用当前C方案维护参考，避免通用文件删掉分支函数。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "核对实际差异中旧安排清除、状态转换及筛选方法仍同时存在，记录最终提交。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r4:verification",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 4,
+      "stage": "verification",
+      "existing_text_sha256": "c580589b61cd85e140808e56279619038b6aa7884cc156013c0730dc25542cc8",
+      "recommended_topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "exemplar_claim": "第四轮既验证取消返修，又验证名单终态退出、旧记录排除和返回副本，不能省略第三轮专属测试。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "使用已派单、处理中、待确认、关闭和取消样例；对照同一时点的预期及执行结果。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r4:runtime-outcome",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 4,
+      "stage": "runtime-outcome",
+      "existing_text_sha256": "eada2940e3d75e3f3b42fc917dbf2906739d88348cee41660a5ebf8c8df270fd",
+      "recommended_topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "exemplar_claim": "运行应完成状态变化和恢复，再按相同时间查询；终态为空且无新安排的返修单不误报。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "用本轮state读回、名单输出及操作轨迹支持判断，损坏保护需另外保留原文件与恢复证据。"
+      }
+    },
+    {
+      "sample_key": "branch_C:r4:next-change",
+      "module": "intentflow_core/decision_samples.py",
+      "option_scope": "C",
+      "round_no": 4,
+      "stage": "next-change",
+      "existing_text_sha256": "fca205b45d9cda38978bc132cf79934ea4fc4d70ac241efca6a182208b53a343",
+      "recommended_topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "exemplar_claim": "四轮结束可说明有限教学范围内复核与维护证据齐全，仍需保留名单只是人工核对线索的限制。",
+      "exemplar_citation": {
+        "source_id": "property-round-04-02-change",
+        "source_version": "property-materials-1.2",
+        "line_from": 19,
+        "line_to": 21,
+        "relation": "SUPPORTS",
+        "reason": "逐轮引用冻结提交、方案快照和实际恢复记录；原材料与原项目供历史回看。"
+      }
+    }
+  ]
+}

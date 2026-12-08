@@ -4,6 +4,12 @@ Each tuple answers judgement, evidence and reflection for exactly one round/stag
 Execution statements are conditional so the examples never invent passing results.
 """
 
+from functools import lru_cache
+import hashlib
+import json
+from pathlib import Path
+
+
 SAMPLES = {
     1: {
         'project-context': (
@@ -149,3 +155,20 @@ def sample_for(number, stage, option='A'):
         from intentflow_core.decision_samples import SAMPLES as branches
         return dict(zip(('attempt','evidence','reflection'),branches[(option,number)][stage]))
     return dict(zip(('attempt', 'evidence', 'reflection'), SAMPLES[number][stage]))
+
+
+@lru_cache(maxsize=1)
+def _structured_examples():
+    path = Path(__file__).parent / 'data/evidence/sample_revision_mappings.json'
+    document = json.loads(path.read_text(encoding='utf-8'))
+    return {(entry['option_scope'], entry['round_no'], entry['stage']): entry for entry in document['mappings']}
+
+
+def structured_example(number, stage, option='A'):
+    scope = 'COMMON' if number <= 2 else option
+    mapping = _structured_examples().get((scope, number, stage))
+    if mapping is None:
+        return None
+    sample = sample_for(number, stage, option)
+    sample_hash = hashlib.sha256('\n'.join(sample.values()).encode('utf-8')).hexdigest()
+    return mapping if sample_hash == mapping['existing_text_sha256'] else None
