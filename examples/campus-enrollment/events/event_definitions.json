@@ -1,0 +1,123 @@
+{
+  "schema_version": "campus-events-1.0",
+  "case_id": "campus-enrollment",
+  "case_version": "campus-contract-1.0",
+  "events": [
+    {
+      "event_id": "EVT-CAMPUS-M-CHG-01",
+      "revision": "1.0",
+      "option_id": "M",
+      "round": 4,
+      "kind": "business_change",
+      "title": "活动级递补确认窗口",
+      "summary": "活动可单独配置确认窗口，未配置仍使用 120 分钟。此前已发出的递补邀请沿用原截止时点。",
+      "requires_contract_revision": true,
+      "maintenance_contract_id": "maint-CAMPUS-M-r4-v2",
+      "logical_time": 500,
+      "seed": 3601,
+      "fixture_id": "campus_m_configurable_confirm_window",
+      "visible_evidence_files": [
+        {
+          "material_id": "campus-event-m-chg-01",
+          "file": "evidence-docs/01-M-confirm-window.md",
+          "title": "校园维护变更单 M1",
+          "version": "campus-events-1.0",
+          "evidence_kind": "虚构场景",
+          "source_label": "虚构校园活动维护变更单"
+        }
+      ],
+      "required_checks": [
+        "chk_campus_m_configured_window_applies_to_new_offers",
+        "chk_campus_m_default_and_legacy_deadlines_preserved",
+        "chk_campus_m_confirmation_at_configured_deadline"
+      ]
+    },
+    {
+      "event_id": "EVT-CAMPUS-M-ERR-02",
+      "revision": "1.0",
+      "option_id": "M",
+      "round": 4,
+      "kind": "runtime_anomaly",
+      "title": "缩容后单次退选错误触发递补",
+      "summary": "活动容量从 2 缩到 1 后，首位正式学生退选时仍有 1 人占用。模拟记录出现本不该发出的递补邀请，使总占用超过新容量。",
+      "requires_contract_revision": false,
+      "maintenance_contract_id": null,
+      "logical_time": 600,
+      "seed": 3602,
+      "fixture_id": "campus_m_shrink_cancellation",
+      "visible_evidence_files": [
+        {
+          "material_id": "campus-event-m-err-02",
+          "file": "evidence-docs/02-M-shrink-cancellation.md",
+          "title": "校园模拟异常 M2",
+          "version": "campus-events-1.0",
+          "evidence_kind": "模拟数据",
+          "source_label": "受控构造的校园活动异常轨迹"
+        }
+      ],
+      "required_checks": [
+        "chk_campus_m_shrink_keeps_existing_enrollments",
+        "chk_campus_m_cancellation_at_capacity_blocks_offer",
+        "chk_campus_m_offer_resumes_below_capacity"
+      ]
+    },
+    {
+      "event_id": "EVT-CAMPUS-Q-CHG-01",
+      "revision": "1.0",
+      "option_id": "Q",
+      "round": 4,
+      "kind": "business_change",
+      "title": "递补记录区分触发来源",
+      "summary": "组织者需要区分退选递补与扩容递补。新记录用 cancellation 和 capacity_expansion 区分来源，旧记录缺少 trigger 时按 legacy_promotion 展示。",
+      "requires_contract_revision": true,
+      "maintenance_contract_id": "maint-CAMPUS-Q-r4-v2",
+      "logical_time": 700,
+      "seed": 3603,
+      "fixture_id": "campus_q_promotion_triggers",
+      "visible_evidence_files": [
+        {
+          "material_id": "campus-event-q-chg-01",
+          "file": "evidence-docs/03-Q-promotion-triggers.md",
+          "title": "校园维护变更单 Q1",
+          "version": "campus-events-1.0",
+          "evidence_kind": "约定",
+          "source_label": "校园教学维护合同变更约定"
+        }
+      ],
+      "required_checks": [
+        "chk_campus_q_promotion_sources_are_distinct",
+        "chk_campus_q_legacy_trigger_is_compatible",
+        "chk_campus_q_promotion_view_is_read_only"
+      ]
+    },
+    {
+      "event_id": "EVT-CAMPUS-Q-ERR-02",
+      "revision": "1.0",
+      "option_id": "Q",
+      "round": 4,
+      "kind": "runtime_anomaly",
+      "title": "退选后重新排队沿用旧时间",
+      "summary": "已递补学生退选后重新进入候补队列，模拟快照仍用首次排队时间，使其越过比本次报名更早进入队列的同学。",
+      "requires_contract_revision": false,
+      "maintenance_contract_id": null,
+      "logical_time": 800,
+      "seed": 3604,
+      "fixture_id": "campus_q_rejoin_order",
+      "visible_evidence_files": [
+        {
+          "material_id": "campus-event-q-err-02",
+          "file": "evidence-docs/04-Q-rejoin-order.md",
+          "title": "校园模拟异常 Q2",
+          "version": "campus-events-1.0",
+          "evidence_kind": "模拟数据",
+          "source_label": "受控构造的校园活动异常轨迹"
+        }
+      ],
+      "required_checks": [
+        "chk_campus_q_rejoin_records_current_queue_time",
+        "chk_campus_q_rejoin_keeps_earlier_waiter_first",
+        "chk_campus_q_next_vacancy_promotes_earlier_waiter"
+      ]
+    }
+  ]
+}

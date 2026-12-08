@@ -1,0 +1,8 @@
+{
+  "event_definitions.json": "4e19487118931d9ee67bab0a04725ee385e7c80ee16bd823908bf1df98ed7ba1",
+  "evidence-docs/01-M-confirm-window.md": "00381dc83ceddb113ce84b5140c71ff6c96b6ef2c42cc479594706f15f913cca",
+  "evidence-docs/02-M-shrink-cancellation.md": "4af000793d20c4ec6e28552a09ff82c872df4b91465cee0afc399f36694d89f3",
+  "evidence-docs/03-Q-promotion-triggers.md": "b63ff6b9341bd10dc1851ad2ad2a2c407babcc40b813cce339401e8971f8709c",
+  "evidence-docs/04-Q-rejoin-order.md": "976a9ec8c63c8795df295ad6530dc4901782afb9045b2ca0d61a88b255ede00c",
+  "maintenance_contracts_r4.json": "e45cdd76154903e10f83d00a0e30e645c2b0530f8ad9010632576fdb0bb2003f"
+}

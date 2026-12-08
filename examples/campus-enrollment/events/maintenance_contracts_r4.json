@@ -1,0 +1,82 @@
+{
+  "schema_version": "campus-maintenance-contracts-1.0",
+  "description": "第四轮显式确认后生效的校园活动报名维护合同。",
+  "contracts": {
+    "maint-CAMPUS-M-r4-v2": {
+      "option_id": "M",
+      "round": 4,
+      "version": "campus-maintenance-1-M-r4-v2",
+      "title": "维护活动级递补确认窗口",
+      "business_task": "为新发出的递补邀请使用活动级确认窗口，未配置时保持 120 分钟，保留旧邀请已生效的截止时间。",
+      "task": "在待确认递补时读取活动配置 confirm_window_minutes，保护本人确认、名额占用和旧存档的有效截止值。",
+      "allowed_scope": [
+        "waitlist.py",
+        "readmodel.py",
+        "storage.py",
+        "learner_tests/**"
+      ],
+      "check_diff": {
+        "retained": [
+          {
+            "id": "chk_campus_m_default_and_legacy_deadlines_preserved",
+            "reason": "未配置窗口仍为 120 分钟，旧邀请截止时点继续有效"
+          },
+          {
+            "id": "test_permissions",
+            "reason": "本人确认与组织者操作权限保持原合同"
+          }
+        ],
+        "added": [
+          {
+            "id": "chk_campus_m_configured_window_applies_to_new_offers",
+            "reason": "验证不同活动的新邀请按各自窗口计算截止时点"
+          },
+          {
+            "id": "chk_campus_m_confirmation_at_configured_deadline",
+            "reason": "检查新窗口的端点仍允许本人确认"
+          }
+        ],
+        "replaced": [
+          {
+            "id": "round3_fixed_confirm_window",
+            "replaced_by": "chk_campus_m_configured_window_applies_to_new_offers",
+            "reason": "第四轮可配置窗口生效，第三轮固定 120 分钟的历史合同继续保留"
+          }
+        ]
+      }
+    },
+    "maint-CAMPUS-Q-r4-v2": {
+      "option_id": "Q",
+      "round": 4,
+      "version": "campus-maintenance-1-Q-r4-v2",
+      "title": "维护递补记录触发来源",
+      "business_task": "区分退选与扩容触发的自动递补，并让缺少触发来源的旧日志继续可读。",
+      "task": "为两类新增递补记录写入 cancellation 或 capacity_expansion，恢复旧记录时补充 legacy_promotion。保留组织者权限和日志顺序。",
+      "allowed_scope": [
+        "waitlist.py",
+        "readmodel.py",
+        "storage.py",
+        "learner_tests/**"
+      ],
+      "check_diff": {
+        "retained": [
+          {
+            "id": "chk_campus_q_promotion_view_is_read_only",
+            "reason": "组织者查看递补记录的权限与副本行为保持原合同"
+          }
+        ],
+        "added": [
+          {
+            "id": "chk_campus_q_promotion_sources_are_distinct",
+            "reason": "验证退选和扩容分别记录对应的触发来源"
+          },
+          {
+            "id": "chk_campus_q_legacy_trigger_is_compatible",
+            "reason": "验证缺少 trigger 的旧记录无损恢复"
+          }
+        ],
+        "replaced": []
+      }
+    }
+  }
+}
