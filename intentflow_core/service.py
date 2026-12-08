@@ -247,7 +247,8 @@ class Service:
             from intentflow_core.case_contracts import for_project
             result["case_contract"] = for_project(p)
             result["historical_background"] = {"description":p.description, "readme_role":"初始仓库说明，不作为后续轮次范围约束"}
-            result["project"] = {**result["project"], "description":result["case_contract"]["goal"]}
+            details = {key:value for key,value in result["project"]["details"].items() if key != 'case_round_bindings'}
+            result["project"] = {**result["project"], "description":result["case_contract"]["goal"], "details":details}
             result["repository"]["readme"] = "初始说明（历史参考，以当前轮次合同为准）：\n" + result["repository"].get("readme", "")
         return result
 
