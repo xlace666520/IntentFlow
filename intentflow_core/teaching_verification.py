@@ -50,7 +50,9 @@ def validate_contract(service, pid, contract):
         if errors:raise ValueError('；'.join(e['message'] for e in errors))
         import hashlib
         project=service.project(pid)
-        for name,expected in project.details.get('decision_resources',{}).items():
+        resources = (project.details.get('maintenance_resource_hashes')
+                     if project.details.get('teaching_round') == 4 else None)
+        for name,expected in (resources or project.details.get('decision_resources',{})).items():
             actual=hashlib.sha256(git(project.repository,'show',f'HEAD:{name}').encode('utf-8')).hexdigest()
             if actual!=expected:raise ValueError('已选方案的受信验收资源发生变化：'+name)
     required = {

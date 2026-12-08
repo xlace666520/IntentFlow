@@ -8,7 +8,7 @@ from adapters.git import git, commit
 from intentflow_core.models import EngineeringDraft
 from intentflow_core.versioning import VersionConflict
 
-NAMES={'tests/test_option_B.py','tests/test_option_C.py'}
+NAMES={'tests/test_option_B.py','tests/test_option_C.py','tests/test_round04_events.py'}
 
 def path(root):
     return Path(git(root,'rev-parse','--absolute-git-dir').strip())/'intentflow-decision.json'
@@ -80,12 +80,12 @@ def build_index(root,record,changes):
             run_index(root,index,'update-index','--add','--cacheinfo',f'100644,{blob},{name}')
     return index
 
-def publish(session,root,revision_id,previous,files,expected_head):
+def publish(session,root,revision_id,previous,files,expected_head,*,message=None):
     handle=acquire(root);session.info.setdefault('decision_locks',[]).append(handle)
     if path(root).exists():raise VersionConflict('存在未完成的方案发布，请先恢复')
     record={'root':str(root),'revision_id':revision_id,'parent':expected_head,
         'branch':git(root,'symbolic-ref','HEAD').strip(),'released':'','files':{},
-        'message':f'增加联系安排方案资源 {revision_id}','phase':'CHECKING',
+        'message':message or f'增加联系安排方案资源 {revision_id}','phase':'CHECKING',
         'old_index_hash':'','new_index_hash':''}
     write(record);session.info.setdefault('decision_releases',[]).append(record)
     with index_guard(root,revision_id):
@@ -184,7 +184,7 @@ def recover(session,root,pid):
         record=json.loads(target.read_text(encoding='utf-8'))
         if Path(record['root']).resolve()!=root.resolve():raise VersionConflict('方案日志与项目仓库不一致')
         row=session.get(EngineeringDraft,record['revision_id'])
-        if row and row.project_id==pid and row.kind=='DECISION_APPLIED' and row.status=='READY':
+        if row and row.project_id==pid and row.kind in {'DECISION_APPLIED','MAINTENANCE_CONTRACT_APPLIED'} and row.status=='READY':
             target.unlink();session.expire_all();return
         if not restore(record):raise VersionConflict('方案发布中断后代码发生变化，已保留全部内容和日志，请人工核对恢复')
     finally:unlock(handle)

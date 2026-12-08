@@ -39,6 +39,9 @@ def assert_active(service, pid):
         item = service.s.get(TeachingRound, (pid, round_number(project)))
         if not item or item.status != "ACTIVE":
             raise VersionConflict("本轮已结束；请显式开启下一轮，或按历史轮次回看")
+        if item.number == 4:
+            from intentflow_core.decision_release import recover
+            recover(service.s, repository(project.repository), pid)
 
 def load_materials(service, pid, number):
     from intentflow_core.case_materials import load

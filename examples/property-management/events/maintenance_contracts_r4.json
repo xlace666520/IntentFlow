@@ -1,0 +1,70 @@
+{
+  "schema_version": "property-maintenance-contracts-1.0",
+  "description": "第四轮专属维护合同修订配置（仅在学生于第4轮针对 requires_contract_revision=true 的事件执行预览并显式确认后生效，保留第3轮决策合同与历史重放资源完全不变）。",
+  "contracts": {
+    "maint-A-r4-v2": {
+      "option_id": "A",
+      "round": 4,
+      "version": "property-maintenance-1-A-r4-v2",
+      "title": "维护预计联系时间（日间服务窗口修订）及取消返修",
+      "business_task": "在第四轮取消、返修与旧数据恢复保护基础上，对逻辑时点 720 及之后新登记的预计联系时间执行日间服务窗口 [480, 1260] 校验，同时完整保留切换前已生效的既有安排。",
+      "task": "实现 cancel/reopen、返修清理当前旧安排与历史留存；对新设置的预计联系时间按生效窗口 [480, 1260]（兼容传入 cutoff 之前旧记录读取）校验，保留损坏文件保护。",
+      "allowed_scope": ["maintenance.py", "readmodel.py", "storage.py", "learner_tests/**"],
+      "check_diff": {
+        "retained": [
+          {"id": "test_permissions", "reason": "角色权限与本人访问边界不受服务时段调整影响，全部保留"},
+          {"id": "test_invariants", "reason": "状态机与保存恢复不变量全部保留"}
+        ],
+        "added": [
+          {"id": "chk_a_new_schedule_enforces_480_to_1260_window", "reason": "验证新规生效后超出 [480, 1260] 的新预计联系时间被拒绝且无脏写"},
+          {"id": "chk_a_legacy_schedule_preserved_before_cutoff", "reason": "验证历史已存的旧窗口合法安排在加载与只读查询时不被破坏"}
+        ],
+        "replaced": [
+          {"id": "round3_unrestricted_0_1440_new_write", "replaced_by": "chk_a_new_schedule_enforces_480_to_1260_window", "reason": "仅第四轮新写入切换为日间窗口 [480, 1260]；第三轮冻结快照仍按原 [0, 1440] 回归"}
+        ]
+      }
+    },
+    "maint-B-r4-v2": {
+      "option_id": "B",
+      "round": 4,
+      "version": "property-maintenance-1-B-r4-v2",
+      "title": "维护改约历史（受控原因分类与旧记录兼容）及取消返修",
+      "business_task": "在第四轮取消、返修与双历史分离基础上，要求新改约操作携带受控原因分类与说明，并将缺少分类字段的历史改约记录安全兼容展示为未分类历史。",
+      "task": "实现 cancel/reopen 与双历史留存；扩展 reschedule 支持受控 category（resident_time_change/parts_preparation/urgent_dispatch，默认拒绝未知分类），读取旧无 category 改约记录时回退为 legacy_unclassified 且不改写原顺序。",
+      "allowed_scope": ["maintenance.py", "readmodel.py", "storage.py", "learner_tests/**"],
+      "check_diff": {
+        "retained": [
+          {"id": "test_permissions", "reason": "仅当前负责师傅可改约、仅居民本人可查详情的权限保护不变"},
+          {"id": "test_option_B_chronological_order", "reason": "改约前后时间记录顺序与拒绝零副作用完全保留"}
+        ],
+        "added": [
+          {"id": "chk_b_new_reschedule_validates_controlled_category", "reason": "验证新改约校验受控分类枚举并写入 contact_history"},
+          {"id": "chk_b_legacy_free_text_history_loads_as_legacy_unclassified", "reason": "验证第三轮遗留的无 category 自由文本记录在加载与恢复后完整可读"}
+        ],
+        "replaced": []
+      }
+    },
+    "maint-C-r4-v2": {
+      "option_id": "C",
+      "round": 4,
+      "version": "property-maintenance-1-C-r4-v2",
+      "title": "维护逾期人工复核（15分钟缓冲宽限新合同）及取消返修",
+      "business_task": "在第四轮取消、返修终态退出与恢复重算基础上，将第四轮客服默认逾期筛选口径更新为含 15 分钟通话缓冲的宽限合同（严格超过预计时间+15分钟才入列），同时保留传入 0 分钟宽限回退严格对比的能力。",
+      "task": "实现 cancel/reopen、终态与返修未重排退出名单；扩展 MaintenanceSystem.overdue(actor, at, grace_minutes=15)，校验非负整数且排除 bool，仅 assigned/processing 且 expected_contact + grace_minutes < at 时入列并返回副本。",
+      "allowed_scope": ["maintenance.py", "readmodel.py", "storage.py", "learner_tests/**"],
+      "check_diff": {
+        "retained": [
+          {"id": "test_permissions", "reason": "仅客服可调用 overdue 且只读无副作用、返回深拷贝完全保留"},
+          {"id": "chk_c_completed_closed_cancelled_excluded_immediately", "reason": "终态退出、旧缺字段排除与恢复重算全部保留"}
+        ],
+        "added": [
+          {"id": "chk_c_grace_15_excludes_boundary_and_includes_strictly_exceeded", "reason": "例如 expected_contact=600、default grace=15 时，at=615 不入列、at=616 入列"},
+          {"id": "chk_c_explicit_zero_grace_matches_legacy_strict_rule", "reason": "传入 grace_minutes=0 时与第三轮原严格端点 (600 vs 601) 行为完全一致"}
+        ],
+        "replaced": [
+          {"id": "round3_default_zero_grace_threshold", "replaced_by": "chk_c_grace_15_excludes_boundary_and_includes_strictly_exceeded", "reason": "仅第四轮新维护合同默认启用 15 分钟宽限；原第三轮严格端点测试文件保留供历史重放"}
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,181 @@
+{
+  "schema_version": "property-events-1.0",
+  "case_id": "property-management",
+  "case_version": "property-contract-3",
+  "events": [
+    {
+      "event_id": "EVT-A-CHG-01",
+      "revision": "1.0",
+      "option_id": "A",
+      "round": 4,
+      "kind": "business_change",
+      "title": "社区夜间免打扰受理时段与联系窗口调整",
+      "summary": "物业服务中心规定自逻辑时点 720 起新建或返修后重新登记的预计联系时间须落在日间服务窗口 [480, 1260]（08:00—21:00）内；此前在旧规则 [0, 1440] 下已生效的既有安排保持有效可读，不得静默清空。",
+      "requires_contract_revision": true,
+      "maintenance_contract_id": "maint-A-r4-v2",
+      "logical_time": 780,
+      "seed": 3501,
+      "fixture_id": "fixture_a_service_window_transition",
+      "visible_evidence_files": [
+        {
+          "material_id": "property-event-a-01-window-change",
+          "file": "evidence-docs/01-A-window-rule-change.md",
+          "title": "第四轮变更单 E4-A1：日间联系服务窗口调整说明",
+          "version": "property-events-1.0",
+          "evidence_kind": "虚构场景",
+          "source_label": "虚构维护变更单，非真实物业公告"
+        }
+      ],
+      "required_checks": [
+        "chk_a_legacy_schedule_preserved_before_cutoff",
+        "chk_a_new_schedule_enforces_480_to_1260_window",
+        "chk_a_owner_permission_and_cancel_reopen_intact"
+      ]
+    },
+    {
+      "event_id": "EVT-A-ERR-02",
+      "revision": "1.0",
+      "option_id": "A",
+      "round": 4,
+      "kind": "runtime_anomaly",
+      "title": "返修工单居民详情仍残留上一轮旧预计联系时间",
+      "summary": "模拟运行轨迹发现工单 T-401 在师傅提交完成、居民本人发起带原因返修（reopen）后，客服尚未重新协调联系时间，但居民查看详情时仍读到了返修前的旧预计联系时间 630，造成过期承诺误导。",
+      "requires_contract_revision": false,
+      "maintenance_contract_id": null,
+      "logical_time": 840,
+      "seed": 3502,
+      "fixture_id": "fixture_a_stale_contact_after_reopen",
+      "visible_evidence_files": [
+        {
+          "material_id": "property-event-a-02-stale-contact",
+          "file": "evidence-docs/02-A-stale-contact-trace.md",
+          "title": "第四轮异常轨迹 E4-A2：返修后旧预计联系时间残留快照",
+          "version": "property-events-1.0",
+          "evidence_kind": "模拟数据",
+          "source_label": "受控构造的模拟异常轨迹"
+        }
+      ],
+      "required_checks": [
+        "chk_a_reopen_clears_active_expected_contact",
+        "chk_a_repair_history_preserved_after_reload",
+        "chk_a_corrupt_storage_file_preserved"
+      ]
+    },
+    {
+      "event_id": "EVT-B-CHG-01",
+      "revision": "1.0",
+      "option_id": "B",
+      "round": 4,
+      "kind": "business_change",
+      "title": "改约记录新增受控原因分类并兼容旧自由文本记录",
+      "summary": "为便于后续统计改约成因，新发起的 reschedule 操作须提供受控分类 category（resident_time_change / parts_preparation / urgent_dispatch）及非空说明；同时历史存档中仅含自由文本 reason、无 category 字段的旧改约记录加载后须继续原样可读（category 回退为 legacy_unclassified，严禁丢弃旧记录）。",
+      "requires_contract_revision": true,
+      "maintenance_contract_id": "maint-B-r4-v2",
+      "logical_time": 750,
+      "seed": 3503,
+      "fixture_id": "fixture_b_reason_category_and_legacy_history",
+      "visible_evidence_files": [
+        {
+          "material_id": "property-event-b-01-reason-category",
+          "file": "evidence-docs/03-B-reason-category-change.md",
+          "title": "第四轮变更单 E4-B1：改约原因受控分类与历史兼容规范",
+          "version": "property-events-1.0",
+          "evidence_kind": "约定",
+          "source_label": "教学维护变更约定"
+        }
+      ],
+      "required_checks": [
+        "chk_b_new_reschedule_validates_controlled_category",
+        "chk_b_legacy_free_text_history_loads_as_legacy_unclassified",
+        "chk_b_rejected_category_leaves_history_untouched"
+      ]
+    },
+    {
+      "event_id": "EVT-B-ERR-02",
+      "revision": "1.0",
+      "option_id": "B",
+      "round": 4,
+      "kind": "runtime_anomaly",
+      "title": "返修后再次改约覆盖前序改约轨迹及保存恢复断链",
+      "summary": "模拟轨迹显示工单 T-402 在经历‘120→180 改约、完成、居民带原因返修、重设 240、240→300 改约’并执行本地保存与重新加载后，contact_history 仅剩返修后的 1 条记录，或与维修结果 history 发生字段串写。",
+      "requires_contract_revision": false,
+      "maintenance_contract_id": null,
+      "logical_time": 900,
+      "seed": 3504,
+      "fixture_id": "fixture_b_missing_reschedule_entry_on_reload",
+      "visible_evidence_files": [
+        {
+          "material_id": "property-event-b-02-missing-history",
+          "file": "evidence-docs/04-B-missing-history-trace.md",
+          "title": "第四轮异常轨迹 E4-B2：跨返修改约历史丢失与恢复对照记录",
+          "version": "property-events-1.0",
+          "evidence_kind": "模拟数据",
+          "source_label": "受控构造的模拟异常轨迹"
+        }
+      ],
+      "required_checks": [
+        "chk_b_full_chronological_contact_history_retained_across_reopen",
+        "chk_b_repair_history_and_contact_history_strictly_separated",
+        "chk_b_reload_roundtrip_preserves_all_entries"
+      ]
+    },
+    {
+      "event_id": "EVT-C-CHG-01",
+      "revision": "1.0",
+      "option_id": "C",
+      "round": 4,
+      "kind": "business_change",
+      "title": "逾期人工复核口径增加 15 分钟通话缓冲宽限合同",
+      "summary": "客服团队反馈师傅整点拨号常有数分钟占线缓冲，申请在第四轮将逾期人工复核入列规则调整为可解释的宽限合同（默认 grace_minutes=15，即 expected_contact + grace_minutes < at 才入列，且支持显式传入非负整数 grace_minutes=0 回退严格对比）。该变更必须作为第四轮新维护合同确认发布，绝不静默篡改第三轮已冻结的严格端点合同。",
+      "requires_contract_revision": true,
+      "maintenance_contract_id": "maint-C-r4-v2",
+      "logical_time": 660,
+      "seed": 3505,
+      "fixture_id": "fixture_c_grace_period_contract_switch",
+      "visible_evidence_files": [
+        {
+          "material_id": "property-event-c-01-grace-rule",
+          "file": "evidence-docs/05-C-grace-period-change.md",
+          "title": "第四轮变更单 E4-C1：逾期复核 15 分钟缓冲宽限规则与新旧合同边界",
+          "version": "property-events-1.0",
+          "evidence_kind": "约定",
+          "source_label": "教学维护合同变更约定"
+        }
+      ],
+      "required_checks": [
+        "chk_c_grace_15_excludes_boundary_and_includes_strictly_exceeded",
+        "chk_c_explicit_zero_grace_matches_legacy_strict_rule",
+        "chk_c_readonly_dispatcher_permission_and_defensive_copy"
+      ]
+    },
+    {
+      "event_id": "EVT-C-ERR-02",
+      "revision": "1.0",
+      "option_id": "C",
+      "round": 4,
+      "kind": "runtime_anomaly",
+      "title": "已取消、已完成及返修待重排工单滞留逾期复核名单",
+      "summary": "同一逻辑时点 at=700 的运行快照中，已取消工单 T-403、居民已确认关闭工单 T-404 以及刚返修尚未重设预计时间的 T-405 仍出现在客服 overdue 名单中，且保存恢复后重算结果与内存态不一致。",
+      "requires_contract_revision": false,
+      "maintenance_contract_id": null,
+      "logical_time": 700,
+      "seed": 3506,
+      "fixture_id": "fixture_c_terminal_and_reopened_leak_in_overdue",
+      "visible_evidence_files": [
+        {
+          "material_id": "property-event-c-02-terminal-leak",
+          "file": "evidence-docs/06-C-terminal-leak-trace.md",
+          "title": "第四轮异常轨迹 E4-C2：终态与返修工单滞留复核名单快照",
+          "version": "property-events-1.0",
+          "evidence_kind": "模拟数据",
+          "source_label": "受控构造的模拟异常轨迹"
+        }
+      ],
+      "required_checks": [
+        "chk_c_completed_closed_cancelled_excluded_immediately",
+        "chk_c_reopened_unscheduled_and_legacy_missing_excluded",
+        "chk_c_reload_recompute_at_same_logical_time_identical"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "event_definitions.json": "13d374131da7badde3b151fc3733f27d1d061188cb476f85d23c5e79f57e7389",
+  "evidence-docs/01-A-window-rule-change.md": "307119cb441c679b2c5e036161e0933f3cd07240af3234313750b51f8ca5a576",
+  "evidence-docs/02-A-stale-contact-trace.md": "4a576505f3df198c4cbb12dbbd9326c679c9e1fb52ca4614637e763a34cbdb19",
+  "evidence-docs/03-B-reason-category-change.md": "6594d8686ed1fb66d8cdbb6e39db11c1eb69ddcbdc5a9bfae90dc6e479519509",
+  "evidence-docs/04-B-missing-history-trace.md": "76ccad3434db8b2ff72cb232522a45dddaf5957cfb46250e9928052965680cdb",
+  "evidence-docs/05-C-grace-period-change.md": "98853eb26aec3ceb27bcb48265dc9a60b17b61e5dccdfd1e7bac63aa726edbe2",
+  "evidence-docs/06-C-terminal-leak-trace.md": "e2a9b48f1030416f748d4a1a4ac8d615854531a18c55f77d9c72056979028c18",
+  "maintenance_contracts_r4.json": "d943b309f060a77979ee12612cd0721bd7071b9b927907556bb2430c447e4a23"
+}
