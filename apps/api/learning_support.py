@@ -38,17 +38,33 @@ def install_learning_support(app,factory,data_root,root):
     @router.get('/learning/guide/{stage}')
     def lesson(pid:str,stage:str):
         stage_check(stage)
+        from intentflow_core.evidence_protocol import execution_sources, normalized_lines, submission_basis
         from intentflow_core.learning_support import lesson
-        return operation(pid,lambda svc:lesson(svc,pid,stage))
+
+        def read(svc):
+            artifacts = Versioning(svc.s).current_artifacts(pid)
+            evidence = [item for item in artifacts if item.kind == 'Evidence']
+            result = lesson(svc, pid, stage, evidence)
+            counts = {item.id: len(normalized_lines(str(item.data.get('content', '')))[1])
+                      for item in evidence}
+            for ref in result['materials']:
+                ref['lf_line_count'] = counts[ref['id']]
+            return {**result, 'submission_basis': submission_basis(svc, pid),
+                    'execution_sources': execution_sources(artifacts)}
+
+        return operation(pid, read)
     @router.get('/learning/materials/{material_id}')
-    def learning_material(pid: str, material_id: str):
+    def learning_material(pid: str, material_id: str, norm_policy: Literal['lf-v1'] | None = None):
+        from intentflow_core.evidence_protocol import normalized_lines
         from intentflow_core.learning_support import materials
 
         def read(svc):
             item = next((item for item in materials(svc, pid) if item.id == material_id), None)
             if item is None:
                 raise HTTPException(404, '当前项目或轮次没有这份材料')
-            return {"title": item.title, "lines": str(item.data.get("content", "")).splitlines()}
+            content = str(item.data.get('content', ''))
+            lines = normalized_lines(content)[1] if norm_policy == 'lf-v1' else content.splitlines()
+            return {"title": item.title, "lines": lines}
 
         return operation(pid, read)
     @router.get('/learning/submissions/{stage}')

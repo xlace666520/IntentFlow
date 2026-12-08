@@ -1,0 +1,472 @@
+{
+  "topic_schema_version": "property-topics-1.0",
+  "case_id": "property-management",
+  "description": "IntentFlow V3.4 全量 12 个受控证据反馈主题 Schema、受信材料事实字典与结构化条件谓词定义。自由文本未绑定以下主题时统一返回 REVIEW_REQUIRED。",
+  "trusted_material_facts": {
+    "property-round-01-02-business": {
+      "version": "property-materials-1.1",
+      "total_lines": 13,
+      "is_fictional": true,
+      "has_real_loss_rate": false,
+      "interview_spans": [
+        [
+          6,
+          8
+        ],
+        [
+          13,
+          13
+        ]
+      ],
+      "boundary_notice_span": [
+        3,
+        5
+      ]
+    },
+    "property-round-01-03-rules": {
+      "version": "property-materials-1.1",
+      "total_lines": 22,
+      "requires_role_check": true,
+      "requires_non_empty_result_before_finish": true
+    },
+    "property-round-01-06-acceptance": {
+      "version": "property-materials-1.1",
+      "total_lines": 42,
+      "unit_tests_prove_zero_production_bugs": false
+    },
+    "property-round-02-01-task": {
+      "version": "property-materials-1.1",
+      "total_lines": 11,
+      "inherits_round1_closed_loop": true
+    },
+    "property-round-02-03-feedback": {
+      "version": "property-materials-1.1",
+      "total_lines": 16,
+      "is_fictional": true,
+      "feedback_is_reproduced_bug_automatically": false,
+      "feedback_spans": [
+        [
+          6,
+          8
+        ],
+        [
+          16,
+          16
+        ]
+      ]
+    },
+    "property-round-02-05-design": {
+      "version": "property-materials-1.1",
+      "total_lines": 11,
+      "readmodel_is_readonly": true,
+      "owner_only_visibility": true
+    },
+    "property-round-03-orders": {
+      "version": "property-materials-1.1",
+      "total_lines": 89,
+      "is_simulated": true,
+      "total_orders": 12,
+      "unscheduled_orders": 6,
+      "scheduled_with_repeat_calls": 3,
+      "source_notice_span": [
+        1,
+        3
+      ],
+      "unscheduled_sample_span": [
+        4,
+        24
+      ],
+      "scheduled_repeat_sample_span": [
+        12,
+        45
+      ]
+    },
+    "property-round-03-03-call-notes": {
+      "version": "property-materials-1.2",
+      "total_lines": 21,
+      "is_simulated": true,
+      "distinguishes_contact_vs_arrival": true,
+      "notes_span": [
+        5,
+        16
+      ]
+    },
+    "property-round-03-05-design": {
+      "version": "property-materials-1.2",
+      "total_lines": 16,
+      "valid_minute_min": 0,
+      "valid_minute_max": 1440,
+      "integer_minutes_only": true,
+      "excludes_bool": true
+    },
+    "property-decision-choice-cards": {
+      "version": "property-decisions-1",
+      "total_lines": 21,
+      "option_b_requires_reschedule_reason": true,
+      "option_b_span": [
+        11,
+        14
+      ],
+      "option_c_strict_less_than_at": true,
+      "option_c_readonly_dispatcher_only": true,
+      "option_c_span": [
+        15,
+        18
+      ]
+    },
+    "property-round-04-02-change": {
+      "version": "property-materials-1.2",
+      "total_lines": 21,
+      "distinguishes_missing_optional_field_vs_corrupt_file": true,
+      "change_table_span": [
+        6,
+        17
+      ],
+      "branch_continuity_span": [
+        19,
+        21
+      ]
+    },
+    "property-round-04-03-rules": {
+      "version": "property-materials-1.2",
+      "total_lines": 17,
+      "cancel_before_assign_owner_only": true,
+      "reopen_requires_reason_and_keeps_history": true
+    },
+    "property-round-04-05-release": {
+      "version": "property-materials-1.2",
+      "total_lines": 16,
+      "requires_save_and_reload_roundtrip": true,
+      "preserves_corrupt_original_file": true
+    }
+  },
+  "topics": [
+    {
+      "topic_id": "T01_FACT_VS_HYPOTHESIS",
+      "title": "区分材料现象与未验证根因假设",
+      "applicable_rounds": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-round-01-02-business",
+        "property-round-02-03-feedback",
+        "property-round-04-02-change"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "treats_material_as_clue_not_proven_bug",
+          "label": "将访谈/反馈视为待实测线索而非既成故障",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "identifies_verification_action",
+          "label": "指出了在当前代码版本上核实差距的方法",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T02_SIMULATED_SOURCE_BOUNDARY",
+      "title": "虚构与模拟材料的适用边界",
+      "applicable_rounds": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-round-01-02-business",
+        "property-round-02-03-feedback",
+        "property-round-03-orders",
+        "property-round-03-03-call-notes"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "acknowledges_simulated_nature",
+          "label": "明确标注数据来自虚构访谈或模拟样本",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "claims_real_community_rate",
+          "label": "是否据此声称得出了真实社区发生率或满意度提升",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T03_CAUSAL_OVERCLAIM",
+      "title": "多因素样本中的因果越界防范",
+      "applicable_rounds": [
+        3
+      ],
+      "eligible_sources": [
+        "property-round-03-orders",
+        "property-round-03-03-call-notes"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "unscheduled_count_in_sample",
+          "label": "样本中无联系安排的工单数",
+          "type": "int"
+        },
+        {
+          "predicate_id": "acknowledges_scheduled_repeat_calls",
+          "label": "承认已有联系安排的样本中仍存在重复询问或到场误解",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "claims_sole_cause",
+          "label": "是否断言缺联系安排是全部催办的唯一原因",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T04_READONLY_NO_SIDE_EFFECT",
+      "title": "只读查询无状态修改副作用",
+      "applicable_rounds": [
+        2,
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-round-02-05-design",
+        "property-decision-choice-cards",
+        "execution:Verification",
+        "execution:RuntimeEvidence"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "enforces_readonly_query",
+          "label": "查询详情或复核名单不写回/不篡改工单状态",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "returns_defensive_copy",
+          "label": "返回数据副本以防调用方原地修改污染内部状态",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T05_ROLE_PERMISSION_BOUNDARY",
+      "title": "跨角色访问与操作权限边界",
+      "applicable_rounds": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-round-01-03-rules",
+        "property-round-02-05-design",
+        "property-decision-choice-cards",
+        "property-round-04-03-rules"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "enforces_actor_ownership",
+          "label": "严格限定本人或当前指派负责人/客服对应权限",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "rejected_action_keeps_state_unchanged",
+          "label": "越权拒绝时先校验后写入、不产生半截状态变更",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T06_TIME_ENDPOINT_PRECISION",
+      "title": "业务时间范围与严格临界端点",
+      "applicable_rounds": [
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-round-03-05-design",
+        "property-decision-choice-cards"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "minute_upper_bound",
+          "label": "单日预计联系分钟上限",
+          "type": "int"
+        },
+        {
+          "predicate_id": "rejects_boolean_as_int",
+          "label": "排除布尔值伪装整数分钟",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "equal_timestamp_counts_as_overdue",
+          "label": "在默认C方案严格口径下，当前时间等于预计时间是否算逾期",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T07_LEGACY_MISSING_FIELDS",
+      "title": "缺可选字段旧工单兼容与损坏文件区分",
+      "applicable_rounds": [
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-round-03-05-design",
+        "property-round-04-02-change",
+        "property-round-04-05-release"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "missing_optional_field_loads_safely",
+          "label": "缺少新可选字段的旧工单安全加载且不虚构假历史",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "conflates_missing_field_with_corrupt_json",
+          "label": "是否将正常缺省旧记录与无法解析的损坏文件混为一谈",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T08_RESCHEDULE_HISTORY_INTEGRITY",
+      "title": "B方案：改约理由强制留痕与双历史分离",
+      "applicable_rounds": [
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-decision-choice-cards",
+        "property-round-04-02-change",
+        "execution:Verification",
+        "execution:RuntimeEvidence"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "requires_reschedule_with_reason_after_initial",
+          "label": "已有安排后禁止用首次设置绕过理由要求",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "preserves_contact_history_across_reopen",
+          "label": "取消或返修清空当前联系承诺但完整保留改约历史并与维修历史分离",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T09_OVERDUE_REVIEW_TERMINAL_EXIT",
+      "title": "C方案：人工复核名单终态退出与线索定性",
+      "applicable_rounds": [
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-decision-choice-cards",
+        "property-round-04-02-change",
+        "execution:Verification",
+        "execution:RuntimeEvidence"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "excludes_terminal_and_unscheduled_reopened",
+          "label": "已完成、已关闭、已取消及返修后未重设联系时间的工单退出复核名单",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "treats_overdue_list_as_proven_violation",
+          "label": "是否将待复核线索名单直接等同于负责人违约或确定漏联系",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T10_TEST_COVERAGE_SCOPE",
+      "title": "测试通过的证明边界与固定提交一致性",
+      "applicable_rounds": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-round-01-06-acceptance",
+        "property-round-02-06-acceptance",
+        "property-round-03-06-acceptance",
+        "property-round-04-06-acceptance",
+        "execution:Verification"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "binds_to_current_fixed_commit",
+          "label": "验证结论明确绑定当前登记的最终代码提交",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "claims_tests_prove_all_user_outcomes",
+          "label": "是否声称单元测试通过即可证明线上满意度改善或零缺陷",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T11_PERSISTENCE_RECOVERY_ROUNDTRIP",
+      "title": "状态持久化读回核对与损坏现场保护",
+      "applicable_rounds": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-round-01-07-run",
+        "property-round-04-05-release",
+        "execution:RuntimeEvidence"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "verifies_reload_state_equality",
+          "label": "不仅检查文件写出，还验证重新加载后的业务状态与历史一致性",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "overwrites_corrupt_file_silently",
+          "label": "遇到损坏存储文件时是否静默覆盖原损坏现场",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "topic_id": "T12_CROSS_ROUND_INHERITANCE",
+      "title": "跨轮继承能力保护与本轮增量边界",
+      "applicable_rounds": [
+        2,
+        3,
+        4
+      ],
+      "eligible_sources": [
+        "property-round-02-01-task",
+        "property-round-03-01-task",
+        "property-round-04-01-task",
+        "property-round-04-02-change"
+      ],
+      "predicates": [
+        {
+          "predicate_id": "preserves_prior_round_regressions",
+          "label": "新增本轮能力的同时保留前序轮次闭环与所选方案专属能力",
+          "type": "bool"
+        },
+        {
+          "predicate_id": "replaces_branch_code_with_generic_template",
+          "label": "在第四轮是否允许用无分支通用代码覆盖第三轮B/C方案实现",
+          "type": "bool"
+        }
+      ]
+    }
+  ]
+}

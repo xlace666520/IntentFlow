@@ -20,9 +20,10 @@ def citation_material(artifact, teaching_case):
         ref["version"] = "user-evidence-1"
     return ref
 
-def lesson(service,pid,stage):
+def lesson(service,pid,stage,available=None):
     project = service.project(pid)
-    available = materials(service, pid)
+    if available is None:
+        available = materials(service, pid)
     if is_teaching_case(project):
         contract = for_project(project)
         return guide(contract["round"], stage, available, contract)
