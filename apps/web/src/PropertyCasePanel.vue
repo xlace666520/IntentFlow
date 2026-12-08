@@ -6,6 +6,7 @@ import {prototypeSteps as legacySteps,prototypeProgress} from './prototypeGuide'
 import CodeChangeWorkspace from './CodeChangeWorkspace.vue'
 import MarkdownContent from './MarkdownContent.vue'
 import NaturalData from './NaturalData.vue'
+import TeachingEvents from './TeachingEvents.vue'
 import './property.css'
 const props=defineProps<{projectId:string;stage:string;artifacts:any[]}>()
 const emit=defineEmits<{(e:'changed'):void;(e:'navigate',stage:string):void;(e:'forked',id:string):void}>()
@@ -58,6 +59,7 @@ async function applyDecision(){await act(async()=>{const preview=decisionPreview
 async function refreshDecision(){await act(async()=>{await reload();emit('changed')})}
 async function forkDecision(){await act(async()=>{const p=await api('/decisions/fork','POST',{confirmed:true,name:'联系安排方案副本'});emit('forked',p.id)})}
 function showMaterial(id:string){materialId.value=id;materialsOpen.value=true}
+async function refreshEventMaterials(){await reload();emit('changed')}
 async function begin(){await act(async()=>{const d=await api('/prototypes','POST',{requirement_run_id:state.value.requirement_run_id});sessionId.value=d.id;await reload();feedback.value='体验已开始，请按本轮步骤预测并观察结果。';lastDetail.value=null})}
 async function perform(event:string){await act(async()=>{const r=await api(`/prototypes/${sessionId.value}/actions`,'POST',{...action.value,event});feedback.value=(r.accepted?'操作成功：':'操作拒绝：')+r.reason;lastDetail.value=r.detail||null;await reload();if(event==='submit'&&r.accepted)action.value.ticket_id=r.session.content.state.tickets.at(-1).id;prediction.value=''})}
 function tutorInput(){const step=tutor.value;if(!step)return;action.value={...action.value,actor:step.actor,ticket_id:step.ticket_id||tutorTicket.value?.id||'',title:step.title_input||'厨房漏水',location:step.location||'1栋201',assignee:step.assignee||'worker-a',at:step.at??540,contact_at:step.contact_at??630,result:step.result??(step.event==='complete'&&step.accepted?'更换阀门':'')}}
@@ -96,6 +98,7 @@ defineExpose({showMaterial,finalize,reload})
    <label class="property-field">体验发现及需求修订/保留理由<textarea v-model="findings" rows="4" placeholder="至少10字，说明观察、差异、修改或保留理由"/></label><el-button :disabled="!currentSession||findings.trim().length<10" @click="saveFindings">保存本版体验发现</el-button><p>回到“继续审阅草稿”核对内容与检查项，再正式确认需求。</p>
   </template>
  </article>
+ <TeachingEvents v-if="state.round===4&&hasDecision" :project-id="projectId" :closed="closed" @changed="refreshEventMaterials" @material="showMaterial"/>
  <article v-if="stage==='engineering-intent'" class="property-card"><h3>把需求落实到模块与测试</h3><p v-if="state.round===1">首轮实现 round1_tasks.py 的建立工单、人工派单和保存维修结果。基础权限、状态、保存模块和既有验收测试保持保护。</p><p>{{state.contract?.task}}</p><ul><li v-for="group in state.contract?.test_groups||[]" :key="group.title">{{group.title}}：{{group.pattern}}</li></ul></article>
  <article v-if="stage==='software-change'" class="property-card"><h3>完成实现并登记最终提交</h3><p>记录基线后，可在下方查看参考方案、请求模型修改或手动编辑，审阅后应用并创建提交。</p><p>本项目案例仓库：</p><pre>{{state.repository_path}}</pre><p v-if="change">基线：{{change.data.baseline_commit}}</p><CodeChangeWorkspace v-if="change&&!closed" :project-id="projectId" :round="state.round" @changed="emit('changed')"/><label class="property-field">最终提交<input v-model="finalCommit" placeholder="HEAD 或提交编号"/></label><el-button type="primary" :disabled="!change||closed" @click="finalize">登记最终提交</el-button><p v-if="change?.data.implementation_submitted">已登记：{{change.data.final_commit}}。仍需实际验证。</p><el-button :disabled="!change?.data.implementation_submitted" @click="emit('navigate','verification')">进入验证与复验</el-button></article>
  <article v-if="stage==='verification'" class="property-card"><h3>验证当前提交</h3><p>执行本轮验收及已释放回归，保留失败。修改后重新提交、登记最终提交并复验；未运行、失败和未知分别显示。</p><p>本轮结果：{{verification?verification.data.status==='PASS'?'通过':'未通过':'未运行验收'}}</p><el-button @click="emit('navigate','software-change')">返回代码变更</el-button></article>
