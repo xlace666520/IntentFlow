@@ -27,6 +27,7 @@ test('自建项目通过学习区提交判断及精确材料引用', async ({pag
   await editor.getByLabel('引用理由').fill('观察原文直接说明学生可看到自己的报名结果。')
   await editor.getByRole('button',{name:'提交结构化作答',exact:true}).click()
   await expect(editor.getByRole('status')).toContainText('已保存')
+  await expect(editor.getByRole('region',{name:'证据反馈'})).toContainText('需要人工检视')
   const projects = await (await request.get('/api/projects')).json()
   const project = projects.find((item:{name:string})=>item.name==='证据协议浏览器验证')
   const result = await (await request.get(`/api/projects/${project.id}/learning/v2/submissions/project-context`)).json()

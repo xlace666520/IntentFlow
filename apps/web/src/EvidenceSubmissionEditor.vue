@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import {ref, watch} from 'vue'
+import {onMounted, ref, watch} from 'vue'
 import {readApiResponse} from './apiResponse'
 import {constructSubmission, requestIdentity} from './evidenceProtocol'
-import type {Answers, Basis, CitationEditor, Claim, Execution, Material} from './evidenceProtocol'
+import type {Answers, Basis, CitationEditor, Claim, Execution, Material, Topic} from './evidenceProtocol'
+import EvidenceFeedback from './EvidenceFeedback.vue'
 import {readSession, writeSession} from './session'
 
 const props = defineProps<{
@@ -20,6 +21,9 @@ const error = ref('')
 const message = ref('')
 const errors = ref<Record<string,string>>({})
 const records = ref<any[]>([])
+const topics = ref<Topic[]>([])
+const topicVersion = ref('')
+const topicError = ref('')
 const cursor = ref<string | null>(null)
 const path = `/api/projects/${props.projectId}/learning/v2/submissions/${props.stage}`
 const fieldNames = {attempt:'我的判断', evidence:'证据与判断的对应关系', reflection:'我的反思与下一步'}
@@ -27,6 +31,40 @@ const fieldNames = {attempt:'我的判断', evidence:'证据与判断的对应�
 watch([claims, citations, identity], () => {
   writeSession(storageKey, {claims:claims.value, citations:citations.value, identity:identity.value})
 }, {deep:true})
+
+onMounted(async()=>{
+  try {
+    const value = await readApiResponse(await fetch(`/api/projects/${props.projectId}/learning/v2/topics?round_no=${props.basis.round_no}`))
+    topics.value = value.topics
+    topicVersion.value = value.topic_schema_version
+  } catch(cause) {
+    topicError.value = cause instanceof Error ? cause.message : '主题目录读取失败'
+  }
+})
+
+function topicFor(claim:Claim){
+  return topics.value.find(topic=>topic.topic_id===claim.topic_id)
+}
+
+function changeTopic(claim:Claim){
+  const topic = topicFor(claim)
+  claim.topic_id = topic?.topic_id ?? null
+  claim.topic_schema_version = topic ? topicVersion.value : null
+  claim.conditions = []
+}
+
+function addCondition(claim:Claim, predicate:Topic['predicates'][number]){
+  if(claim.conditions?.some(condition=>condition.predicate_id===predicate.predicate_id))return
+  const condition = {predicate_id:predicate.predicate_id, value:null, citation_ids:[]}
+  claim.conditions = [...(claim.conditions??[]),condition]
+}
+
+function removeCitation(id:string){
+  citations.value = citations.value.filter(citation=>citation.citation_id!==id)
+  for(const claim of claims.value){
+    for(const condition of claim.conditions??[])condition.citation_ids = condition.citation_ids.filter(ref=>ref!==id)
+  }
+}
 
 function addClaim(){
   claims.value.push({claim_id:crypto.randomUUID(), answer_field:'attempt', text:''})
@@ -80,6 +118,23 @@ async function submit(){
     busy.value = false
   }
 }
+
+const retryIds = new Map<string,string>()
+async function retry(recordId:string, attempt:number){
+  if(busy.value)return
+  busy.value = true; error.value = ''
+  const key = `${recordId}:${attempt}`
+  const requestId = retryIds.get(key)??crypto.randomUUID()
+  retryIds.set(key,requestId)
+  try {
+    const url = `/api/projects/${props.projectId}/learning/v2/submissions/${recordId}/feedback-retries`
+    const feedback = await readApiResponse(await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({request_id:requestId,expected_feedback_attempt:attempt})}))
+    records.value = records.value.map(record=>record.id===recordId?{...record,feedback}:record)
+  } catch(cause) {
+    error.value = cause instanceof Error ? cause.message : '重新请求模型建议失败'
+  } finally {busy.value = false}
+}
 </script>
 
 <template>
@@ -87,11 +142,37 @@ async function submit(){
     <summary>结构化判断与证据关联（V2）</summary>
     <fieldset :disabled="closed||busy">
       <legend>逐条记录判断及其证据</legend>
+      <p v-if="topicError" role="alert">{{topicError}}</p>
       <article v-for="(claim, index) in claims" :key="claim.claim_id" class="evidence-entry">
         <label>判断 {{index+1}} 对应的回答
           <select v-model="claim.answer_field"><option v-for="(label,key) in fieldNames" :key="key" :value="key">{{label}}</option></select>
         </label>
         <label>判断 {{index+1}}<textarea v-model="claim.text" rows="3" maxlength="2000" :aria-invalid="!!errors[claim.claim_id]"/></label>
+        <label v-if="topics.length">核对主题
+          <select v-model="claim.topic_id" @change="changeTopic(claim)">
+            <option :value="null">自由判断，需人工检视</option>
+            <option v-for="topic in topics" :key="topic.topic_id" :value="topic.topic_id">{{topic.title}}</option>
+          </select>
+        </label>
+        <template v-for="predicate in topicFor(claim)?.predicates" :key="predicate.predicate_id">
+          <el-button v-if="!claim.conditions?.some(condition=>condition.predicate_id===predicate.predicate_id)"
+            @click="addCondition(claim,predicate)">添加条件：{{predicate.label}}</el-button>
+          <template v-else>
+            <div v-for="condition in claim.conditions?.filter(item=>item.predicate_id===predicate.predicate_id)" :key="condition.predicate_id">
+              <label>{{predicate.label}}
+                <select v-if="predicate.type==='bool'" v-model="condition.value"><option :value="null" disabled>请选择</option><option :value="true">是</option><option :value="false">否</option></select>
+                <input v-else type="number" step="1" v-model.number="condition.value"/>
+              </label>
+              <el-button @click="claim.conditions=claim.conditions?.filter(item=>item.predicate_id!==predicate.predicate_id)">移除条件</el-button>
+              <label>条件使用的引用
+                <select v-model="condition.citation_ids" multiple>
+                  <option v-for="(reference,i) in citations.filter(item=>item.claim_id===claim.claim_id)" :key="reference.citation_id"
+                    :value="reference.citation_id">引用 {{i+1}} {{reference.reason.slice(0,20)}}</option>
+                </select>
+              </label>
+            </div>
+          </template>
+        </template>
         <p v-if="errors[claim.claim_id]" role="alert">{{errors[claim.claim_id]}}</p>
         <el-button @click="removeClaim(claim.claim_id)">移除判断及其引用</el-button>
       </article>
@@ -121,7 +202,7 @@ async function submit(){
         <label>证据关系<select v-model="citation.relation"><option value="SUPPORTS">支持</option><option value="CONFLICTS">冲突</option><option value="LIMITS">限制</option></select></label>
         <label>引用理由<textarea v-model="citation.reason" rows="2" maxlength="3000"/></label>
         <p v-if="errors[citation.citation_id]" role="alert">{{errors[citation.citation_id]}}</p>
-        <el-button @click="citations.splice(Number(index),1)">移除引用</el-button>
+        <el-button @click="removeCitation(citation.citation_id)">移除引用</el-button>
       </article>
       <el-button :disabled="!claims.length||citations.length>=30" @click="addCitation">添加关联引用</el-button>
       <p v-if="errors.citations" role="alert">{{errors.citations}}</p>
@@ -134,6 +215,8 @@ async function submit(){
       <b>{{record.created_at}}</b>
       <ul><li v-for="claim in record.content.claims" :key="claim.claim_id">{{claim.text}}</li></ul>
       <ul><li v-for="citation in record.content.citations" :key="citation.citation_id">{{citation.title}} · {{citation.excerpt??citation.code_commit}}</li></ul>
+      <EvidenceFeedback v-if="record.feedback" :content="record.feedback.content" :citations="record.content.citations"
+        :busy="busy" @retry="retry(record.id,$event)"/>
     </article>
     <el-button v-if="cursor" :disabled="busy" @click="readHistory(true)">加载更多提交</el-button>
   </details>

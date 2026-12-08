@@ -13,7 +13,13 @@ export type Claim = {
   claim_id: string
   answer_field: 'attempt' | 'evidence' | 'reflection'
   text: string
+  topic_id?: string | null
+  topic_schema_version?: string | null
+  conditions?: Condition[]
 }
+
+export type Condition = {predicate_id:string; value:boolean|number|null; citation_ids:string[]}
+export type Topic = {topic_id:string; title:string; predicates:{predicate_id:string; label:string; type:'bool'|'int'}[]}
 
 export type Material = { id: string; title: string; version: string; lf_line_count?: number; line_count: number }
 export type Execution = { id: string; title: string; kind: string; code_commit: string }
@@ -48,6 +54,12 @@ export function constructSubmission(
   const claimIds = new Set(claims.map(claim => claim.claim_id))
   for (const claim of claims) {
     if (!claim.text.trim() || claim.text.length > 2000) errors[claim.claim_id] = '请输入 1 至 2000 字的判断。'
+    if (claim.conditions?.some(condition=>condition.value===null
+        || (typeof condition.value!=='boolean'&&!Number.isInteger(condition.value))
+        || !condition.citation_ids.length
+        || condition.citation_ids.some(id=>!citations.some(citation=>citation.claim_id===claim.claim_id&&citation.citation_id===id)))) {
+      errors[claim.claim_id] = '请填写核对条件，并关联该判断的引用。'
+    }
   }
   const normalized = citations.flatMap<Citation>(citation => {
     const {citation_id, claim_id, source_type, source_id, relation} = citation
