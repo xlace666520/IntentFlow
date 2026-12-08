@@ -2,6 +2,7 @@
 import {computed,nextTick,onMounted,ref,watch} from 'vue'
 import {reflectionFeedback,studentLessons} from './studentGuide'
 import {stages} from './journey'
+import EvidenceSubmissionEditor from './EvidenceSubmissionEditor.vue'
 import {readSession,removeSession,writeSession} from './session'
 import './student.css'
 const props=defineProps<{projectId:string;stage:string;round:number;closed:boolean;contractHash?:string;isProperty?:boolean;example?:boolean;repository?:string;formalCompleted?:boolean;busy?:boolean;materialsKey?:string}>()
@@ -34,11 +35,11 @@ const selected=computed(()=>guide.value?.materials.find((m:any)=>m.id===material
 const normalizedCitations=(items:any[])=>items.map(({id,version,line_from,line_to,relation,reason}:any)=>({id,version,line_from,line_to,relation,reason}))
 const edited=computed(()=>{const last=history.value.at(-1)?.content;if(!last)return false;return ['attempt','evidence','reflection'].some(k=>note.value[k]!==last.answers[k])||JSON.stringify(currentChecks.value)!==JSON.stringify(last.answers.checked||[])||JSON.stringify(citations.value)!==JSON.stringify(normalizedCitations(last.citations))})
 async function request(path:string,method='GET',body?:any){const r=await fetch(`/api/projects/${props.projectId}${path}`,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const value=await r.json();if(!r.ok)throw Error(typeof value.detail==='string'?value.detail:'学习记录操作失败');return value}
-async function openMaterial(id:string){
- if(props.isProperty){emit('material',id);return}
+async function openMaterial(id:string, canonicalLines=false){
+ if(props.isProperty&&!canonicalLines){emit('material',id);return}
  materialText.value='';materialError.value='';materialTitle.value='原始证据';materialOpen.value=true
  try {
-  const material=await request(`/learning/materials/${encodeURIComponent(id)}`)
+  const material=await request(`/learning/materials/${encodeURIComponent(id)}${canonicalLines?'?norm_policy=lf-v1':''}`)
   materialTitle.value=material.title
   materialText.value=material.lines.map((line:string,index:number)=>`${index+1}  ${line}`).join('\n')
  } catch(cause) {
@@ -141,6 +142,10 @@ async function readHistory(){historyError.value='';try{pastHistory.value=await r
     <el-alert v-if="edited" title="学习记录已修改，请重新提交批改。下方显示上次提交的反馈。" type="warning" :closable="false"/>
     <article v-if="feedback" class="grading-card learning-feedback"><h4>{{edited?'上次提交参考分':'参考分'}} {{feedback.score}} / {{feedback.maximum}} · 第{{feedback.number}}次提交</h4><p>{{feedback.notice}}</p><section class="question-grades" aria-label="逐题批改结果"><article v-for="q in feedback.questions" :key="q.id"><div><b>{{guide.notebook.sections.find((s:any)=>s.id===q.id)?.title}}：{{q.score}} / {{q.maximum}}</b></div><p>{{q.comment}}</p><el-button v-if="!closed" plain @click="focusQuestion(q.id)">返回修改{{q.id==='attempt'?'问题一':q.id==='evidence'?'问题二':'问题三'}}</el-button></article></section><p v-if="feedback.comparison">前次 {{feedback.comparison.previous_score}} 分，本次 {{feedback.comparison.current_score}} 分；修改项：{{feedback.comparison.changed_fields.map((k:string)=>titles[k]||k).join('、')||'无'}}。{{feedback.comparison.same_rubric?'评价规则版本相同。':'评价规则版本不同，分数不能直接比较。'}}</p><details v-if="feedback.referencePoints.length"><summary>查看案例参考要点</summary><ul><li v-for="point in feedback.referencePoints" :key="point">{{point}}</li></ul></details><details><summary>提交与批改历史</summary><ol><li v-for="entry in history" :key="entry.id">第{{entry.content.feedback.number}}次 · {{entry.content.feedback.score}}分 · {{entry.content.feedback.rubric_version}}<details><summary>查看当时答案</summary><p>{{entry.content.answers.attempt}}</p><p>{{entry.content.answers.evidence}}</p><p>{{entry.content.answers.reflection}}</p></details></li></ol></details></article>
    </details>
+   <EvidenceSubmissionEditor v-if="guide.submission_basis&&!loading" :project-id="projectId" :stage="stage"
+    :basis="guide.submission_basis" :answers="{attempt:note.attempt,evidence:note.evidence,reflection:note.reflection,checked:currentChecks}"
+    :materials="guide.materials" :executions="guide.execution_sources" :closed="closed"
+    @refresh="loadGuide" @material="openMaterial($event,true)"/>
    <details class="past-learning"><summary>回看各轮学习记录</summary><label>查看轮次<select v-model.number="historyRound" @change="readHistory"><option v-for="n in round" :value="n" :key="n">第{{n}}轮</option></select></label><el-button @click="readHistory">读取该轮记录</el-button><p v-if="historyError" role="alert">{{historyError}}</p><p v-if="!pastHistory.length">尚未读取记录，或该轮此阶段没有已提交作答。</p><article v-for="entry in pastHistory" :key="entry.id"><h4>第{{entry.content.round}}轮 · 第{{entry.content.feedback.number}}次 · {{entry.content.feedback.score}}分</h4><p>{{entry.content.answers.attempt}}</p><p>{{entry.content.answers.evidence}}</p><p>{{entry.content.answers.reflection}}</p><ul><li v-for="c in entry.content.citations" :key="c.id">{{c.title}} · {{c.version}} · 第{{c.line_from}}—{{c.line_to}}行：{{c.reason}}</li></ul><p>{{entry.content.feedback.notice}}</p></article></details>
    <details v-if="legacyAttempts.length||legacyChecks.length" class="past-learning">
     <summary>旧版学习自检记录（只读）</summary>
