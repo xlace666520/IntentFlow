@@ -34,9 +34,12 @@ class OpenAICompatibleProvider(SuggestionProvider):
         response.raise_for_status()
         payload = response.json()
         try:
-            return payload["choices"][0]["message"]["content"]
+            content = payload["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise ValueError("Provider returned an unexpected response") from None
+        if not isinstance(content, str):
+            raise ValueError("Provider returned non-text message content")
+        return content
 
     def test_connection(self):
         output = _json_content(self._request([
