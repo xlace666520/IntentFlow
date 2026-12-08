@@ -44,3 +44,6 @@ def handler(request:httpx.Request):
     return httpx.Response(200,json={"choices":[{"message":{"content":json.dumps(output)}}]})
 
 app=create_app("sqlite:///"+(_tmp/"db.sqlite").as_posix(),_tmp/"data",httpx.Client(transport=httpx.MockTransport(handler)))
+
+from tests.v35.event_browser_fixture import install
+install(app, _tmp / "data")

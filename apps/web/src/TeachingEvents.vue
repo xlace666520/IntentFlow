@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import {onMounted,ref} from 'vue'
+import {onMounted,ref,watch} from 'vue'
 import {readApiResponse} from './apiResponse'
 
-const props = defineProps<{projectId:string;closed:boolean}>()
+const props = defineProps<{projectId:string;closed:boolean;workKey?:string}>()
 const emit = defineEmits<{changed:[];material:[id:string]}>()
 type EventDefinition = {event_id:string;revision:string;title:string;summary:string;requires_contract_revision:boolean}
 type Instance = {id:string;content:{event_id:string;status:string;opened_evidence_artifact_ids:string[];predecessor_id:string|null;successor_id:string|null;trigger_basis:{code_commit:string}}}
-type Execution = {id:string;content:{instance_id:string;execution_no:number;mode:string;status:string;fixed_commit:string;
+type Execution = {id:string;content:{instance_id:string;execution_no:number;mode:string;status:string;fixed_commit:string;basis:Record<string,unknown>;
  output_hash:string|null;error_summary?:string;check_results?:Record<string,boolean>}}
-type State = {basis:Record<string,unknown>;definitions:EventDefinition[];instances:Instance[];executions:Execution[];registered_commit:string|null}
+type State = {basis:Record<string,unknown>;definitions:EventDefinition[];instances:Instance[];executions:Execution[];
+ registered_commit:string|null;required_checks:{id:string;label:string;passed:boolean}[]}
 type Preview = {preview_id:string;instance_id:string;basis:Record<string,unknown>;
   before_contract:{title:string;task:string};after_contract:{title:string;task:string;business_task:string};
   check_diff:Record<string,{id:string;reason:string}[]>}
 const state = ref<State>()
 const selected = ref<Preview>()
 const dialog = ref(false), confirmed = ref(false), busy = ref(false), error = ref('')
+const resolutionDialog = ref(false), target = ref<Instance>(), operationType = ref<'rebase'|'resolve'>('resolve'), explanation=ref('')
 const requestIds = new Map<string,string>()
 const statuses:Record<string,string> = {OPEN:'待处置',IN_PROGRESS:'正在处置',RESOLVED:'已处置',STALE:'依据已变化',SUPERSEDED:'已被后续事件接替'}
 const checkLabels:Record<string,string> = {retained:'保留检查',added:'新增检查',replaced:'替换检查'}
@@ -44,6 +46,7 @@ function requestId(scope:string){
 
 async function refresh(){state.value=await api()}
 onMounted(()=>void action(refresh))
+watch(()=>props.workKey,()=>void action(refresh))
 
 function trigger(event:EventDefinition){
  void action(async()=>{
@@ -82,11 +85,39 @@ function replay(instance:Instance,historical=false){
   await refresh()
  })
 }
+
+function currentReplay(instance:Instance){
+ const current=state.value
+ if(!current)return
+ return current.executions.slice().reverse().find(execution=>execution.content.instance_id===instance.id
+  &&execution.content.mode==='current'&&execution.content.status==='SUCCEEDED'
+  &&execution.content.fixed_commit===current.registered_commit
+  &&Object.entries(current.basis).every(([key,value])=>execution.content.basis[key]===value))
+}
+
+function openResolution(instance:Instance,mode:'rebase'|'resolve'){
+ target.value=instance;operationType.value=mode;explanation.value='';error.value='';resolutionDialog.value=true
+}
+
+function finishResolution(){
+ void action(async()=>{
+  if(!target.value||!state.value)return
+  const mode=operationType.value
+  const instance=target.value
+  const key=`${mode}:${instance.id}:${JSON.stringify(state.value.basis)}:${explanation.value}`
+  const fields=mode==='rebase'?{confirmed:true,reason:explanation.value}:
+   {execution_id:currentReplay(instance)?.id,explanation:explanation.value}
+  await api(`/${instance.id}/${mode}`,{...fields,expected_basis:state.value.basis,request_id:requestId(key)})
+  resolutionDialog.value=false;await refresh();emit('changed')
+ })
+}
 </script>
 
 <template>
  <section class="property-card teaching-events" aria-label="第四轮维护事件">
   <h3>第四轮维护事件</h3>
+  <el-button :disabled="busy" @click="action(refresh)">刷新维护事件</el-button>
+  <ul v-if="state?.instances.length"><li v-for="check in state.required_checks" :key="check.id">{{check.label}} · {{check.passed?'已满足':'待核对'}}</li></ul>
   <article v-for="event in state?.definitions" :key="event.event_id">
    <h4>{{event.title}}</h4><p>{{event.summary}}</p>
    <template v-if="activeInstance(event.event_id)">
@@ -94,8 +125,12 @@ function replay(instance:Instance,historical=false){
     <el-button v-for="id in activeInstance(event.event_id)!.content.opened_evidence_artifact_ids" :key="id" @click="emit('material',id)">阅读事件材料</el-button>
     <el-button v-if="event.requires_contract_revision&&!activeInstance(event.event_id)!.content.predecessor_id&&!closed"
       :disabled="busy" @click="preview(activeInstance(event.event_id)!)">预览维护合同</el-button>
-    <el-button v-if="!closed&&(!event.requires_contract_revision||activeInstance(event.event_id)!.content.predecessor_id)"
+    <el-button v-if="!closed&&activeInstance(event.event_id)!.content.status==='STALE'"
+      :disabled="busy" @click="openResolution(activeInstance(event.event_id)!,'rebase')">确认重新绑定处置依据</el-button>
+    <el-button v-if="!closed&&activeInstance(event.event_id)!.content.status!=='STALE'&&(!event.requires_contract_revision||activeInstance(event.event_id)!.content.predecessor_id)"
       :disabled="busy||!state?.registered_commit" @click="replay(activeInstance(event.event_id)!)">重放当前固定提交</el-button>
+    <el-button v-if="!closed&&activeInstance(event.event_id)!.content.status==='IN_PROGRESS'&&currentReplay(activeInstance(event.event_id)!)"
+      :disabled="busy" @click="openResolution(activeInstance(event.event_id)!,'resolve')">确认事件处置</el-button>
    </template>
    <el-button v-else-if="!closed" :disabled="busy" @click="trigger(event)">触发维护事件</el-button>
   </article>
@@ -116,7 +151,7 @@ function replay(instance:Instance,historical=false){
     <ul v-if="execution.content.check_results"><li v-for="(passed,key) in execution.content.check_results" :key="key">{{key}} · {{passed?'通过':'未通过'}}</li></ul>
    </article>
   </details>
-  <p v-if="error&&!dialog" role="alert">{{error}}</p>
+  <p v-if="error&&!dialog&&!resolutionDialog" role="alert">{{error}}</p>
  </section>
  <el-dialog v-model="dialog" title="第四轮维护合同预览" width="min(720px,94vw)" :close-on-click-modal="false">
   <template v-if="selected">
@@ -129,6 +164,13 @@ function replay(instance:Instance,historical=false){
    <p v-if="error" role="alert">{{error}}</p>
   </template>
   <template #footer><el-button type="primary" :loading="busy" :disabled="!confirmed||busy" @click="apply">确认并发布维护合同</el-button></template>
+ </el-dialog>
+ <el-dialog v-model="resolutionDialog" :title="operationType==='rebase'?'重新绑定事件依据':'确认事件处置'" width="min(650px,94vw)">
+  <label for="maintenance-explanation">{{operationType==='rebase'?'重新绑定理由':'核对结果与处置说明'}}</label>
+  <el-input id="maintenance-explanation" v-model="explanation" type="textarea" :rows="4" maxlength="3000"/>
+  <p v-if="error" role="alert">{{error}}</p>
+  <template #footer><el-button type="primary" :loading="busy" :disabled="explanation.trim().length<(operationType==='rebase'?10:20)||busy"
+   @click="finishResolution">{{operationType==='rebase'?'确认绑定':'确认解决'}}</el-button></template>
  </el-dialog>
 </template>
 
