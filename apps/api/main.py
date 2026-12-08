@@ -94,7 +94,7 @@ class ExplainInput(Strict):
     verification_id: str
 
 def create_app(url=None, data_root=None, provider_client=None, *, allow_database_migration=None,
-               allow_repository_path_repair=None):
+               allow_repository_path_repair=None, allow_case_package_imports=None):
     data = Path(data_root or os.environ.get("INTENTFLOW_DATA_DIR", ROOT / ".intentflow-data")).resolve()
     from intentflow_core.startup import configuration
     config = configuration(ROOT, data)
@@ -438,6 +438,10 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     install_evidence_protocol(app, factory, data, ROOT, provider_client)
     from apps.api.teaching_events import install_teaching_events
     install_teaching_events(app, factory, data, ROOT)
+    from apps.api.case_packages import install_case_packages
+    if allow_case_package_imports is None:
+        allow_case_package_imports = bool(identity)
+    install_case_packages(app, data, allow_case_package_imports)
     dist = ROOT / "apps" / "web" / "dist"
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")
