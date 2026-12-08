@@ -197,7 +197,7 @@ def _learning_immutable(mapper, connection, target):
         return
     if target.kind in {"LEARNING_SUBMISSION", "LEARNING_SUBMISSION_V2", "LEARNING_FEEDBACK", "LEARNING_FEEDBACK_ADVICE",
                        "DECISION_PREVIEW", "DECISION_APPLIED", "TEACHING_EVENT_EXECUTION",
-                       "MAINTENANCE_CONTRACT_PREVIEW", "MAINTENANCE_CONTRACT_APPLIED"}:
+                       "MAINTENANCE_CONTRACT_PREVIEW", "MAINTENANCE_CONTRACT_APPLIED", "CASE_UPGRADE_PREVIEW"}:
         raise ValueError("学习提交及当时反馈只追加保存，不能覆盖历史")
 
 event.listen(EngineeringDraft, "before_update", _learning_immutable)

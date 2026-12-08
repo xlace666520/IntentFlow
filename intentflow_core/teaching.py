@@ -16,9 +16,18 @@ def round_number(project):
 
 def visible(project, artifact):
     return not is_teaching_case(project) or (artifact.data.get("teaching_round") == round_number(project)
+        and material_available(project, artifact, round_number(project))
         and (not artifact.data.get('decision_option') or artifact.data['decision_option']==project.details.get('decision_selection',{}).get('option_id'))
         and (not artifact.data.get('decision_contract_hash') or artifact.data['decision_contract_hash']==
              project.details.get('decision_contracts',{}).get(str(round_number(project)),{}).get('contract_hash')))
+
+
+def material_available(project, artifact, number):
+    bound = project.details.get('case_round_bindings', {}).get(str(number), {})
+    if (artifact.kind == 'Evidence' and bound.get('source') == 'imported'
+            and str(artifact.data.get('origin', '')).startswith('case-materials/')):
+        return artifact.data.get('case_package_hash') == bound['validation_hash']
+    return True
 
 def formal_chain(objects):
     """A new upstream decision invalidates dependent results without deleting history."""
@@ -70,8 +79,9 @@ def materials(service, pid, number):
     item = service.s.get(TeachingRound, (pid, number))
     if not item or item.status == "LOCKED":
         raise VersionConflict("本轮材料尚未开放，请先结束前一轮并显式开启本轮")
+    project = service.project(pid)
     return [serialize(a) for a in service.s.scalars(select(Artifact).where(Artifact.project_id == pid, Artifact.kind == "Evidence")
-            .order_by(Artifact.created_at)) if a.data.get("teaching_round") == number]
+            .order_by(Artifact.created_at)) if a.data.get("teaching_round") == number and material_available(project, a, number)]
 
 def completion(service, pid):
     project = service.project(pid)

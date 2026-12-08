@@ -442,6 +442,8 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     if allow_case_package_imports is None:
         allow_case_package_imports = bool(identity)
     install_case_packages(app, data, ROOT, allow_case_package_imports)
+    from apps.api.case_upgrades import install_case_upgrades
+    install_case_upgrades(app, factory, data, ROOT)
     dist = ROOT / "apps" / "web" / "dist"
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")
