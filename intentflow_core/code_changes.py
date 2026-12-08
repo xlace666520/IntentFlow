@@ -59,6 +59,9 @@ def preview(service,pid,mode,edited,provider=None):
         if contract.get('option_id') in {'B','C'}:
             folder=service.root/'intentflow_core/reference_solutions'/f"option-{contract['option_id']}"/f"round-{contract['round']:02}"
         changes={f.relative_to(folder).as_posix():f.read_text(encoding="utf-8") for f in folder.rglob('*.py')}
+        if contract.get('maintenance_revision'):
+            maintenance = service.root / 'intentflow_core/reference_solutions/maintenance' / contract['option_id']
+            changes.update({f.relative_to(maintenance).as_posix():f.read_text(encoding='utf-8') for f in maintenance.rglob('*.py')})
     elif mode=="model":
         provider=provider or service.project_provider(pid)
         schema={"type":"object","required":["files"],"additionalProperties":False,"properties":{"files":{"type":"array","minItems":1,"items":{"type":"object","required":["path","content"],"additionalProperties":False,"properties":{"path":{"type":"string"},"content":{"type":"string"}}}}}}

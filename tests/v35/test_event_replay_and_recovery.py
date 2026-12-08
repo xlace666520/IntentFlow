@@ -90,3 +90,7 @@ def test_historical_diagnostic_replays_original_strict_contract(decision_case):
     assert replay['status'] == 'SUCCEEDED'
     assert replay['mode'] == 'historical_diagnostic'
     assert replay['contract_hash'] == old_basis['contract_hash'] != new_basis['contract_hash']
+    rejected=client.post(f'{event_path}/{instance["id"]}/resolve',json={'expected_basis':new_basis,
+        'execution_id':result.json()['id'],'request_id':'reject-historical-resolution',
+        'explanation':'这次重放固定在原始严格合同，历史诊断仅用于核对旧版本的行为。'})
+    assert rejected.status_code == 400, rejected.text

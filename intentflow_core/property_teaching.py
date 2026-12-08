@@ -142,7 +142,10 @@ def run_replay(service, pid):
         shutil.copy2(service.root / "intentflow_core/teaching_runner.py", checkout / "__teaching_run.py")
         from intentflow_core.case_contracts import for_project
         active_contract=for_project(p)
-        result = bounded_run([sys.executable, "-B", "__teaching_run.py", str(round_number(p)),active_contract.get('option_id','A')], checkout, threading.Event(), timeout=30)
+        command = [sys.executable, "-B", "__teaching_run.py", str(round_number(p)),active_contract.get('option_id','A')]
+        if active_contract.get('maintenance_revision'):
+            command.append(active_contract['maintenance_revision'])
+        result = bounded_run(command, checkout, threading.Event(), timeout=30)
         if result["execution_status"] != "FINISHED" or result["exit_code"] != 0:
             raise ValueError("实际业务运行失败：" + result["output"][-3000:])
         try:

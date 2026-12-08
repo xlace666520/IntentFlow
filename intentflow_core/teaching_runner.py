@@ -10,13 +10,15 @@ from readmodel import resident_detail
 from storage import save,load
 
 
-def run_round(number,option='A'):
+def run_round(number,option='A',maintenance_revision=None):
     if number not in range(1,5):
         raise ValueError('Unknown teaching round')
     output=run()
     system=MaintenanceSystem()
     trace=[]
     checks={}
+    category = {'category':'resident_time_change'} if maintenance_revision and option == 'B' else {}
+    grace = {'grace_minutes':0} if maintenance_revision and option == 'C' else {}
 
     def act(actor,event,ticket_id='',**kw):
         ticket=system.act(actor,event,ticket_id,**kw)
@@ -51,7 +53,7 @@ def run_round(number,option='A'):
     if number>=3:
         for index,value in enumerate((540,1980,630)):
             event='reschedule' if option=='B' and index else 'set_contact'
-            ticket=act('worker-a',event,tid,at=540,contact_at=value,**({'result':'核对后改约'} if event=='reschedule' else {}))
+            ticket=act('worker-a',event,tid,at=540,contact_at=value,**({'result':'核对后改约',**category} if event=='reschedule' else {}))
             assert resident_detail(ticket,'resident-a')['contact_time']==value
         refuse('worker-b','set_contact',tid,contact_at=630)
         for value in (539,1981,True,630.0,None):
@@ -61,16 +63,16 @@ def run_round(number,option='A'):
         before=deepcopy(system.state)
         if option=='B':
             assert [(h['old_time'],h['new_time']) for h in ticket['contact_history']]==[(540,1980),(1980,630)]
-            refuse('worker-a','reschedule',tid,at=540,contact_at=660,result=' ')
-            refuse('worker-b','reschedule',tid,at=540,contact_at=660,result='改约')
+            refuse('worker-a','reschedule',tid,at=540,contact_at=660,result=' ',**category)
+            refuse('worker-b','reschedule',tid,at=540,contact_at=660,result='改约',**category)
             refuse('worker-a','set_contact',tid,at=540,contact_at=660)
             assert resident_detail(ticket,'resident-a')['contact_history']==ticket['contact_history']
         if option=='C':
             for at,expected in ((630,[]),(631,[tid])):
-                rows=system.overdue('dispatcher',at=at)
+                rows=system.overdue('dispatcher',at=at,**grace)
                 assert [t['id'] for t in rows]==expected
                 trace.append({'actor':'dispatcher','event':'overdue','at':at,'ticket_ids':[t['id'] for t in rows],'tickets':rows})
-            try:system.overdue('resident-a',at=631)
+            try:system.overdue('resident-a',at=631,**grace)
             except ValueError:pass
             else:raise AssertionError('Resident queried dispatcher list')
             assert system.state==before
@@ -84,7 +86,7 @@ def run_round(number,option='A'):
         trace.append({'actor':'resident-a','event':'read_result','ticket_id':tid,'detail':detail})
     if number>=3:
         assert resident_detail(ticket,'resident-a')['contact_time'] is None
-        if option=='C':assert system.overdue('dispatcher',at=631)==[]
+        if option=='C':assert system.overdue('dispatcher',at=631,**grace)==[]
         if option=='B':assert len(ticket['contact_history'])==2
         checks['completed_hides_contact']=True
     if number>=4:
@@ -110,7 +112,7 @@ def run_round(number,option='A'):
             assert cancelled['status']=='cancelled' and resident_detail(cancelled,'resident-a')['contact_time'] is None
         checks['cancellation_repair_history']=True
         if option=='B':assert len(ticket['contact_history'])==2
-        if option=='C':assert system.overdue('dispatcher',at=1000)==[]
+        if option=='C':assert system.overdue('dispatcher',at=1000,**grace)==[]
     ticket=act('resident-a','close',tid)
     assert ticket['status']=='closed'
     if number>=3:assert resident_detail(ticket,'resident-a')['contact_time'] is None
@@ -119,7 +121,7 @@ def run_round(number,option='A'):
         active=act('resident-a','submit',title='需人工核对的联系安排',location='2栋102')
         act('dispatcher','accept',active['id']);act('dispatcher','assign',active['id'])
         act('worker-a','set_contact',active['id'],contact_at=630)
-        rows=system.overdue('dispatcher',at=631);active_due=[t['id'] for t in rows]
+        rows=system.overdue('dispatcher',at=631,**grace);active_due=[t['id'] for t in rows]
         assert active_due==[active['id']]
         trace.append({'actor':'dispatcher','event':'overdue','at':631,'phase':'before_save','ticket_ids':active_due,'tickets':rows})
     with tempfile.TemporaryDirectory(prefix='intentflow-business-state-') as folder:
@@ -129,7 +131,7 @@ def run_round(number,option='A'):
         assert restored.act('resident-a','view',tid)['status']=='closed'
         if number>=3 and option=='B':assert restored.state['tickets'][0]['contact_history']==system.state['tickets'][0]['contact_history']
         if number>=3 and option=='C':
-            rows=restored.overdue('dispatcher',at=631)
+            rows=restored.overdue('dispatcher',at=631,**grace)
             assert [t['id'] for t in rows]==active_due
             trace.append({'actor':'dispatcher','event':'overdue','at':631,'phase':'after_load','ticket_ids':[t['id'] for t in rows],'tickets':rows})
             checks['active_overdue_roundtrip']=True
@@ -161,4 +163,4 @@ def run_round(number,option='A'):
 
 
 if __name__=='__main__':
-    print(json.dumps(run_round(int(sys.argv[1]),sys.argv[2] if len(sys.argv)>2 else 'A'),ensure_ascii=False))
+    print(json.dumps(run_round(int(sys.argv[1]), *(sys.argv[2:4])), ensure_ascii=False))

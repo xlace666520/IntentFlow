@@ -85,8 +85,9 @@ def completion(service, pid):
     head = commit(root, "HEAD")
     clean = not git(root, "status", "--porcelain").strip()
     same = bool(ver and clean and ver.data.get("final_commit") == head)
-    selected=project.details.get('decision_contracts',{}).get(str(round_number(project)))
-    if selected:
+    from intentflow_core.case_contracts import for_project
+    selected = for_project(project)
+    if selected.get('contract_hash'):
         same=bool(same and ver.data.get('contract_hash')==selected['contract_hash'])
     items = [
         ("Context", "项目理解已确认", bool(latest("Context"))),
@@ -99,13 +100,16 @@ def completion(service, pid):
             and runtime.data.get("code_commit") == head and runtime.data.get("metrics", {}).get("persistence_ok") == 1
             and runtime.data.get("metrics", {}).get("core_closed") == 1
             and runtime.data.get('after', {}).get('persistence_scope') == 'current_round_state'
-            and (not selected or (runtime.data.get('contract_hash')==selected['contract_hash']
+            and (not selected.get('contract_hash') or (runtime.data.get('contract_hash')==selected['contract_hash']
                  and runtime.data.get('after',{}).get('option_id')==selected['option_id'])))),
         ("EngineeringEvaluation", "评估已人工确认且目标达到", bool(evaluation and ver and runtime and ver.id in evaluation.sources and runtime.id in evaluation.sources
              and evaluation.data.get("implementation_result") == "PASS" and evaluation.data.get("field_outcome") == "PASS"
              and not (evaluation.data.get("new_problem", "").strip() and evaluation.data.get("issue_scope", "BLOCKING") == "BLOCKING"))),
     ]
-    return {"ready": all(passed for _, _, passed in items), "checks": [{"id": key, "label": label, "passed": bool(passed)} for key, label, passed in items],
+    from intentflow_core.teaching_events import completion_checks
+    checks = [{"id": key, "label": label, "passed": bool(passed)} for key, label, passed in items]
+    checks.extend(completion_checks(service, project, head))
+    return {"ready": all(check['passed'] for check in checks), "checks": checks,
             "current_commit": head, "clean": clean}
 
 def close(service, pid, expected_round, summary):

@@ -95,7 +95,9 @@ def prepare(service, pid, instance_id, fixed, expected, request_id, historical):
     row = EngineeringDraft(project_id=pid, baseline_id=current['baseline_id'], kind=PENDING, status='RUNNING', content=value)
     service.s.add(row)
     service.s.flush()
-    if not historical and instance.status == 'OPEN':
+    resolution = instance.content.get('latest_resolution')
+    needs_resolution = instance.status == 'OPEN' or (resolution and resolution['fixed_commit'] != fixed)
+    if not historical and needs_resolution:
         instance.status = 'IN_PROGRESS'
         instance.content = {**instance.content,'status':'IN_PROGRESS'}
     return serialize(row), True

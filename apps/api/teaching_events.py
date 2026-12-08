@@ -33,6 +33,16 @@ class Replay(Expected):
     historical: bool = False
 
 
+class Rebase(Confirm):
+    reason: str = Field(min_length=10, max_length=3000)
+
+
+class Resolve(Expected):
+    execution_id: str = Field(min_length=1, max_length=200)
+    request_id: str = Field(min_length=8, max_length=128)
+    explanation: str = Field(min_length=20, max_length=3000)
+
+
 def install_teaching_events(app, factory, data_root, root):
     router = APIRouter(prefix='/api/projects/{pid}/teaching/events')
 
@@ -83,5 +93,16 @@ def install_teaching_events(app, factory, data_root, root):
         result = teaching_event_replay.run(root, data_root, repository_path, record)
         with operation(write=True) as service:
             return teaching_event_replay.complete(service.s, service.s.get(EngineeringDraft, record['id']), result)
+
+    @router.post('/{instance_id}/rebase')
+    def rebase(pid: str, instance_id: str, body: Rebase):
+        with operation(write=True) as service:
+            return teaching_events.rebase(service, pid, instance_id, body.expected_basis, body.reason, body.request_id)
+
+    @router.post('/{instance_id}/resolve')
+    def resolve(pid: str, instance_id: str, body: Resolve):
+        with operation(write=True) as service:
+            return teaching_events.resolve(service, pid, instance_id, body.execution_id, body.expected_basis,
+                                           body.explanation, body.request_id)
 
     app.include_router(router)

@@ -110,7 +110,12 @@ def apply(service, pid, instance_id, preview_id, expected, request_id):
     project.details = {**project.details, 'maintenance_contracts': {'4': new_contract},
                        'maintenance_resource_hashes': {**protected, **hashes}}
     service.s.flush()
-    successor = events.create_successor(service, instance, events.basis(service, project))
+    updated_basis = events.basis(service, project)
+    other_events = service.s.scalars(events.event_rows(service,pid).where(EngineeringDraft.id != instance.id,
+        EngineeringDraft.content['successor_id'].as_string().is_(None))).all()
+    successor = events.create_successor(service, instance, updated_basis)
+    for previous in other_events:
+        events.create_successor(service, previous, updated_basis)
     result = {'maintenance_revision_id': revision_id, 'contract_hash':new_contract['contract_hash'],
               'released_commit': released, 'successor':serialize(successor)}
     row = EngineeringDraft(id=revision_id, project_id=pid, baseline_id=successor.baseline_id, kind=APPLIED, status='READY',

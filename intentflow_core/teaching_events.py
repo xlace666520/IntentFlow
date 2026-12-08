@@ -10,7 +10,7 @@ from sqlalchemy import select
 from adapters.git import commit, repository
 from intentflow_core.case_contracts import definition, for_project
 from intentflow_core.decision_release import recover
-from intentflow_core.models import Artifact, EngineeringDraft, TeachingRound, serialize
+from intentflow_core.models import Artifact, EngineeringDraft, EngineeringEvent, TeachingRound, serialize
 from intentflow_core.teaching import is_teaching_case, round_number
 from intentflow_core.versioning import VersionConflict, Versioning, digest
 
@@ -107,8 +107,9 @@ def list_events(service, pid):
             'definitions': [{key: event[key] for key in ('event_id', 'revision', 'kind', 'title', 'summary',
                                                         'requires_contract_revision', 'required_checks')}
                             for event in definitions.values() if event['option_id'] == option],
-            'instances': [serialize(row) for row in rows], 'executions': [serialize(run) for run in runs],
-            'registered_commit': registered_commit(service, project)}
+            'instances': [projected(row, current) for row in rows], 'executions': [serialize(run) for run in runs],
+            'registered_commit': registered_commit(service, project),
+            'required_checks': completion_checks(service, project, current['code_commit'], current)}
 
 
 def publish_evidence(service, project, event, files):
@@ -176,3 +177,106 @@ def create_successor(service, predecessor, current):
     predecessor.status = 'SUPERSEDED'
     service.s.flush()
     return item
+
+
+def projected(row, current):
+    value = serialize(row)
+    bound = row.content['resolution_basis']
+    changed = any(current[key] != bound[key] for key in ('baseline_id','generation','iteration_id','contract_hash'))
+    if not row.content['successor_id'] and changed:
+        value['status'] = 'STALE'
+        value['content'] = {**value['content'], 'status':'STALE'}
+    return value
+
+
+def completed_execution(service, row, fixed, current):
+    resolution = row.content.get('latest_resolution')
+    return (row.status == 'RESOLVED' and resolution and fixed and resolution['fixed_commit'] == fixed
+            and resolution['contract_hash'] == current['contract_hash']
+            and all(resolution['basis'][key] == current[key] for key in ('baseline_id','generation','iteration_id')))
+
+
+def completion_checks(service, project, head, current=None):
+    if round_number(project) != 4:
+        return []
+    rows = service.s.scalars(event_rows(service, project.id)).all()
+    if not rows:
+        return []
+    from intentflow_core.teaching_event_replay import registered_commit
+    registered = registered_commit(service, project)
+    option = project.details['decision_selection']['option_id']
+    current = current or basis(service, project)
+    definitions, _, _ = resources(service.root)
+    terminals = {row.content['event_id']:row for row in rows if not row.content['successor_id']}
+    result = []
+    for event in definitions.values():
+        if event['option_id'] != option:
+            continue
+        row = terminals.get(event['event_id'])
+        passed = bool(row and head == registered and completed_execution(service, row, registered, current))
+        result.append({'id':event['event_id'], 'label':f"已处置维护事件：{event['title']}", 'passed':passed})
+    return result
+
+
+def previous_action(service, pid, action, request_id, fingerprint):
+    row = service.s.scalar(select(EngineeringEvent).where(EngineeringEvent.project_id == pid,
+        EngineeringEvent.kind == action, EngineeringEvent.details['request_id'].as_string() == request_id))
+    if row and row.details['payload_hash'] != fingerprint:
+        raise VersionConflict('该操作编号已使用其他事件依据或内容')
+    return row.details['result'] if row else None
+
+
+def rebase(service, pid, instance_id, expected, reason, request_id):
+    project, _ = scope(service, pid, writable=True)
+    fingerprint = digest({'instance_id':instance_id,'basis':expected,'reason':reason})
+    previous = previous_action(service, pid, 'TEACHING_EVENT_REBASED', request_id, fingerprint)
+    if previous:
+        return previous
+    if len(reason.strip()) < 10:
+        raise ValueError('请填写至少十字的重新绑定理由')
+    current = basis(service, project)
+    row = event_instance(service, pid, instance_id)
+    if (expected != current or projected(row,current)['status'] != 'STALE'
+            or row.content['resolution_basis']['contract_hash'] != current['contract_hash']):
+        raise VersionConflict('只有同合同下依据过期的事件可以重新绑定')
+    row.content = {**row.content, 'resolution_basis':current, 'status':'OPEN', 'latest_resolution':None}
+    row.status = 'OPEN'
+    result = serialize(row)
+    Versioning(service.s).event(pid,'TEACHING_EVENT_REBASED', {'instance_id':row.id, 'request_id':request_id,
+        'payload_hash':fingerprint, 'reason':reason.strip(), 'result':result})
+    return result
+
+
+def resolve(service, pid, instance_id, execution_id, expected, explanation, request_id):
+    from intentflow_core.teaching_event_replay import EXECUTION, registered_commit
+
+    project, _ = scope(service, pid, writable=True)
+    fingerprint = digest({'instance_id':instance_id,'execution_id':execution_id,'basis':expected,'explanation':explanation})
+    previous = previous_action(service,pid,'TEACHING_EVENT_RESOLVED',request_id,fingerprint)
+    if previous:
+        return previous
+    if len(explanation.strip()) < 20:
+        raise ValueError('请填写至少二十字的处置说明')
+    current = basis(service, project)
+    row = event_instance(service, pid, instance_id)
+    execution = service.s.get(EngineeringDraft, execution_id)
+    if (not execution or execution.project_id != pid or execution.kind != EXECUTION
+            or execution.content['instance_id'] != instance_id or execution.content['mode'] != 'current'):
+        raise ValueError('历史诊断或其他事件的运行记录不能用于处置确认')
+    if current != expected or projected(row,current)['status'] not in {'OPEN','IN_PROGRESS'}:
+        raise VersionConflict('事件处置依据或状态已变化')
+    record = execution.content
+    required = set(resources(service.root)[0][row.content['event_id']]['required_checks'])
+    if (record['status'] != 'SUCCEEDED' or set(record['check_results']) != required or not all(record['check_results'].values())):
+        raise ValueError('本次重放仍有未通过的必要检查')
+    if (record['basis'] != current or record['fixed_commit'] != registered_commit(service,project)
+            or record['fixed_commit'] != current['code_commit'] or record['contract_hash'] != current['contract_hash']):
+        raise VersionConflict('当前固定提交或合同与重放记录不一致')
+    resolution = {'execution_id':execution_id, 'fixed_commit':record['fixed_commit'], 'contract_hash':record['contract_hash'],
+                  'basis':current, 'explanation':explanation.strip()}
+    row.status = 'RESOLVED'
+    row.content = {**row.content, 'status':'RESOLVED', 'latest_resolution':resolution}
+    result = serialize(row)
+    Versioning(service.s).event(pid,'TEACHING_EVENT_RESOLVED', {'instance_id':row.id, 'request_id':request_id,
+        'payload_hash':fingerprint, 'resolution':resolution, 'result':result})
+    return result
