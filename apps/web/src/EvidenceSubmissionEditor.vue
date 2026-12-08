@@ -4,18 +4,23 @@ import {readApiResponse} from './apiResponse'
 import {constructSubmission, requestIdentity} from './evidenceProtocol'
 import type {Answers, Basis, CitationEditor, Claim, Execution, Material, Topic} from './evidenceProtocol'
 import EvidenceFeedback from './EvidenceFeedback.vue'
+import {claimsFromPreview, comparisonLabels, previewLegacyClaims} from './learningComparison'
+import NaturalData from './NaturalData.vue'
 import {readSession, writeSession} from './session'
 
 const props = defineProps<{
   projectId:string; stage:string; basis:Basis; answers:Answers; closed:boolean
-  materials:Material[]; executions:Execution[]
+  materials:Material[]; executions:Execution[]; legacyDraft:boolean
 }>()
 const emit = defineEmits<{refresh:[]; material:[id:string]}>()
 const storageKey = `learning-v2:${props.projectId}:${props.basis.round_no}:${props.stage}`
-const local = readSession<{claims:Claim[]; citations:CitationEditor[]; identity?:ReturnType<typeof requestIdentity>}>(storageKey)
+const local = readSession<{claims:Claim[]; citations:CitationEditor[]; identity?:ReturnType<typeof requestIdentity>; parent?:string}>(storageKey)
 const claims = ref<Claim[]>(local?.claims ?? [])
 const citations = ref<CitationEditor[]>(local?.citations ?? [])
 const identity = ref(local?.identity)
+const parent = ref(local?.parent??'')
+const preview = ref<ReturnType<typeof previewLegacyClaims>>([])
+const compareFrom = ref(''), compareTo = ref(''), comparison = ref<any>(null)
 const busy = ref(false)
 const error = ref('')
 const message = ref('')
@@ -28,8 +33,8 @@ const cursor = ref<string | null>(null)
 const path = `/api/projects/${props.projectId}/learning/v2/submissions/${props.stage}`
 const fieldNames = {attempt:'我的判断', evidence:'证据与判断的对应关系', reflection:'我的反思与下一步'}
 
-watch([claims, citations, identity], () => {
-  writeSession(storageKey, {claims:claims.value, citations:citations.value, identity:identity.value})
+watch([claims, citations, identity, parent], () => {
+  writeSession(storageKey, {claims:claims.value, citations:citations.value, identity:identity.value, parent:parent.value})
 }, {deep:true})
 
 onMounted(async()=>{
@@ -80,6 +85,29 @@ function addCitation(){
     source_id:'', line_from:1, line_to:1, relation:'SUPPORTS', reason:''})
 }
 
+function chooseRevision(record:any){
+  parent.value = record.id
+  if(claims.value.length){
+    message.value = '已关联所选历史提交，正在编辑的判断与引用已保留。'
+    return
+  }
+  claims.value = JSON.parse(JSON.stringify(record.content.claims))
+  citations.value = record.content.citations.map(({citation_id,claim_id,source_type,source_id,line_from,line_to,relation,reason}:any)=>
+    ({citation_id,claim_id,source_type,source_id,line_from:line_from??1,line_to:line_to??1,relation,reason}))
+  message.value = '已将所选提交的判断与引用载入修订草稿，请核对当前材料。'
+}
+
+async function compare(){
+  if(busy.value||!compareFrom.value||!compareTo.value||compareFrom.value===compareTo.value)return
+  busy.value = true; error.value = ''; comparison.value = null
+  try {
+    const query = new URLSearchParams({left_id:compareFrom.value,right_id:compareTo.value})
+    comparison.value = await readApiResponse(await fetch(`/api/projects/${props.projectId}/learning/v2/comparisons?${query}`))
+  } catch(cause) {
+    error.value = cause instanceof Error ? cause.message : '读取提交对照失败'
+  } finally {busy.value = false}
+}
+
 async function readHistory(append = false){
   if(busy.value)return
   busy.value = true
@@ -103,14 +131,16 @@ async function submit(){
   const result = constructSubmission(props.basis, props.answers, claims.value, citations.value, props.materials, props.executions)
   errors.value = result.errors
   if(Object.keys(errors.value).length)return
-  identity.value = requestIdentity(identity.value, result.payload)
+  const payload = {...result.payload, parent_submission_id:parent.value||null}
+  identity.value = requestIdentity(identity.value, payload)
   busy.value = true
   try {
     const response = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...result.payload, request_id:identity.value.id})})
+      body:JSON.stringify({...payload, request_id:identity.value.id})})
     if(response.status === 409)emit('refresh')
     const saved = await readApiResponse(response)
     records.value = [saved, ...records.value.filter(record => record.id !== saved.id)]
+    if(parent.value){compareFrom.value=parent.value;compareTo.value=saved.id}
     message.value = '判断、引用和对应版本已保存。'
   } catch(cause) {
     error.value = cause instanceof Error ? cause.message : '证据提交失败'
@@ -143,6 +173,14 @@ async function retry(recordId:string, attempt:number){
     <fieldset :disabled="closed||busy">
       <legend>逐条记录判断及其证据</legend>
       <p v-if="topicError" role="alert">{{topicError}}</p>
+      <p v-if="parent">正在修订已保存的结构化提交。</p>
+      <el-button v-if="legacyDraft&&!claims.length" @click="preview=previewLegacyClaims(answers)">预览转换为新版判断草稿</el-button>
+      <div v-if="preview.length" class="evidence-entry">
+        <p>请核对从旧答案提取的文字。需要根据原始材料添加引用。</p>
+        <ul><li v-for="item in preview" :key="item.answer_field">{{item.text}}</li></ul>
+        <el-button @click="claims=claimsFromPreview(preview);preview=[]">确认带入判断草稿</el-button>
+        <el-button @click="preview=[]">取消预览</el-button>
+      </div>
       <article v-for="(claim, index) in claims" :key="claim.claim_id" class="evidence-entry">
         <label>判断 {{index+1}} 对应的回答
           <select v-model="claim.answer_field"><option v-for="(label,key) in fieldNames" :key="key" :value="key">{{label}}</option></select>
@@ -213,11 +251,25 @@ async function retry(recordId:string, attempt:number){
     <el-button :disabled="busy" @click="readHistory()">读取本轮结构化提交</el-button>
     <article v-for="record in records" :key="record.id" class="evidence-entry">
       <b>{{record.created_at}}</b>
+      <el-button v-if="!closed" :disabled="busy" @click="chooseRevision(record)">以此提交建立修订草稿</el-button>
       <ul><li v-for="claim in record.content.claims" :key="claim.claim_id">{{claim.text}}</li></ul>
       <ul><li v-for="citation in record.content.citations" :key="citation.citation_id">{{citation.title}} · {{citation.excerpt??citation.code_commit}}</li></ul>
       <EvidenceFeedback v-if="record.feedback" :content="record.feedback.content" :citations="record.content.citations"
         :busy="busy" @retry="retry(record.id,$event)"/>
     </article>
+    <section v-if="records.length>1" class="evidence-entry" aria-label="两次结构化提交对照">
+      <label>较早提交<select v-model="compareFrom"><option value="" disabled>请选择</option><option v-for="record in records" :key="record.id" :value="record.id">{{record.created_at}}</option></select></label>
+      <label>修订提交<select v-model="compareTo"><option value="" disabled>请选择</option><option v-for="record in records" :key="record.id" :value="record.id">{{record.created_at}}</option></select></label>
+      <el-button :disabled="busy||!compareFrom||!compareTo||compareFrom===compareTo" @click="compare">对照两次提交</el-button>
+      <div v-if="comparison" aria-live="polite">
+        <p v-if="comparison.comparable">两次提交的案例、合同及规则口径一致。</p>
+        <p v-else>评价口径发生变化：{{comparison.incomparable_reasons.map((key:string)=>comparisonLabels[key]).join('、')}}。仅对照文字与引用。</p>
+        <details v-for="(change,key) in comparison.basis_diff" :key="key"><summary>{{comparisonLabels[String(key)]||key}}发生变化</summary><NaturalData :value="change"/></details>
+        <details v-for="(label,key) in {changed_claims:'判断改动',changed_citations:'引用改动',changed_reasons:'引用理由改动',changed_verdicts:'同口径判定改动'}" v-show="comparison[key]" :key="key">
+          <summary>{{label}} · {{comparison[key]?.length??0}} 项</summary><NaturalData :value="comparison[key]"/>
+        </details>
+      </div>
+    </section>
     <el-button v-if="cursor" :disabled="busy" @click="readHistory(true)">加载更多提交</el-button>
   </details>
 </template>

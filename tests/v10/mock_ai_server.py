@@ -17,6 +17,7 @@ PROBLEM={"title":"Capacity race","problem_statement":"Concurrent enrollment exce
 SPEC={"title":"Capacity specification","user_need":"reliable enrollment","functional_requirements":["never exceed capacity"],"quality_requirements":["concurrency safe"],"business_rules":["members <= capacity"],"constraints":["preserve authentication"],"success_criteria":["concurrent test passes"],"why_change":"observed overbooking","decision":"GO"}
 INTENT={"title":"Capacity intent","goal":"serialize capacity check and add","allowed_scope":["enrollment.py"],"protected_scope":["auth.py"],"protected_behavior":["authentication remains unchanged"],"invariants":["member count never exceeds capacity"],"acceptance":["42 concurrent attempts stay at 30"],"acceptance_criteria":["42 concurrent attempts stay at 30"],"preservation_tests":[["{python}","-m","unittest","discover","-s","tests"]],"invariant_tests":[["{python}","-c","from enrollment import Activity; a=Activity(1); assert a.capacity==1"]],"acceptance_tests":[["{python}","-c","from enrollment import Activity; from concurrent.futures import ThreadPoolExecutor; a=Activity(30); p=ThreadPoolExecutor(42); list(p.map(a.enroll,map(str,range(42)))); assert len(a.members)<=30"]],"field_target":["actual <= 30"],"open_questions":["lock contention"],"rationale":"smallest scope that covers the race"}
 OUTCOME={"title":"Outcome","effect_gap":"target met in observed run","new_problem":"","recommended_action":"CLOSE","issue_scope":"BACKLOG","rationale":"verification and runtime metric passed"}
+feedback_attempts = {}
 
 def handler(request:httpx.Request):
     body=json.loads(request.content); messages=body["messages"]
@@ -27,6 +28,13 @@ def handler(request:httpx.Request):
         property_case=inputs.get("project_context",{}).get("project",{}).get("details",{}).get("example_kind")=="property-management"
         schema=json.loads(system.rsplit("OUTPUT_SCHEMA:\n",1)[1])
         properties=schema.get('properties',{})
+        if 'suggestions' in properties:
+            model = body['model']
+            feedback_attempts[model] = feedback_attempts.get(model, 0) + 1
+            if model == 'browser-feedback-retry' and feedback_attempts[model] == 1:
+                return httpx.Response(429, json={'error':'simulated rate limit'})
+            return httpx.Response(200, json={'choices':[{'message':{'content':json.dumps({
+                'suggestions':['请把引文限定在实际观察到的结果和记录范围内。']},ensure_ascii=False)}}]})
         skill="project-understanding" if 'stakeholders' in properties else "evidence-analysis" if 'problem_statement' in properties else "requirement-engineering" if 'user_need' in properties else "intent-design" if 'allowed_scope' in properties else "outcome-evaluation"
         if property_case:
             service=SimpleNamespace(project=lambda _: SimpleNamespace(details=inputs["project_context"]["project"]["details"]))
