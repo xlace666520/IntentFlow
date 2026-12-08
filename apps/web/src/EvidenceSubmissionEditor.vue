@@ -26,6 +26,7 @@ const error = ref('')
 const message = ref('')
 const errors = ref<Record<string,string>>({})
 const records = ref<any[]>([])
+const historyRound = ref(props.basis.round_no)
 const topics = ref<Topic[]>([])
 const topicVersion = ref('')
 const topicError = ref('')
@@ -112,8 +113,9 @@ async function readHistory(append = false){
   if(busy.value)return
   busy.value = true
   error.value = ''
+  if(!append){records.value=[];cursor.value=null;compareFrom.value='';compareTo.value='';comparison.value=null}
   try {
-    const query = new URLSearchParams({round_no:String(props.basis.round_no)})
+    const query = new URLSearchParams({round_no:String(historyRound.value)})
     if(append && cursor.value)query.set('cursor',cursor.value)
     const response = await readApiResponse(await fetch(`${path}?${query}`))
     records.value = append ? [...records.value, ...response.items] : response.items
@@ -170,7 +172,7 @@ async function retry(recordId:string, attempt:number){
 <template>
   <details class="structured-evidence">
     <summary>结构化判断与证据关联（V2）</summary>
-    <fieldset :disabled="closed||busy">
+    <fieldset :disabled="closed||busy||historyRound!==basis.round_no">
       <legend>逐条记录判断及其证据</legend>
       <p v-if="topicError" role="alert">{{topicError}}</p>
       <p v-if="parent">正在修订已保存的结构化提交。</p>
@@ -248,10 +250,15 @@ async function retry(recordId:string, attempt:number){
       <el-button type="primary" :loading="busy" @click="submit">提交结构化作答</el-button>
     </fieldset>
     <p v-if="error" role="alert">{{error}}</p><p v-if="message" role="status">{{message}}</p>
-    <el-button :disabled="busy" @click="readHistory()">读取本轮结构化提交</el-button>
+    <label v-if="basis.round_no>1">结构化提交所属轮次
+      <select v-model.number="historyRound" :disabled="busy" @change="readHistory()">
+        <option v-for="number in basis.round_no" :key="number" :value="number">第 {{number}} 轮</option>
+      </select>
+    </label>
+    <el-button :disabled="busy" @click="readHistory()">读取结构化提交</el-button>
     <article v-for="record in records" :key="record.id" class="evidence-entry">
       <b>{{record.created_at}}</b>
-      <el-button v-if="!closed" :disabled="busy" @click="chooseRevision(record)">以此提交建立修订草稿</el-button>
+      <el-button v-if="!closed&&historyRound===basis.round_no" :disabled="busy" @click="chooseRevision(record)">以此提交建立修订草稿</el-button>
       <ul><li v-for="claim in record.content.claims" :key="claim.claim_id">{{claim.text}}</li></ul>
       <ul><li v-for="citation in record.content.citations" :key="citation.citation_id">{{citation.title}} · {{citation.excerpt??citation.code_commit}}</li></ul>
       <EvidenceFeedback v-if="record.feedback" :content="record.feedback.content" :citations="record.content.citations"
