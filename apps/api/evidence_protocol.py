@@ -11,6 +11,7 @@ from sqlalchemy import text
 from apps.api.learning import Stage
 from intentflow_core import evidence_feedback, evidence_protocol
 from intentflow_core.learning_support import learning_round
+from intentflow_core.learning_comparison import comparison
 from intentflow_core.service import Service
 
 
@@ -139,6 +140,12 @@ def install_evidence_protocol(app, factory, data_root, root, provider_client=Non
                 raise ValueError('教学轮次尚未开放')
             return {'topic_schema_version': evidence_protocol.TOPIC_DATA['topic_schema_version'],
                     'topics': evidence_feedback.visible_topics(project, round_no or active)}
+
+    @router.get('/comparisons')
+    def compare(pid: str, left_id: Annotated[str, Query(min_length=1, max_length=200)],
+                right_id: Annotated[str, Query(min_length=1, max_length=200)]):
+        with factory.begin() as session:
+            return comparison(Service(session, data_root, root), pid, left_id, right_id)
 
     @router.post('/submissions/{stage}', status_code=201)
     def submit(pid: str, stage: Stage, body: Submission, response: Response):
