@@ -5,16 +5,19 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from intentflow_core.case_packages import MAX_ARCHIVE_BYTES, CasePackageStore, is_loopback, read_package
+from intentflow_core.case_adapter import ADAPTER_REGISTRY
+from intentflow_core.case_packages import MAX_ARCHIVE_BYTES, CasePackageStore, is_loopback, read_directory, read_package
 
 
-def install_case_packages(app, data_root, allow_import):
+def install_case_packages(app, data_root, root, allow_import):
     router = APIRouter(prefix='/api')
     store = CasePackageStore(data_root)
 
     @router.get('/cases')
     def cases():
-        return {'cases':store.catalog()}
+        builtin = [{**read_directory(root/'examples'/key).receipt(), 'source':'builtin'}
+                   for key, adapter in ADAPTER_REGISTRY.items() if adapter]
+        return {'cases':builtin + [{**item, 'source':'imported'} for item in store.catalog()]}
 
     async def zip_operation(request, operation, *args):
         if request.headers.get('content-type', '').split(';', 1)[0].strip().lower() != 'application/zip':

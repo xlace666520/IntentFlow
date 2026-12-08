@@ -4,6 +4,7 @@ from types import MappingProxyType
 from typing import Protocol
 
 from intentflow_core.models import Project
+from intentflow_core.cases.property_adapter import PropertyCaseAdapter
 
 
 class CaseAdapter(Protocol):
@@ -25,6 +26,19 @@ class CaseAdapter(Protocol):
 
 # A package only names a key; these are fixed software capabilities, not import paths.
 ADAPTER_REGISTRY = MappingProxyType({
-    'property-management': 'property-management',
-    'campus-enrollment': 'campus-enrollment',
+    'property-management': PropertyCaseAdapter(),
+    'campus-enrollment': None,
 })
+
+
+def for_case(project):
+    details = project.details
+    if not details.get('teaching_mode'):
+        return None
+    identity = details.get('adapter_id') or details.get('example_kind')
+    adapter = ADAPTER_REGISTRY.get(identity)
+    if adapter and details.get('case_id', identity) != adapter.case_id:
+        raise ValueError('项目案例与已登记适配器不一致')
+    if not adapter and details.get('adapter_id'):
+        raise ValueError('项目缺少已登记的案例适配器')
+    return adapter

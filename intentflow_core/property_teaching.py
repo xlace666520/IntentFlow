@@ -18,16 +18,20 @@ def require_property(service, pid):
 
 
 def create_property(service, name, description="", ai=None, agile=None):
+    from intentflow_core.case_packages import builtin_binding
+    bound = builtin_binding(service.root, 'property-management')
     p = service.create_project(name or "青禾社区物业实践", description or "先完成物业报修核心闭环，再按四轮逐步改进。",
         ai=ai, iteration_count=4, iteration_length_weeks=(agile or {}).get("length_weeks", 2), iteration_goals=PROPERTY_ITERATION_GOALS)
     source = service.root / "examples/property-management"
     target = service.data_root / "repositories" / uid()
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns("case-materials", "events", "__pycache__", "*.pyc", ".git"))
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns("case-materials", "events", "manifest.json", "__pycache__", "*.pyc", ".git"))
     git(target, "init", "-b", "main"); git(target, "add", ".")
     git(target, "-c", "user.name=IntentFlow", "-c", "user.email=local@intentflow.invalid", "commit", "-m",
         "增加第一轮核心报修脚手架")
     p.repository = str(target); p.source_type = "case"
     p.details = {**p.details, "example_kind": "property-management", "teaching_mode": True, "teaching_round": 1, "teaching_round_status": "ACTIVE",
+        **{key:bound[key] for key in ('case_id', 'case_version', 'adapter_id')},
+        "case_round_bindings": {str(number):bound for number in range(1,5)},
         "scenario_version": "property-scenario-1", "contract_version":"property-contract-3", "decision_workflow":"finite-1", "dataset_name": "intentflow-property", "instance_id": "qinghe-core-mvp",
         "base_commit": commit(target, "HEAD"), "problem_statement": "口头报修交接不连续，需要可查询和可确认的核心流程",
         "agile": {**p.details["agile"], "progress_semantics": "persisted_teaching_rounds"}}
@@ -139,13 +143,10 @@ def run_replay(service, pid):
     with tempfile.TemporaryDirectory(prefix="intentflow-teaching-run-") as tmp:
         checkout = Path(tmp) / "snapshot"
         snapshot(root, ref, checkout, allowed_destination_root=Path(tmp))
-        shutil.copy2(service.root / "intentflow_core/teaching_runner.py", checkout / "__teaching_run.py")
+        from intentflow_core.case_adapter import for_case
         from intentflow_core.case_contracts import for_project
         active_contract=for_project(p)
-        command = [sys.executable, "-B", "__teaching_run.py", str(round_number(p)),active_contract.get('option_id','A')]
-        if active_contract.get('maintenance_revision'):
-            command.append(active_contract['maintenance_revision'])
-        result = bounded_run(command, checkout, threading.Event(), timeout=30)
+        result = for_case(p).run_round_verification_fixture(checkout, round_number(p), active_contract)
         if result["execution_status"] != "FINISHED" or result["exit_code"] != 0:
             raise ValueError("实际业务运行失败：" + result["output"][-3000:])
         try:

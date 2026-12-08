@@ -170,7 +170,7 @@ def inspect_manifest(content, files):
         if not isinstance(value, str) or not ID.fullmatch(value):
             raise ValueError('案例、方案适配器或版本标识无效')
         portable_path(value)
-    if ADAPTER_REGISTRY.get(manifest['adapter_id']) != manifest['case_id']:
+    if manifest['adapter_id'] not in ADAPTER_REGISTRY or manifest['adapter_id'] != manifest['case_id']:
         raise ValueError('案例未匹配应用内登记的适配器')
     title = manifest['title']
     if not isinstance(title, str) or not title.strip() or len(title) > 160:
@@ -241,6 +241,48 @@ def read_package(stream, destination=None):
         raise ValueError('案例包包含无效 ZIP 或非 UTF-8 静态内容') from None
 
 
+def read_directory(directory):
+    path = directory/'manifest.json'
+    if path.resolve() != path or not path.is_file():
+        raise ValueError('未找到登记的案例包清单')
+    with path.open('rb') as stream:
+        content = stream.read(MAX_FILE_BYTES + 1)
+    if len(content) > MAX_FILE_BYTES:
+        raise ValueError('案例包清单超过单文件上限')
+    preview = json.loads(content, object_pairs_hook=unique_keys)
+    if not isinstance(preview, dict) or not isinstance(preview.get('resource_hashes'), dict):
+        raise ValueError('案例包资源清单格式无效')
+    paths = set(preview['resource_hashes']) | {'manifest.json'}
+    if len(paths) > MAX_FILES:
+        raise ValueError('案例包文件数超过上限')
+    package = inspect_manifest(content, paths)
+    total = len(content)
+    for name, expected in package.manifest['resource_hashes'].items():
+        portable_path(name)
+        resource = directory/name
+        if resource.suffix not in STATIC_SUFFIXES or resource.resolve() != resource or not resource.is_file():
+            raise ValueError(f'案例包资源路径或类型无效：{name}')
+        with resource.open('rb') as stream:
+            data = stream.read(MAX_FILE_BYTES + 1)
+        if len(data) > MAX_FILE_BYTES or sha256(data).hexdigest() != expected:
+            raise ValueError(f'案例包资源大小或 SHA-256 不匹配：{name}')
+        total += len(data)
+        if total > MAX_TOTAL_BYTES:
+            raise ValueError('案例包资源总字节超过上限')
+    return package
+
+
+def binding(package, source):
+    manifest = package.manifest
+    return {'case_id':manifest['case_id'], 'case_version':manifest['case_version'],
+            'adapter_id':manifest['adapter_id'], 'validation_hash':package.validation_hash,
+            'resource_hashes':manifest['resource_hashes'], 'source':source}
+
+
+def builtin_binding(root, case_id):
+    return binding(read_directory(root/'examples'/case_id), 'builtin')
+
+
 class CasePackageStore:
     def __init__(self, data_root):
         self.root = Path(data_root).resolve() / 'case-packages'
@@ -258,6 +300,16 @@ class CasePackageStore:
             except (OSError, ValueError, KeyError, TypeError):
                 continue
         return manifests
+
+    def find(self, case_id, case_version):
+        if case_id not in ADAPTER_REGISTRY or not isinstance(case_version, str) or not ID.fullmatch(case_version):
+            raise ValueError('案例或版本标识无效')
+        portable_path(case_version)
+        directory = self.root/case_id/case_version
+        package = read_directory(directory)
+        if (package.manifest['case_id'], package.manifest['case_version']) != (case_id, case_version):
+            raise ValueError('案例包清单与登记位置不一致')
+        return package, directory
 
     def install(self, stream, expected_hash, request_id):
         package = read_package(stream)

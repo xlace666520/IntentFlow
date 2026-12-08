@@ -2,7 +2,7 @@
 import sys, tempfile, threading
 from pathlib import Path
 from typing import Literal
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy import select, update
 from adapters.execution import snapshot, bounded_run
@@ -11,14 +11,14 @@ from intentflow_core.models import EngineeringDraft, SkillRun, Artifact, seriali
 from intentflow_core.service import Service
 from intentflow_core.versioning import Versioning, VersionConflict, digest
 from intentflow_core.property_case import require_property, run_replay
-from intentflow_core.property_behavior import ACTORS, STATUS, simulate
+from intentflow_core.case_adapter import for_case
 from intentflow_core import teaching
 from intentflow_core.prototype_review import draft, save_draft, check_session
 from intentflow_core.case_contracts import for_project
 from intentflow_core import prototype_contracts
 
 def install_property_case(app, factory, data_root, root):
-    router = APIRouter(prefix="/api/projects/{pid}/property")
+    router = APIRouter()
     class Strict(BaseModel):
         model_config=ConfigDict(extra="forbid")
     class Confirm(Strict):
@@ -72,7 +72,7 @@ def install_property_case(app, factory, data_root, root):
             return fn(service,Versioning(session))
 
     @router.get("")
-    def state(pid: str):
+    def state(pid: str, request: Request):
         def read(svc,v):
             from intentflow_core.decisions import selected_record
             number=teaching.round_number(svc.project(pid))
@@ -84,13 +84,22 @@ def install_property_case(app, factory, data_root, root):
             drafts=[d for d in svc.s.scalars(select(EngineeringDraft).where(EngineeringDraft.project_id==pid,
                 EngineeringDraft.kind.in_(["PROPERTY_PROTOTYPE","PROPERTY_DECISION","PROPERTY_CHECK"])).order_by(EngineeringDraft.created_at))
                 if d.content.get("teaching_round")==number]
-            return {"round":number,"contract":for_project(svc.project(pid)),"round_state":teaching.state(svc,pid),"drafts":[serialize(d) for d in drafts],
+            project = svc.project(pid)
+            contract = for_project(project)
+            adapter = for_case(project)
+            workspace = adapter.workspace(contract)
+            data = {"round":number,"contract":contract,"round_state":teaching.state(svc,pid),"drafts":[serialize(d) for d in drafts],
                 "decision_workflow":svc.project(pid).details.get('decision_workflow',''),
                 "decision_selection":svc.project(pid).details.get('decision_selection',{}),
                 "decision_record":selected_record(svc,pid),
                 "requirement_run_id":runs[-1].id if runs else "", "draft_hash":digest(runs[-1].suggestion) if runs else "",
-                "actors":[{"id":key,"role":role,"name":name} for key,(role,name) in ACTORS.items()],
-                "statuses":STATUS,"base_commit":svc.project(pid).details["base_commit"],"repository_path":svc.project(pid).repository}
+                "actors":workspace['actors'], "statuses":workspace['statuses'],
+                "base_commit":project.details["base_commit"],"repository_path":project.repository}
+            if request.url.path.endswith('/case'):
+                data['case'] = {'case_id':adapter.case_id, 'adapter_id':adapter.adapter_id,
+                    'case_version':project.details.get('case_version', project.details.get('contract_version','property-contract-legacy')),
+                    'workspace':workspace}
+            return data
         return operation(pid,read)
 
     @router.get('/decisions/options')
@@ -134,7 +143,7 @@ def install_property_case(app, factory, data_root, root):
             contract=for_project(svc.project(pid));option=contract.get('option_id','A')
             item=EngineeringDraft(project_id=pid,baseline_id=v.ensure(pid).baseline_id,kind="PROPERTY_PROTOTYPE",
                 content={"requirement_run_id":current.id,"draft_hash":digest(current.suggestion),"teaching_round":teaching.round_number(svc.project(pid)),
-                         "source":"内置需求角色模拟，非学生代码运行", "state":prototype_contracts.initial_state(n) if strict else {"tickets":[],"next_number":1},"events":[],"findings":"",
+                         "source":"内置需求角色模拟，非学生代码运行", "state":for_case(svc.project(pid)).prototype_initial_state(n, contract),"events":[],"findings":"",
                          "scenario_version":prototype_contracts.VERSION if strict else "prototype-1", "steps":prototype_contracts.steps(n,option) if strict else [],
                          "contract_hash":contract.get('contract_hash','')})
             svc.s.add(item); svc.s.flush()
@@ -158,13 +167,14 @@ def install_property_case(app, factory, data_root, root):
     def perform(pid: str,sid: str,body: ActionInput):
         def run(svc,v):
             n=teaching.round_number(svc.project(pid))
-            if (body.event=="set_contact" and n<3) or (body.event in {"cancel","reopen"} and n<4):
-                raise ValueError("该操作不属于本轮材料和需求范围")
+            project = svc.project(pid)
+            adapter = for_case(project)
+            contract = for_project(project)
             answer={}
             def transform(previous):
                 if len(previous["events"])>=500:
                     raise ValueError("本次体验操作过多，请重新开始")
-                result=simulate(previous["state"],body.model_dump(),for_project(svc.project(pid)).get('option_id','A'))
+                result=adapter.prototype_action(previous["state"],n,contract,body.model_dump())
                 answer.update(accepted=result["accepted"],reason=result["reason"])
                 if result.get('detail') is not None:answer['detail']=result['detail']
                 event={**body.model_dump(),"accepted":result["accepted"],"reason":result["reason"],
@@ -235,4 +245,5 @@ def install_property_case(app, factory, data_root, root):
     @router.post("/rounds/start-next")
     def next_round(pid: str,body: RoundInput):
         return operation(pid,lambda svc,v:teaching.start_next(svc,pid,body.expected_round))
-    app.include_router(router)
+    app.include_router(router, prefix="/api/projects/{pid}/property")
+    app.include_router(router, prefix="/api/projects/{pid}/case")
