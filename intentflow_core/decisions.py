@@ -122,15 +122,17 @@ def load_material(service,pid,number):
     from intentflow_core.decision_contracts import VERSION
     p=service.project(pid);selected=p.details.get('decision_selection',{});option=selected.get('option_id')
     from intentflow_core.models import Artifact
-    if number==3 and p.details.get('decision_workflow')=='finite-1':
+    if (number == 3 or (number == 4 and option in ('B', 'C'))) and p.details.get('decision_workflow') == 'finite-1':
         card_id='property-decision-cards-1'
-        if not service.s.scalar(select(Artifact.id).where(Artifact.project_id==pid,Artifact.data['material_id'].as_string()==card_id)):
+        if not service.s.scalar(select(Artifact.id).where(Artifact.project_id==pid,
+            Artifact.data['material_id'].as_string()==card_id, Artifact.data['teaching_round'].as_integer()==number)):
             from pathlib import Path
             import hashlib
             text=(Path(service.root)/'examples/property-management/case-materials/decisions/choice-cards.md').read_text(encoding='utf-8')
-            service.put(pid,'Evidence','第三轮方案比较与教学需求约定',{'type':'Document','content':text,
+            title = '第三轮方案比较与教学需求约定' if number == 3 else '继承材料：第三轮方案比较与教学需求约定'
+            service.put(pid,'Evidence',title,{'type':'Document','content':text,
                 'origin':'case-materials/decisions/choice-cards.md','material_id':card_id,'material_version':'property-decisions-1',
-                'source_label':'案例作者构造的需求约定','evidence_kind':'约定','teaching_round':3,
+                'source_label':'案例作者构造的需求约定','evidence_kind':'约定','teaching_round':number,
                 'material_hash':hashlib.sha256(text.encode()).hexdigest(),'line_count':len(text.splitlines())})
     if option not in ('B','C'):return
     contract=p.details['decision_contracts'][str(number)]

@@ -134,12 +134,13 @@ def install_evidence_protocol(app, factory, data_root, root, provider_client=Non
     @router.get('/topics')
     def topics(pid: str, round_no: Annotated[int | None, Query(ge=1)] = None, stage: Stage | None = None):
         with factory.begin() as session:
-            project = Service(session, data_root, root).project(pid)
+            service = Service(session, data_root, root)
+            project = service.project(pid)
             active = learning_round(project)
             if round_no is not None and round_no > active:
                 raise ValueError('教学轮次尚未开放')
             return {'topic_schema_version': evidence_protocol.TOPIC_DATA['topic_schema_version'],
-                    'topics': evidence_feedback.visible_topics(project, round_no or active)}
+                    'topics': evidence_feedback.visible_topics(service, project, round_no or active)}
 
     @router.get('/comparisons')
     def compare(pid: str, left_id: Annotated[str, Query(min_length=1, max_length=200)],
@@ -154,7 +155,8 @@ def install_evidence_protocol(app, factory, data_root, root, provider_client=Non
             if created:
                 entry = evidence_feedback.add_attempt(service, result, 1)
             else:
-                entry = evidence_feedback.latest_feedback(service, pid, result['id'])
+                attempts = evidence_feedback.feedback_history(service, pid, result['id'], 0, 1)['items']
+                entry = attempts[0] if attempts else None
         if not created:
             response.status_code = 200
         else:

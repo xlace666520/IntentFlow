@@ -1,0 +1,18 @@
+{
+  "version": "bound-citations-1",
+  "primary_spans": {
+    "T01_FACT_VS_HYPOTHESIS": [6, 8],
+    "T03_CAUSAL_OVERCLAIM": [4, 24]
+  },
+  "condition_spans": {
+    "T03_CAUSAL_OVERCLAIM": {
+      "unscheduled_count_in_sample": "direct",
+      "acknowledges_scheduled_repeat_calls": "limits",
+      "claims_sole_cause": "limits"
+    }
+  },
+  "affirmative_overclaim_patterns": {
+    "T01_FACT_VS_HYPOTHESIS": ["(?:已经|足以)(?:自动|直接)?证明[^。；]{0,22}(?:必然|一定)[^。；]{0,12}(?:故障|错误|异常)"]
+  },
+  "negative_prefix_pattern": "(?:不能|不可|不应|不宜|无法|不足以|还不能|并非|并不|未能)(?:据此|仅凭此|直接|就)?\\s*$"
+}

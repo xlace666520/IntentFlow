@@ -14,7 +14,11 @@ from sqlalchemy.orm import Session
 from apps.api.main import ROOT, create_app
 from intentflow_core.case_materials import catalog
 from intentflow_core.evidence_feedback import evaluate_claim
-from intentflow_core.models import TeachingRound
+from intentflow_core.models import Project, TeachingRound
+from intentflow_core import teaching
+from intentflow_core.service import Service
+from tests.v20.test_decision_options import decision_case, preview
+from tests.v20.test_decision_apply_recovery import apply
 from tests.v34.test_evidence_protocol import client, project, submission
 
 
@@ -98,7 +102,7 @@ def test_unknown_topic_requests_human_review_and_catalog_contains_no_private_rul
         assert marker not in catalog_response.text
 
 
-@pytest.mark.parametrize('failure', ['timeout', 'rate-limit', 'html'])
+@pytest.mark.parametrize('failure', ['timeout', 'rate-limit', 'html', 'null-content', 'structured-content'])
 def test_model_failure_preserves_submission_and_feedback_without_holding_sqlite_write_lock(tmp_path, failure):
     db = tmp_path / 'intentflow.db'
     calls = []
@@ -113,6 +117,9 @@ def test_model_failure_preserves_submission_and_feedback_without_holding_sqlite_
             raise httpx.ReadTimeout('内部请求详情', request=request)
         if failure == 'rate-limit':
             return httpx.Response(429, json={'error':'internal-quota'})
+        if failure in {'null-content', 'structured-content'}:
+            content = None if failure == 'null-content' else [{'text': '未采用的结构内容'}]
+            return httpx.Response(200, json={'choices':[{'message':{'content':content}}]})
         return httpx.Response(502, text='<html>internal-nginx</html>')
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as transport:
@@ -151,5 +158,64 @@ def test_feedback_retry_uses_original_submission_and_serializes_frozen_attempts(
     assert retried['content']['items'] == saved['feedback']['content']['items']
     duplicate = client.post(path, json={**payload, 'request_id':retried['content']['request_id']})
     assert duplicate.status_code == 200 and duplicate.json()['id'] == retried['id']
+    replay = client.post(f'{base}/learning/v2/submissions/problem-evidence', json=original)
+    assert replay.status_code == 200 and replay.json()['feedback']['id'] == saved['feedback']['id']
     with Session(client.app.state.engine) as session:
         assert session.get(TeachingRound, (p['id'], 1)).snapshot == {'marker':'课程回合成果'}
+
+
+def test_appropriate_material_spans_must_be_bound_to_their_conditions():
+    row = deepcopy(rows('author-labels')[8])
+    for condition in row['claim']['conditions']:
+        condition['citation_ids'] = ['cit1']
+    result = evaluate_claim(row['claim'], citations(row), ROOT)
+    assert result['verdict'] == 'INSUFFICIENT'
+
+
+def test_eligible_fixed_execution_evidence_does_not_replace_material_controls():
+    row = rows('author-labels')[36]
+    evidence = {'citation_id':'exec1', 'claim_id':row['claim']['claim_id'], 'source_type':'execution',
+                'execution_kind':'Verification','code_commit':'f'*40,'relation':'SUPPORTS'}
+    result = evaluate_claim(row['claim'], [evidence], ROOT)
+    assert result['verdict'] == 'INSUFFICIENT'
+    assert result['criterion_id'].endswith(':MISSING_COUNTER_EVIDENCE')
+    assert result['source_refs'] == ['exec1']
+
+
+def test_explicit_limitation_is_not_misread_as_an_overclaim():
+    row = rows('author-labels')[4]
+    claim = {**row['claim'], 'text':'这批模拟样本不能证明真实小区投诉率下降。'}
+    assert evaluate_claim(claim, citations(row), ROOT)['verdict'] == 'SUPPORTED'
+
+
+def test_topic_directory_matches_the_rounds_with_relevant_materials(client):
+    project_row = client.post('/api/projects', json={'name':'轮次主题', 'mode':'property'}).json()
+    topics = client.get(f'/api/projects/{project_row["id"]}/learning/v2/topics').json()['topics']
+    ids = {topic['topic_id'] for topic in topics}
+    assert {'T05_ROLE_PERMISSION_BOUNDARY', 'T10_TEST_COVERAGE_SCOPE'} <= ids
+    assert not {'T01_FACT_VS_HYPOTHESIS', 'T02_SIMULATED_SOURCE_BOUNDARY', 'T11_PERSISTENCE_RECOVERY_ROUNDTRIP'} & ids
+
+
+def test_round4_feedback_uses_real_released_choice_card_and_maintenance_material(decision_case):
+    api, project_row, factory, data = decision_case
+    pid = project_row['id']
+    apply(api, pid, preview(api, pid, 'B').json(), key='round-four-b')
+    with factory.begin() as session:
+        project = session.get(Project, pid)
+        project.details = {**project.details, 'teaching_round': 4}
+        session.get(TeachingRound, (pid, 3)).status = 'COMPLETED'
+        session.get(TeachingRound, (pid, 4)).status = 'ACTIVE'
+        teaching.load_materials(Service(session, data, ROOT), pid, 4)
+    base = f'/api/projects/{pid}'
+    guide = api.get(base+'/learning/guide/problem-evidence').json()
+    available = {item['material_id']: item['id'] for item in guide['materials']}
+    example = rows('author-labels')[28]
+    refs = [{**citation, 'source_id': available['property-decision-cards-1'
+            if citation['source_id'] == 'property-decision-choice-cards' else citation['source_id']]}
+            for citation in example['citations']]
+    payload = {'request_id':'real-case-material', 'expected_basis':guide['submission_basis'],
+               'answers':{'attempt':'以第四轮材料审视改约历史。', 'reflection':'用恢复结果核对。'},
+               'claims':[example['claim']], 'citations':refs}
+    result = api.post(base+'/learning/v2/submissions/problem-evidence', json=payload)
+    assert result.status_code == 201, result.text
+    assert result.json()['feedback']['content']['items'][0]['verdict'] == 'SUPPORTED'

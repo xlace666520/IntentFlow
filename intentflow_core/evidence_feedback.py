@@ -3,8 +3,10 @@ from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
+import re
 
 from intentflow_core.case_materials import catalog
+from intentflow_core.learning_support import materials as visible_materials
 from sqlalchemy import select
 
 from intentflow_core.evidence_protocol import SUBMISSION_KIND, TOPIC_DATA, TOPICS, normalized_lines
@@ -15,13 +17,13 @@ from intentflow_core.versioning import VersionConflict, digest
 
 RULE_DATA = json.loads((Path(__file__).parent / 'data/evidence/rules.json').read_text(encoding='utf-8'))
 RULES = {rule['topic_id']: rule for rule in RULE_DATA['rules']}
-RULESET_HASH = digest({'topics': TOPIC_DATA, 'rules': RULE_DATA})
+POLICY = json.loads((Path(__file__).parent / 'data/evidence/policy.json').read_text(encoding='utf-8'))
+RULESET_HASH = digest({'topics': TOPIC_DATA, 'rules': RULE_DATA, 'policy': POLICY})
 RUBRIC_VERSION = RULE_DATA['rubric_version']
 FEEDBACK_KIND = 'LEARNING_FEEDBACK'
 ADVICE_KIND = 'LEARNING_FEEDBACK_ADVICE'
 
-# These two rules use different passages in a single file for support and limits.
-SUPPORT_SPANS = {'T01_FACT_VS_HYPOTHESIS': (6, 8), 'T03_CAUSAL_OVERCLAIM': (4, 24)}
+NEGATIVE_PREFIX = re.compile(POLICY['negative_prefix_pattern'])
 
 
 @lru_cache(maxsize=4)
@@ -30,14 +32,29 @@ def trusted_materials(root):
     choice = 'decisions/choice-cards.md'
     path = Path(root) / 'examples/property-management/case-materials' / choice
     rows.append({'id': 'property-decision-choice-cards', 'version': 'property-decisions-1',
-                 'file': choice, 'content': path.read_text(encoding='utf-8')})
-    return {row['id']: (row['version'], 'case-materials/' + row['file'],
-                         hashlib.sha256(normalized_lines(row['content'])[0].encode()).hexdigest()) for row in rows}
+                 'file': choice, 'content': path.read_text(encoding='utf-8'), 'round': None})
+    return {row['id']: {'fingerprint': (row['version'], 'case-materials/' + row['file'],
+                         hashlib.sha256(normalized_lines(row['content'])[0].encode()).hexdigest()),
+                       'rounds': (row['round'],) if row['round'] is not None else (3, 4)} for row in rows}
+
+
+def canonical_material_id(ref):
+    if (ref.get('material_id') == 'property-decision-cards-1'
+            and ref.get('origin') == 'case-materials/decisions/choice-cards.md'
+            and ref.get('source_version') == 'property-decisions-1'):
+        return 'property-decision-choice-cards'
+    return ref.get('material_id')
 
 
 def covers(ref, source, span):
     return (ref['material_id'] == source and ref['line_from'] <= span[0]
             and ref['line_to'] >= span[1])
+
+
+def affirms_overclaim(text, topic_id, phrases):
+    patterns = [*map(re.escape, phrases), *POLICY['affirmative_overclaim_patterns'].get(topic_id, [])]
+    return any(not NEGATIVE_PREFIX.search(text[max(0, match.start() - 14):match.start()])
+               for pattern in patterns for match in re.finditer(pattern, text))
 
 
 def evaluate_claim(claim, citations, root, applicable=True):
@@ -51,23 +68,36 @@ def evaluate_claim(claim, citations, root, applicable=True):
     rule = RULES[topic_id]
     materials = trusted_materials(root)
     support_source, limit_source = rule['required_sources_any']
-    support_span = SUPPORT_SPANS.get(topic_id) or rule['required_spans'][support_source]
+    support_span = POLICY['primary_spans'].get(topic_id) or rule['required_spans'][support_source]
     limit_span = rule['required_spans'][limit_source]
     registered = set(topic['eligible_sources']) | set(rule['required_spans'])
-    related = [ref for ref in citations if ref['claim_id'] == claim['claim_id'] and ref['source_type'] == 'material'
-               and ref.get('material_id') in registered
-               and materials.get(ref['material_id']) == (ref.get('source_version'), ref.get('origin'), ref.get('lf_sha256'))]
+    related = []
+    for ref in citations:
+        if ref['claim_id'] != claim['claim_id'] or ref['source_type'] != 'material':
+            continue
+        material = canonical_material_id(ref)
+        if (material in registered and materials.get(material, {}).get('fingerprint')
+                == (ref.get('source_version'), ref.get('origin'), ref.get('lf_sha256'))):
+            related.append({**ref, 'material_id':material})
     direct = [ref for ref in related if covers(ref, support_source, support_span)]
     limits = [ref for ref in related if covers(ref, limit_source, limit_span)]
-    scope_ids = {ref['citation_id'] for ref in direct + limits}
+    executions = [ref for ref in citations if ref['claim_id'] == claim['claim_id'] and ref['source_type'] == 'execution'
+                  and (f"execution:{ref.get('execution_kind')}" in registered or 'execution:*' in registered)]
+    span_ids = {'direct': {ref['citation_id'] for ref in direct}, 'limits': {ref['citation_id'] for ref in limits}}
+    material_ids = span_ids['direct'] | span_ids['limits']
+    scope_ids = material_ids | {ref['citation_id'] for ref in executions}
     expected = rule['expected_predicates']
     checked = {condition['predicate_id']: condition['value'] for condition in claim['conditions']
-               if scope_ids.intersection(condition['citation_ids']) and condition['predicate_id'] in expected
+               if material_ids.intersection(condition['citation_ids']) and condition['predicate_id'] in expected
                and type(condition['value']) is type(expected[condition['predicate_id']])}
-    guards = rule['overclaim_guards']
-    overclaimed = any(guard in claim['text'] for guard in guards)
-    if topic_id == 'T01_FACT_VS_HYPOTHESIS' and '反馈已经自动证明' in claim['text']:
-        overclaimed = True
+    matched = {ref for condition in claim['conditions'] if condition['predicate_id'] in checked
+               for ref in condition['citation_ids']}
+    requirements = POLICY['condition_spans'].get(topic_id, {})
+    bound = all(span_ids[requirements[condition['predicate_id']]].intersection(condition['citation_ids'])
+                for condition in claim['conditions'] if condition['predicate_id'] in requirements)
+    direct_support = any(ref['relation'] == 'SUPPORTS' and ref['citation_id'] in matched for ref in direct)
+    limiting_evidence = any(ref['relation'] == 'LIMITS' and ref['citation_id'] in matched for ref in limits)
+    overclaimed = affirms_overclaim(claim['text'], topic_id, rule['overclaim_guards'])
 
     if not scope_ids:
         key = 'INSUFFICIENT_IRRELEVANT'
@@ -81,9 +111,9 @@ def evaluate_claim(claim, citations, root, applicable=True):
         key = 'CONFLICTED_RELATION'
     elif direct and not any(ref['relation'] == 'SUPPORTS' for ref in direct) and not limits:
         key = 'CONFLICTED_RELATION'
-    elif limits and any(ref['relation'] == 'SUPPORTS' for ref in direct) and any(ref['relation'] == 'LIMITS' for ref in limits):
+    elif direct_support and limiting_evidence and bound:
         key = 'SUPPORTED'
-    elif any(ref['relation'] == 'LIMITS' for ref in limits):
+    elif limiting_evidence and not direct_support:
         key = 'LIMITED'
     else:
         key = 'INSUFFICIENT_MISSING_CONTROL'
@@ -92,11 +122,17 @@ def evaluate_claim(claim, citations, root, applicable=True):
             'criterion_id': rule['criteria'][key], 'source_refs': sorted(scope_ids), **rule['messages'][verdict]}
 
 
-def visible_topics(project, round_no):
+def visible_topics(service, project, round_no):
     if project.details.get('example_kind') != TOPIC_DATA['case_id']:
         return []
+    materials = trusted_materials(service.root)
+    available = {canonical_material_id({'material_id':item.data.get('material_id'), 'origin':item.data.get('origin'),
+                                       'source_version':item.data.get('material_version')})
+                 for item in visible_materials(service, project.id)} if round_no == project.details.get('teaching_round') else None
     return [{key: topic[key] for key in ('topic_id', 'title', 'applicable_rounds', 'predicates')}
-            for topic in TOPICS.values() if round_no in topic['applicable_rounds']]
+            for topic in TOPICS.values() if round_no in topic['applicable_rounds']
+            and all(round_no in materials[source]['rounds'] and (available is None or source in available)
+                    for source in RULES[topic['topic_id']]['required_sources_any'])]
 
 
 def read_submission(service, pid, submission_id):
@@ -117,7 +153,7 @@ def add_attempt(service, submission, attempt_no, request_id=None, previous=None)
     data = submission['content']
     teaching_round = data['basis']['round_no']
     round_ = service.s.get(TeachingRound, (pid, teaching_round)) if is_teaching_case(project) else None
-    allowed = {topic['topic_id'] for topic in visible_topics(project, teaching_round)}
+    allowed = {topic['topic_id'] for topic in visible_topics(service, project, teaching_round)}
     enabled = bool(project.details.get('ai', {}).get('enabled'))
     items = (previous['items'] if previous else [evaluate_claim(claim, data['citations'], service.root,
                                                                claim['topic_id'] in allowed)
