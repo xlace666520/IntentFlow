@@ -62,10 +62,15 @@ def test_source_reader_uses_project_scope_and_keeps_only_unlocked_materials(time
         for key, pid, number in [('old','p',1),('future','p',2),('other','another',1)]:
             session.add(Artifact(id=key,project_id=pid,kind='Evidence',title=key,
                                  data={'teaching_round':number,'content':'原文第一行\r\n原文第二行'}))
+        draft(session, 'future-claim', 'LEARNING_SUBMISSION_V2', basis={'round_no': 2})
     read = '/api/projects/p/timeline/materials/'
     assert client.get(read+'old').json()['lines']==['原文第一行','原文第二行']
     assert client.get(read+'future').status_code==404
     assert client.get(read+'other').status_code==404
+    sources = '/api/projects/p/timeline/sources/'
+    assert client.get(sources+'artifact:future').status_code==404
+    assert client.get(sources+'artifact:other').status_code==404
+    assert client.get(sources+'draft:future-claim').status_code==404
 
 
 def test_timeline_links_material_claim_decision_spec_commit_test_event_and_freeze(timeline):
@@ -76,7 +81,10 @@ def test_timeline_links_material_claim_decision_spec_commit_test_event_and_freez
               citations=[{"source_id": "material", "source_version": "v1", "line_from": 1, "line_to": 1}])
         draft(session, "feedback", "LEARNING_FEEDBACK", submission_id="claim", ruleset_hash="rules")
         draft(session, "decision", "DECISION_APPLIED", evidence_refs=[{"id": "material", "version": "v1"}],
+              option_id="Q", reason="依照登记顺序递补",
               snapshot={"contracts": {"4": {"contract_hash": "decision-hash"}}})
+        draft(session, "maintenance", "MAINTENANCE_CONTRACT_APPLIED",
+              before_contract={"contract_hash": "decision-hash"}, after_contract={"contract_hash": "new-hash"})
         artifact(session, "problem", "Problem", ["material"])
         artifact(session, "spec", "Specification", ["problem"], contract_hash="decision-hash")
         artifact(session, "intent", "EngineeringIntent", ["spec"])
@@ -96,6 +104,12 @@ def test_timeline_links_material_claim_decision_spec_commit_test_event_and_freez
         assert projected[source]["node_id"] in projected[target]["upstream_node_ids"], (target, source)
     assert projected["claim"]["source_locator"]["citations"] == [{"id": "material", "line_from": 1, "line_to": 1}]
     assert projected["round:4"]["validity_state"] == "VALID"
+    sources = "/api/projects/p/timeline/sources/"
+    assert client.get(sources + "draft:decision").json()["reason"] == "依照登记顺序递补"
+    assert client.get(sources + "draft:maintenance").json()["after_contract"]["contract_hash"] == "new-hash"
+    assert client.get(sources + "draft:run").json()["fixed_commit"] == SHA
+    assert client.get(sources + "artifact:test").json()["final_commit"] == SHA
+    assert client.get(sources + "draft:not-in-timeline").status_code == 404
 
 
 def test_upstream_baseline_or_commit_change_propagates_stale_reason_along_timeline(timeline):

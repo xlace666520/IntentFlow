@@ -4,7 +4,7 @@ import { readApiResponse } from './apiResponse'
 import { formatDateTime } from './presentation'
 import { stages } from './journey'
 
-type Citation = { id: string; line_from?: number; line_to?: number }
+type Citation = { id: string; line_from?: number; line_to?: number; source_type?: 'execution' }
 type Locator = { title?: string; artifact_id?: string; commit?: string; event_id?: string;
   decision_revision_id?: string; submission_id?: string; revision_id?: string; citations?: Citation[] }
 type Node = { node_id: string; round_no: number|null; iteration_number: number|null; stage: string|null;
@@ -57,8 +57,10 @@ async function showUpstream(node: Node) {
   target?.focus()
 }
 
-const referenceText = (citation: Citation) => citation.line_from
-  ? `阅读引用第 ${citation.line_from}–${citation.line_to??citation.line_from} 行` : '阅读引用材料'
+const referenceText = (citation: Citation) => {
+  if (citation.source_type === 'execution') return '查看引用的执行记录'
+  return citation.line_from ? `阅读引用第 ${citation.line_from}–${citation.line_to??citation.line_from} 行` : '阅读引用材料'
+}
 watch([()=>props.projectId,filters],()=>void load(),{deep:true,immediate:true})
 </script>
 

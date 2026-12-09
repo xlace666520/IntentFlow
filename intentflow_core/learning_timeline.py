@@ -274,7 +274,10 @@ class Timeline:
                     node.mark("MISSING_SOURCE", "当前原件与记录引用的材料版本或哈希不符。")
             elif ref.get("code_commit") and ref["code_commit"] != item.data.get(CODE_SOURCES.get(item.kind, "")):
                 node.mark("MISSING_SOURCE", "执行记录已无法核对引用所固定的提交。")
-            displayed.append({"id": key, **{field: ref[field] for field in ("line_from", "line_to") if field in ref}})
+            if item.kind == "Evidence":
+                displayed.append({"id": key, **{field: ref[field] for field in ("line_from", "line_to") if field in ref}})
+            elif item.kind in CODE_SOURCES:
+                displayed.append({"id": key, "source_type": "execution"})
         if displayed:
             node.source_locator["citations"] = displayed
 
@@ -417,6 +420,37 @@ class Timeline:
                 child.mark(state, f"上游来源状态已变化。{parent.invalidation_reason}")
                 if previous != child.validity_state:
                     pending.append(child)
+
+
+def source_detail(service, pid, node_id):
+    project = service.project(pid)
+    if not is_teaching_case(project):
+        return None
+    timeline = Timeline(service.s, project)
+    timeline.build()
+    node = timeline.nodes.get(node_id)
+    if not node:
+        return None
+    teaching_round = timeline.rounds.get(node.round_no)
+    if teaching_round and teaching_round.status == "LOCKED":
+        return None
+    prefix, key = node_id.split(":", 1)
+    if prefix == "draft":
+        value = timeline.drafts[key].content
+        if node.node_kind == "DECISION":
+            return {field: value[field] for field in ("option_id", "reason", "evidence_refs", "snapshot", "result")
+                    if field in value}
+        if node.node_kind == "MAINTENANCE_CONTRACT":
+            return {field: value[field] for field in ("instance_id", "before_contract", "after_contract", "result")
+                    if field in value}
+        return value
+    if prefix == "artifact":
+        return timeline.artifacts[key].data
+    if prefix == "revision":
+        return service.s.get(Revision, key).content
+    if prefix == "teaching" and teaching_round:
+        return teaching_round.snapshot
+    return node.payload()
 
 
 def page(service, pid, *, round_no=None, node_kind=None, validity_state=None, cursor=None, limit=50):

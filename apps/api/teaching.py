@@ -59,3 +59,11 @@ def install_teaching(app,factory,data_root,root):
                 if not released or released.status=='LOCKED':
                     raise HTTPException(404,'原材料所在教学轮次尚未开放或未登记')
             return {'title':item.title,'lines':normalized_lines(str(item.data.get('content','')))[1]}
+
+    @app.get('/api/projects/{pid}/timeline/sources/{node_id}')
+    def timeline_source(pid: str, node_id: str):
+        with factory() as session:
+            detail = learning_timeline.source_detail(Service(session, data_root, root), pid, node_id)
+            if detail is None:
+                raise HTTPException(404, '本项目没有这条可查看的历史来源')
+            return detail

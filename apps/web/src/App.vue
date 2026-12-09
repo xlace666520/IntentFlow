@@ -246,15 +246,18 @@ const timelineSourceTitle=ref('')
 const timelineSource=ref<unknown>(null)
 const timelineSourceLines=ref('')
 const timelineSourceError=ref('')
+const timelineSourceCommit=ref('')
 
 async function openTimelineSource(node:TimelineSelection[1], citation?:TimelineSelection[2]){
  const pid=projectId.value
  const reference=node.source_locator
- const materialId=citation?.id||(node.node_kind==='MATERIAL'?reference?.artifact_id||node.source_object_id:'')
+ const executionCitation=citation?.source_type==='execution'
+ const materialId=executionCitation?'':citation?.id||(node.node_kind==='MATERIAL'?reference?.artifact_id||node.source_object_id:'')
  timelineSourceTitle.value=reference?.title||'来源记录'
  timelineSource.value=null
  timelineSourceLines.value=''
  timelineSourceError.value=''
+ timelineSourceCommit.value=executionCitation?'':reference?.commit||''
  if(node.round_no&&teachingMode.value)await selectRound(node.round_no)
  if(node.stage&&stages[node.stage]&&(!node.round_no||node.round_no===projectRound.value))await selectStep(node.stage)
  if(pid!==projectId.value)return
@@ -266,20 +269,14 @@ async function openTimelineSource(node:TimelineSelection[1], citation?:TimelineS
    const from=citation?.line_from||1,to=citation?.line_to||material.lines.length
    timelineSourceTitle.value=material.title
    timelineSourceLines.value=material.lines.slice(from-1,to).map((line:string,index:number)=>`${from+index}  ${line}`).join('\n')
-  }else if(node.node_kind==='EVENT_REPLAY'||node.node_kind==='MAINTENANCE_CONTRACT'){
-   const state=await api(`/projects/${pid}/teaching/events`)
-   const event=state.instances.find((item:any)=>item.id===reference?.event_id)
-   const execution=state.executions.find((item:any)=>item.id===node.source_object_id)
-   timelineSource.value=execution||event||reference
-  }else if(reference?.artifact_id){
-   const rows=[...artifacts.value,...(previewSnapshot.value?.artifacts||[])]
-   timelineSource.value=rows.find(item=>item.id===reference.artifact_id)?.data||reference
-  }else if(node.node_kind==='CLAIM_SUBMISSION'||node.node_kind==='FEEDBACK'){
-   const submission=reference?.submission_id||node.source_object_id
-   const path=node.node_kind==='FEEDBACK'?`/learning/v2/submissions/${encodeURIComponent(submission)}/feedback`:''
-   timelineSource.value=path?await api(`/projects/${pid}${path}`):reference
   }else{
-   timelineSource.value={...reference,version:node.version_or_hash,source_id:node.source_object_id}
+   const sourceId=executionCitation?`artifact:${citation.id}`:node.node_id
+   const source=await api(`/projects/${pid}/timeline/sources/${encodeURIComponent(sourceId)}`)
+   if(pid===projectId.value){
+    timelineSource.value=source
+    timelineSourceCommit.value=source.final_commit||source.fixed_commit||source.code_commit||
+      source.result?.released_commit||timelineSourceCommit.value
+   }
   }
  }catch(cause){
   timelineSourceError.value=cause instanceof Error?cause.message:'无法读取所选历史来源'
@@ -500,6 +497,7 @@ onMounted(()=>{
  </el-tabs>
 </el-drawer>
 <el-dialog v-model="timelineSourceOpen" :title="timelineSourceTitle" width="min(760px,94vw)" append-to-body>
+ <p v-if="timelineSourceCommit">固定提交 <code style="overflow-wrap:anywhere">{{timelineSourceCommit}}</code></p>
  <p v-if="timelineSourceError" role="alert">{{timelineSourceError}}</p>
  <pre v-else-if="timelineSourceLines" style="white-space:pre-wrap;overflow-wrap:anywhere">{{timelineSourceLines}}</pre>
  <NaturalData v-else-if="timelineSource" :value="timelineSource"/>
