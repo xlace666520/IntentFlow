@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from adapters.git import git, repository
 from intentflow_core import teaching_events as events
-from intentflow_core.case_contracts import for_project
+from intentflow_core.case_adapter import for_case
 from intentflow_core.decision_release import checksum, publish, recover
 from intentflow_core.models import EngineeringDraft, SkillRun, serialize, uid
 from intentflow_core.versioning import VersionConflict, Versioning, digest
@@ -16,7 +16,7 @@ PREVIEW = 'MAINTENANCE_CONTRACT_PREVIEW'
 APPLIED = 'MAINTENANCE_CONTRACT_APPLIED'
 
 
-def release_files(root, option):
+def release_property_files(root, option):
     source = root / 'intentflow_core/teaching_tests'
     text = (source / 'test_round04_events.py').read_text(encoding='utf-8').replace('OPTION = "pending"', f'OPTION = "{option}"')
     files = {'tests/test_round04_events.py': text}
@@ -49,7 +49,7 @@ def preview(service, pid, instance_id, expected):
     current = events.basis(service, project)
     if current != expected or instance.content['resolution_basis'] != current:
         raise VersionConflict('事件依据已变化，请重新读取事件')
-    definitions, contracts, _ = events.resources(service.root)
+    definitions, contracts, _ = events.resources(service.root, for_case(project).case_id)
     event = definitions[instance.content['event_id']]
     revision = event['maintenance_contract_id']
     if not revision or event['option_id'] != option or instance.content['successor_id']:
@@ -58,7 +58,7 @@ def preview(service, pid, instance_id, expected):
         raise VersionConflict('第四轮维护合同已生效')
     inherited = project.details['decision_contracts']['4']
     before = deepcopy(inherited)
-    files = release_files(service.root, option)
+    files = for_case(project).maintenance_test_files(service.root, option)
     after = {**before, **deepcopy(contracts[revision]), 'maintenance_revision': revision}
     after['test_groups'] = [*before['test_groups'], {'title':'第四轮维护事件', 'pattern':'test_round04_events.py'}]
     after['resource_hashes'] = {name:checksum(text) for name,text in files.items()}
@@ -93,7 +93,7 @@ def apply(service, pid, instance_id, preview_id, expected, request_id):
         raise VersionConflict('请先保存当前仓库修改，再发布维护合同')
     if service.s.scalar(select(SkillRun.id).where(SkillRun.project_id == pid, SkillRun.status == 'GENERATING').limit(1)):
         raise VersionConflict('候选仍在生成，请等待完成后再发布合同')
-    files = release_files(service.root, option)
+    files = for_case(project).maintenance_test_files(service.root, option)
     hashes = {name:checksum(text) for name,text in files.items()}
     if hashes != candidate.content['resource_hashes']:
         raise VersionConflict('维护合同测试资源已变化，请重新预览')

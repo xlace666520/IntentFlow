@@ -1,0 +1,89 @@
+{
+  "source": "虚构校园教学样本，非真实教务或社团统计",
+  "activity_sample": {
+    "id": "ACT-301",
+    "capacity": 4
+  },
+  "events": [
+    {
+      "id": "R3-01",
+      "student": "S01",
+      "action": "enroll",
+      "at": 60,
+      "accepted": true,
+      "note": "正式录取1"
+    },
+    {
+      "id": "R3-02",
+      "student": "S02",
+      "action": "enroll",
+      "at": 65,
+      "accepted": true,
+      "note": "正式录取2，后于at=180提前退选"
+    },
+    {
+      "id": "R3-03",
+      "student": "S03",
+      "action": "enroll",
+      "at": 70,
+      "accepted": true,
+      "note": "正式录取3，后于at=510临开场退选"
+    },
+    {
+      "id": "R3-04",
+      "student": "S04",
+      "action": "enroll",
+      "at": 75,
+      "accepted": true,
+      "note": "正式录取4（满额）"
+    },
+    {
+      "id": "R3-05",
+      "student": "S05",
+      "action": "overflow_attempt",
+      "at": 80,
+      "accepted": false,
+      "would_confirm_late": true
+    },
+    {
+      "id": "R3-06",
+      "student": "S06",
+      "action": "overflow_attempt",
+      "at": 85,
+      "accepted": false,
+      "would_confirm_late": false
+    },
+    {
+      "id": "R3-07",
+      "student": "S07",
+      "action": "overflow_attempt",
+      "at": 90,
+      "accepted": false,
+      "would_confirm_late": true
+    },
+    {
+      "id": "R3-08",
+      "student": "S02",
+      "action": "cancel",
+      "at": 180,
+      "accepted": true,
+      "note": "提前释放1个名额"
+    },
+    {
+      "id": "R3-09",
+      "student": "S03",
+      "action": "cancel",
+      "at": 510,
+      "accepted": true,
+      "note": "临近活动释放1个名额"
+    },
+    {
+      "id": "R3-10",
+      "student": "S08",
+      "action": "overflow_attempt",
+      "at": 515,
+      "accepted": false,
+      "note": "退选后新同学尝试直接插队报名"
+    }
+  ]
+}

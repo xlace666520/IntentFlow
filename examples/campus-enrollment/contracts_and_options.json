@@ -1,0 +1,133 @@
+{
+  "case_id": "campus-enrollment",
+  "case_version": "campus-contract-1.0",
+  "actors": [
+    {
+      "id": "student-a",
+      "name": "周同学",
+      "role": "student"
+    },
+    {
+      "id": "student-b",
+      "name": "吴同学",
+      "role": "student"
+    },
+    {
+      "id": "student-c",
+      "name": "郑同学",
+      "role": "student"
+    },
+    {
+      "id": "organizer-1",
+      "name": "团委李老师",
+      "role": "organizer"
+    }
+  ],
+  "statuses": {
+    "enrolled": "已正式报名",
+    "waitlisted": "候补排队中",
+    "pending_confirm": "待本人确认递补",
+    "cancelled": "已取消",
+    "declined": "已放弃递补",
+    "not_enrolled": "未报名"
+  },
+  "rounds": {
+    "1": {
+      "title": "建立活动报名与取消核心闭环",
+      "version": "campus-materials-1.0",
+      "business_task": "完成社团活动报名提交、名额上限保护、防重复报名与学生本人取消释放名额的核心闭环。",
+      "engineering_task": "在 round1_enrollment.py 中实现 create_activity、enroll_student、cancel_enrollment，保持容量不为负与本人操作权限。",
+      "focus": [
+        "报名",
+        "容量"
+      ],
+      "allowed": [
+        "round1_enrollment.py",
+        "learner_tests/**"
+      ],
+      "inherited": [
+        "脚手架提供的角色身份定义、基础活动状态结构与本地存储接口"
+      ]
+    },
+    "2": {
+      "title": "根据试用反馈展示本人报名状态与余量",
+      "version": "campus-materials-1.0",
+      "business_task": "根据社团招新试用反馈，让学生本人能够只读查询个人报名状态、录取序号与当前剩余名额，保护他人隐私且不编造未产生的信息。",
+      "engineering_task": "在 readmodel.py 中实现 student_status_view 只读查询与深拷贝返回，严格校验 viewer == target_student 并保持首轮回归。",
+      "focus": [
+        "状态",
+        "余量"
+      ],
+      "allowed": [
+        "readmodel.py",
+        "learner_tests/**"
+      ],
+      "inherited": [
+        "第一轮报名提交、名额上限校验、防重复报名与本人取消释放名额闭环"
+      ]
+    },
+    "3": {
+      "title": "依据报名数据比较并落地满额候补递补方案",
+      "version": "campus-materials-1.1",
+      "business_task": "围绕热门活动满额退选后名额空置与抢报争议，在‘人工确认递补（M）’与‘按登记顺序自动递补（Q）’中做出有据选择并落地候补递补流程。",
+      "engineering_task": "先完成 M/Q 方案预览与应用；在 waitlist.py 与 readmodel.py 中实现 join_waitlist、候补顺位展示及所选方案的递补状态机与专属验收。",
+      "focus": [
+        "候补",
+        "递补"
+      ],
+      "allowed": [
+        "waitlist.py",
+        "readmodel.py",
+        "learner_tests/**"
+      ],
+      "inherited": [
+        "前两轮报名取消闭环、容量上限不变量及学生本人状态只读查询"
+      ]
+    },
+    "4": {
+      "title": "活动容量变更维护、重报历史与旧存档恢复",
+      "version": "campus-materials-1.1",
+      "business_task": "在所选递补方案基础上支持场地变更引起的容量扩缩调整（扩容有序递补、缩容不强踢已录取学生）、退选后重新报名留痕及旧存档安全恢复。",
+      "engineering_task": "在 waitlist.py、readmodel.py、storage.py 中实现 adjust_capacity、重报历史留存、第四轮维护事件处置及缺字段旧数据/损坏文件恢复保护。",
+      "focus": [
+        "容量调整",
+        "恢复"
+      ],
+      "allowed": [
+        "waitlist.py",
+        "readmodel.py",
+        "storage.py",
+        "learner_tests/**"
+      ],
+      "inherited": [
+        "前三轮报名取消、本人只读视图、所选 M/Q 候补递补机制及权限时间边界"
+      ]
+    }
+  },
+  "decision_options_round3": {
+    "M": {
+      "id": "M",
+      "title": "人工确认递补",
+      "goal": "空出名额时先为队首候补锁定预留位，由本人在有效期内确认转正，放弃或严格超时则顺延下一位",
+      "tradeoff": "尊重候补同学当前意愿并防止外部插队；增加预留占座、截止端点与顺延状态检查。",
+      "requirements": [
+        "满额后 join_waitlist 按序排队；名额释放时队首转为 pending_confirm 并占用可用容量",
+        "仅本人可在 at <= offer_deadline 内 confirm_offer 转正，或 decline_offer 放弃并立即顺延",
+        "仅 organizer 可在严格满足 at > offer_deadline 时调用 expire_offers 顺延下一位候补"
+      ],
+      "maintenance": "第四轮扩容按新增席位生成 pending_confirm；缩容不踢出已录取与有效预留同学，退选先消化超额差值。"
+    },
+    "Q": {
+      "id": "Q",
+      "title": "按登记顺序自动递补",
+      "goal": "空出名额时按候补入队先后顺序立即自动转正，并追加不可篡改的递补日志供组织者只读核查",
+      "tradeoff": "零等待填补空位、规则直接；需确保 FIFO 顺序不被重报覆盖且递补日志只读无副作用。",
+      "requirements": [
+        "满额后 join_waitlist 按序排队；名额释放时立即将队首 waitlisted 转为 enrolled",
+        "每次自动递补向 promotion_log 追加 student、at 与 trigger，失败操作零副作用",
+        "organizer_promotion_view 仅允许 organizer 调用并返回深拷贝副本"
+      ],
+      "maintenance": "第四轮扩容按序批量自动递补并区分扩容触发原因；缩容不踢出已录取同学，重入候补按新时点排尾。"
+    }
+  }
+}

@@ -14,10 +14,11 @@ ACTION_LABELS = {
 
 class PropertyCaseAdapter:
     case_id = adapter_id = 'property-management'
+    instance_contract_version = 'property-contract-3'
 
-    def create_case_project(self, service, name, description, ai, agile):
+    def create_case_project(self, service, name, description, ai, agile, resource_binding=None):
         from intentflow_core.property_teaching import create_property
-        return create_property(service, name, description, ai, agile)
+        return create_property(service, name, description, ai, agile, resource_binding)
 
     def contract(self, project, round_no=None):
         from intentflow_core.case_contracts import property_contract
@@ -34,6 +35,30 @@ class PropertyCaseAdapter:
     def compile_decision_contract(self, option_id, round_no):
         from intentflow_core.decision_contracts import compile_contract
         return compile_contract(option_id, round_no)
+
+    def decision_resource_files(self, root, option_id):
+        from intentflow_core.decision_contracts import resources
+        return resources(root, option_id)
+
+    def round_test_source(self, root, round_no):
+        return root/'intentflow_core/teaching_tests'/f'test_round{round_no:02}.py'
+
+    def decision_material(self, service, pid, round_no):
+        from intentflow_core.decisions import load_property_material
+        return load_property_material(service,pid,round_no)
+
+    def prototype_steps(self, round_no, contract):
+        from intentflow_core.prototype_contracts import VERSION, steps
+        return (VERSION,steps(round_no,contract.get('option_id','A'))) if contract['strict'] else ('prototype-1',[])
+
+    def prototype_completed(self, round_no, contract, content):
+        from intentflow_core.prototype_contracts import progress
+        from intentflow_core.prototype_review import covered
+        if not contract['strict']:
+            return covered(content.get('events',[]))
+        version, guide = self.prototype_steps(round_no,contract)
+        return (content.get('scenario_version')==version and content.get('contract_hash','')==contract.get('contract_hash','')
+                and progress(content.get('events',[]),guide)==len(guide))
 
     def prototype_initial_state(self, round_no, contract):
         from intentflow_core.prototype_contracts import initial_state
@@ -68,6 +93,24 @@ class PropertyCaseAdapter:
     def stage_sample(self, round_no, stage, option_id=None):
         from intentflow_core.learning_samples import sample_for
         return sample_for(round_no, stage, option_id or 'A')
+
+    def candidate(self, skill_id, service, pid, sources):
+        from intentflow_core.property_teaching import reference_draft
+        return reference_draft(skill_id,service,pid,sources)
+
+    def prototype_detail(self, result, round_no, contract):
+        from intentflow_core.prototype_contracts import detail
+        return detail(result['ticket'],round_no,contract.get('option_id','A'))
+
+    def prototype_action_schema(self, property_schema, campus_schema):
+        return property_schema
+
+    def event_runner(self, root):
+        return root/'intentflow_core/teaching_event_runner.py'
+
+    def maintenance_test_files(self, root, option_id):
+        from intentflow_core.maintenance_contracts import release_property_files
+        return release_property_files(root,option_id)
 
     def workspace(self, contract):
         from intentflow_core.property_behavior import ACTORS, STATUS

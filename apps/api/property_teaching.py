@@ -2,8 +2,9 @@
 import sys, tempfile, threading
 from pathlib import Path
 from typing import Literal
-from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from fastapi import APIRouter, Depends, Request
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 from sqlalchemy import select, update
 from adapters.execution import snapshot, bounded_run
 from adapters.git import git, commit, repository
@@ -48,7 +49,7 @@ def install_property_case(app, factory, data_root, root):
         line_from: StrictInt=Field(ge=1)
         line_to: StrictInt=Field(ge=1)
     class DecisionPreview(Strict):
-        option_id: Literal['A','B','C']
+        option_id: str=Field(pattern=r'^[A-Z][A-Z0-9]{0,15}$')
         reason: str=Field(min_length=10,max_length=3000)
         evidence_refs: list[DecisionRef]=Field(min_length=1,max_length=20)
         expected_basis: dict
@@ -66,10 +67,15 @@ def install_property_case(app, factory, data_root, root):
     def operation(pid, fn):
         with factory.begin() as session:
             service=Service(session,data_root,root)
-            require_property(service,pid)
+            if not for_case(service.project(pid)):
+                raise ValueError('此项目没有分轮教学案例')
             from intentflow_core.decisions import recover
             recover(service,pid)
             return fn(service,Versioning(session))
+
+    def property_only(pid: str):
+        with factory() as session:
+            require_property(Service(session,data_root,root),pid)
 
     @router.get("")
     def state(pid: str, request: Request):
@@ -113,7 +119,8 @@ def install_property_case(app, factory, data_root, root):
         from intentflow_core.stage_tasks import property_tasks
         result = operation(pid,lambda svc,v:preview(svc,pid,body.option_id,body.reason,
             [r.model_dump() for r in body.evidence_refs],body.expected_basis))
-        return {**result, "display_task": property_tasks(3, body.option_id)["business_task"]}
+        display = result['contract'].get('business_task') or property_tasks(3,body.option_id)['business_task']
+        return {**result, "display_task":display}
 
     @router.post('/decisions/{preview_id}/apply',status_code=201)
     def decision_apply(pid: str,preview_id: str,body: DecisionApply):
@@ -139,12 +146,14 @@ def install_property_case(app, factory, data_root, root):
         def run(svc,v):
             current=draft(svc,pid,body.requirement_run_id)
             n=teaching.round_number(svc.project(pid))
-            strict=for_project(svc.project(pid))["strict"]
-            contract=for_project(svc.project(pid));option=contract.get('option_id','A')
+            project=svc.project(pid)
+            adapter=for_case(project)
+            contract=for_project(project)
+            scenario, guide = adapter.prototype_steps(n,contract)
             item=EngineeringDraft(project_id=pid,baseline_id=v.ensure(pid).baseline_id,kind="PROPERTY_PROTOTYPE",
                 content={"requirement_run_id":current.id,"draft_hash":digest(current.suggestion),"teaching_round":teaching.round_number(svc.project(pid)),
                          "source":"内置需求角色模拟，非学生代码运行", "state":for_case(svc.project(pid)).prototype_initial_state(n, contract),"events":[],"findings":"",
-                         "scenario_version":prototype_contracts.VERSION if strict else "prototype-1", "steps":prototype_contracts.steps(n,option) if strict else [],
+                         "scenario_version":scenario, "steps":guide,
                          "contract_hash":contract.get('contract_hash','')})
             svc.s.add(item); svc.s.flush()
             v.event(pid,"PROPERTY_PROTOTYPE_STARTED",{"session_id":item.id,"draft_hash":item.content["draft_hash"]})
@@ -164,23 +173,29 @@ def install_property_case(app, factory, data_root, root):
         return serialize(item)
 
     @router.post("/prototypes/{sid}/actions")
-    def perform(pid: str,sid: str,body: ActionInput):
+    def perform(pid: str,sid: str,body: dict):
         def run(svc,v):
             n=teaching.round_number(svc.project(pid))
             project = svc.project(pid)
             adapter = for_case(project)
             contract = for_project(project)
+            from intentflow_core.cases.campus_prototype import Action as CampusAction
+            schema = adapter.prototype_action_schema(ActionInput, CampusAction)
+            try:
+                payload = schema.model_validate(body).model_dump()
+            except ValidationError as exc:
+                raise RequestValidationError([{**error,'loc':('body',*error['loc'])} for error in exc.errors()]) from exc
             answer={}
             def transform(previous):
                 if len(previous["events"])>=500:
                     raise ValueError("本次体验操作过多，请重新开始")
-                result=adapter.prototype_action(previous["state"],n,contract,body.model_dump())
+                result=adapter.prototype_action(previous["state"],n,contract,payload)
                 answer.update(accepted=result["accepted"],reason=result["reason"])
                 if result.get('detail') is not None:answer['detail']=result['detail']
-                event={**body.model_dump(),"accepted":result["accepted"],"reason":result["reason"],
-                       "created_ticket_id":result.get("ticket",{}).get("id","") if body.event=="submit" else ""}
-                if result["accepted"] and body.event=="view":
-                    event["detail"]=prototype_contracts.detail(result["ticket"],n,for_project(svc.project(pid)).get('option_id','A'))
+                event={**payload,"accepted":result["accepted"],"reason":result["reason"],
+                       "created_ticket_id":result.get("ticket",{}).get("id","") if payload['event']=="submit" else ""}
+                if result["accepted"] and payload['event']=="view":
+                    event["detail"]=adapter.prototype_detail(result,n,contract)
                     answer["detail"]=event["detail"]
                 return {**previous,"state":result["state"],"events":previous["events"]+[event]}
             return {"session":modify(svc,pid,sid,transform),**answer}
@@ -245,5 +260,5 @@ def install_property_case(app, factory, data_root, root):
     @router.post("/rounds/start-next")
     def next_round(pid: str,body: RoundInput):
         return operation(pid,lambda svc,v:teaching.start_next(svc,pid,body.expected_round))
-    app.include_router(router, prefix="/api/projects/{pid}/property")
+    app.include_router(router, prefix="/api/projects/{pid}/property", dependencies=[Depends(property_only)])
     app.include_router(router, prefix="/api/projects/{pid}/case")

@@ -13,7 +13,7 @@ from intentflow_core.case_contracts import for_project, candidate_errors
 from skill_runtime import load
 
 def install_code_changes(app,factory,data_root,root):
-    router=APIRouter(prefix="/api/projects/{pid}")
+    router=APIRouter()
     class Strict(BaseModel):
         model_config=ConfigDict(extra="forbid")
     class Upgrade(Strict):
@@ -25,17 +25,17 @@ def install_code_changes(app,factory,data_root,root):
         with factory.begin() as session:
             svc=Service(session,data_root,root);svc.project(pid)
             return fn(svc)
-    @router.get('/property/code/files')
+    @router.get('/code/files')
     def code_files(pid:str):
         from intentflow_core.code_changes import files
         return operation(pid,lambda svc:files(svc,pid))
-    @router.get('/property/code/records')
+    @router.get('/code/records')
     def code_records(pid:str):
         def read(svc):
             number=for_project(svc.project(pid))['round']
             return [serialize(d) for d in svc.s.scalars(select(EngineeringDraft).where(EngineeringDraft.project_id==pid,EngineeringDraft.kind.in_(['CODE_PREVIEW','CODE_GENERATION'])).order_by(EngineeringDraft.created_at)) if d.content.get('round')==number]
         return operation(pid,read)
-    @router.post('/property/code/preview',status_code=201)
+    @router.post('/code/preview',status_code=201)
     def code_preview(pid:str,body:CodePreview):
         from intentflow_core.code_changes import preview, CodeGenerationError
         try:return operation(pid,lambda svc:preview(svc,pid,body.mode,body.files))
@@ -45,8 +45,14 @@ def install_code_changes(app,factory,data_root,root):
                 svc.s.add(item);svc.s.flush();return item.id
             identifier=operation(pid,record)
             raise HTTPException(400,detail=str(exc)+' 记录编号：'+identifier) from exc
-    @router.post('/property/code/{did}/apply')
+    @router.post('/code/{did}/apply')
     def code_apply(pid:str,did:str,body:Upgrade):
         from intentflow_core.code_changes import apply
         return operation(pid,lambda svc:apply(svc,pid,did))
-    app.include_router(router)
+    from fastapi import Depends
+    from intentflow_core.property_teaching import require_property
+    def property_only(pid: str):
+        with factory() as session:
+            require_property(Service(session,data_root,root),pid)
+    app.include_router(router,prefix='/api/projects/{pid}/property',dependencies=[Depends(property_only)])
+    app.include_router(router,prefix='/api/projects/{pid}/case')

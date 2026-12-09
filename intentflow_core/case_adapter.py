@@ -5,6 +5,7 @@ from typing import Protocol
 
 from intentflow_core.models import Project
 from intentflow_core.cases.property_adapter import PropertyCaseAdapter
+from intentflow_core.cases.campus_adapter import CampusCaseAdapter
 
 
 class CaseAdapter(Protocol):
@@ -27,7 +28,7 @@ class CaseAdapter(Protocol):
 # A package only names a key; these are fixed software capabilities, not import paths.
 ADAPTER_REGISTRY = MappingProxyType({
     'property-management': PropertyCaseAdapter(),
-    'campus-enrollment': None,
+    'campus-enrollment': CampusCaseAdapter(),
 })
 
 

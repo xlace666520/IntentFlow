@@ -10,6 +10,7 @@ from sqlalchemy import select
 from adapters.execution import bounded_run, snapshot
 from adapters.git import commit, repository
 from intentflow_core import teaching_events as events
+from intentflow_core.case_adapter import ADAPTER_REGISTRY, for_case
 from intentflow_core.case_contracts import for_project
 from intentflow_core.models import EngineeringDraft, serialize
 from intentflow_core.versioning import VersionConflict, Versioning, digest
@@ -74,7 +75,8 @@ def prepare(service, pid, instance_id, fixed, expected, request_id, historical):
             raise VersionConflict('事件处置依据已变化，请重新绑定')
         if registered_commit(service, project) != fixed:
             raise VersionConflict('请选择当前已登记的固定最终提交')
-    definitions, _, _ = events.resources(service.root)
+    adapter = for_case(project)
+    definitions, _, _ = events.resources(service.root, adapter.case_id)
     event = definitions[instance.content['event_id']]
     contract = replay_contract(service, instance, fixed, historical, for_project(project))
     if event['requires_contract_revision'] and not contract.get('maintenance_revision') and not historical:
@@ -91,7 +93,7 @@ def prepare(service, pid, instance_id, fixed, expected, request_id, historical):
              'mode':'historical_diagnostic' if historical else 'current', 'status':'RUNNING', 'fixed_commit':fixed,
              'basis':current, 'contract_hash':contract['contract_hash'], 'input_hash':digest(specification),
              'logical_time':event['logical_time'], 'seed':event['seed'], 'state_digest_version':'norm-state-v1',
-             'specification':specification}
+             'specification':specification, 'case_id':adapter.case_id}
     row = EngineeringDraft(project_id=pid, baseline_id=current['baseline_id'], kind=PENDING, status='RUNNING', content=value)
     service.s.add(row)
     service.s.flush()
@@ -112,7 +114,10 @@ def run(root, data_root, repo, record):
         with TemporaryDirectory(prefix='event-', dir=temp_root) as scratch:
             case = Path(scratch) / 'case'
             snapshot(repo, content['fixed_commit'], case, allowed_destination_root=temp_root)
-            runner = Path(root) / 'intentflow_core/teaching_event_runner.py'
+            adapter = ADAPTER_REGISTRY.get(content.get('case_id','property-management'))
+            if not adapter:
+                raise ValueError('未登记的维护重放适配器')
+            runner = adapter.event_runner(root)
             process = bounded_run([sys.executable,'-B',str(runner),str(case),json.dumps(content['specification'])],
                                   case, Event(), timeout=30, allowed_root=temp_root)
             if process['execution_status'] == 'TIMEOUT':

@@ -50,15 +50,10 @@ def require_reviewed_prototype(service, pid, run, output):
         EngineeringDraft.kind == "PROPERTY_PROTOTYPE")) if d.content.get("requirement_run_id") == run.id
         and d.content.get("draft_hash") == digest(output) and d.content.get("teaching_round") == round_number(service.project(pid))]
     from intentflow_core.case_contracts import for_project
-    from intentflow_core.prototype_contracts import progress, steps, VERSION
-    strict = for_project(service.project(pid))["strict"]
-    def complete(item):
-        if strict:
-            current_contract=for_project(service.project(pid))
-            guide=steps(round_number(service.project(pid)),current_contract.get('option_id','A'))
-            return (item.content.get("scenario_version")==VERSION and
-                item.content.get('contract_hash','')==current_contract.get('contract_hash','') and
-                progress(item.content.get("events",[]),guide)==len(guide))
-        return covered(item.content.get("events",[]))
-    if not any(complete(d) and len(d.content.get("findings", "").strip()) >= 10 for d in matching):
-        raise ValueError("请先保存当前需求草稿，完成同一工单核心角色体验及至少一次拒绝操作，填写发现/修订理由后再确认")
+    from intentflow_core.case_adapter import for_case
+    project = service.project(pid)
+    adapter = for_case(project)
+    contract = for_project(project)
+    if not any(adapter.prototype_completed(round_number(project),contract,d.content)
+               and len(d.content.get("findings", "").strip()) >= 10 for d in matching):
+        raise ValueError("请先保存当前需求草稿，完成本轮核心角色体验及至少一次拒绝操作，填写发现/修订理由后再确认")

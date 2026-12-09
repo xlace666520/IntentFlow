@@ -8,6 +8,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from adapters.git import commit, repository
+from intentflow_core.case_adapter import ADAPTER_REGISTRY, for_case
 from intentflow_core.case_contracts import definition, for_project
 from intentflow_core.decision_release import recover
 from intentflow_core.models import Artifact, EngineeringDraft, EngineeringEvent, TeachingRound, serialize
@@ -19,8 +20,12 @@ EVENT_KIND = 'TEACHING_EVENT'
 
 
 @lru_cache(maxsize=4)
-def resources(root):
-    directory = Path(root) / 'examples/property-management/events'
+def resources(root, case_id='property-management'):
+    adapter = ADAPTER_REGISTRY.get(case_id)
+    if not adapter:
+        raise ValueError('没有登记的维护事件适配器')
+    directory = Path(root)/'examples'/adapter.case_id/'events'
+    options = adapter.decision_options(root)
     manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
     files = {}
     for name, expected in manifest.items():
@@ -33,13 +38,15 @@ def resources(root):
         files[name] = text
     document = json.loads(files['event_definitions.json'])
     contracts = json.loads(files['maintenance_contracts_r4.json'])['contracts']
+    if document.get('case_id') != case_id:
+        raise ValueError('维护事件目录与案例不一致')
     definitions = {}
     chain_keys = set()
     for event in document['events']:
         identity = event['event_id']
         key = (event['option_id'], event['kind'])
         if (identity in definitions or key in chain_keys or event['round'] != 4
-                or event['option_id'] not in ('A', 'B', 'C')
+                or event['option_id'] not in options
                 or event['kind'] not in ('business_change', 'runtime_anomaly')
                 or type(event['logical_time']) is not int or type(event['seed']) is not int
                 or bool(event['maintenance_contract_id']) != event['requires_contract_revision']):
@@ -55,8 +62,8 @@ def resources(root):
                                  'fixture_hash': digest({'fixture_id': event['fixture_id'], 'materials': hashes,
                                                          'logical_time': event['logical_time'], 'seed': event['seed']})}
         chain_keys.add(key)
-    if len(definitions) != 6:
-        raise ValueError('物业维护事件目录应含三种方案各两类事件')
+    if len(definitions) != len(options)*2:
+        raise ValueError('维护事件目录应含每种可选方案的两类事件')
     return definitions, contracts, files
 
 
@@ -68,7 +75,8 @@ def scope(service, pid, *, writable=False):
     if not round_ or (writable and round_.status != 'ACTIVE'):
         raise VersionConflict('第四轮已冻结或尚未开放')
     option = (project.details.get('decision_selection') or {}).get('option_id')
-    if option not in ('A', 'B', 'C'):
+    adapter = for_case(project)
+    if not adapter or option not in adapter.decision_options(service.root):
         raise VersionConflict('请使用已完成第三轮方案选择的第四轮项目')
     return project, option
 
@@ -99,7 +107,7 @@ def list_events(service, pid):
     project, option = scope(service, pid)
     recover(service.s, repository(project.repository), pid)
     current = basis(service, project)
-    definitions, _, _ = resources(service.root)
+    definitions, _, _ = resources(service.root, for_case(project).case_id)
     rows = service.s.scalars(event_rows(service, pid).order_by(EngineeringDraft.created_at, EngineeringDraft.id)).all()
     runs = service.s.scalars(select(EngineeringDraft).where(EngineeringDraft.project_id == pid,
         EngineeringDraft.kind.in_((PENDING,EXECUTION))).order_by(EngineeringDraft.created_at, EngineeringDraft.id))
@@ -134,7 +142,7 @@ def publish_evidence(service, project, event, files):
 def trigger(service, pid, event_id, revision, expected, request_id):
     project, option = scope(service, pid, writable=True)
     recover(service.s, repository(project.repository), pid)
-    definitions, _, files = resources(service.root)
+    definitions, _, files = resources(service.root, for_case(project).case_id)
     event = definitions.get(event_id)
     if not event or event['revision'] != revision or event['option_id'] != option:
         raise VersionConflict('事件定义或方案已变化，请重新读取第四轮事件目录')
@@ -206,7 +214,7 @@ def completion_checks(service, project, head, current=None):
     registered = registered_commit(service, project)
     option = project.details['decision_selection']['option_id']
     current = current or basis(service, project)
-    definitions, _, _ = resources(service.root)
+    definitions, _, _ = resources(service.root, for_case(project).case_id)
     terminals = {row.content['event_id']:row for row in rows if not row.content['successor_id']}
     result = []
     for event in definitions.values():
@@ -266,7 +274,7 @@ def resolve(service, pid, instance_id, execution_id, expected, explanation, requ
     if current != expected or projected(row,current)['status'] not in {'OPEN','IN_PROGRESS'}:
         raise VersionConflict('事件处置依据或状态已变化')
     record = execution.content
-    required = set(resources(service.root)[0][row.content['event_id']]['required_checks'])
+    required = set(resources(service.root, for_case(project).case_id)[0][row.content['event_id']]['required_checks'])
     if (record['status'] != 'SUCCEEDED' or set(record['check_results']) != required or not all(record['check_results'].values())):
         raise ValueError('本次重放仍有未通过的必要检查')
     if (record['basis'] != current or record['fixed_commit'] != registered_commit(service,project)

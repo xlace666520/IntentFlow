@@ -322,9 +322,10 @@ class Service:
             raise ValueError("Unknown skill mode")
         suggestion = {}
         rationale = ""
-        if mode == "manual" and self.project(project_id).details.get("example_kind") == "property-management":
-            from intentflow_core.property_case import reference_draft
-            suggestion = reference_draft(skill_id, self, project_id, sources=inputs['sources'])
+        from intentflow_core.case_adapter import for_case
+        adapter = for_case(self.project(project_id))
+        if mode == "manual" and adapter:
+            suggestion = adapter.candidate(skill_id, self, project_id, inputs['sources'])
             validate(skill["output_schema"], suggestion)
             inputs["draft_source"] = "案例参考草稿，需逐项核对后确认"
         if mode == "llm":

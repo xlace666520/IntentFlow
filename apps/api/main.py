@@ -31,6 +31,8 @@ class NewProject(Strict):
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
     mode: Literal["blank", "git", "case", "property", "benchmark"] = "blank"
+    case_id: str = Field(default="",max_length=80)
+    case_version: str = Field(default="",max_length=80)
     repository: str = ""
     branch: str = ""
     base_commit: str = "HEAD"
@@ -268,6 +270,21 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     def add_project(body: NewProject):
         ai = {"enabled": body.ai_enabled, "provider": body.ai_provider, "model": body.ai_model, "endpoint": body.ai_endpoint,
               "api_key": body.api_key.get_secret_value() if body.api_key else ""}
+        if body.case_id or body.case_version:
+            from intentflow_core.case_adapter import ADAPTER_REGISTRY
+            from intentflow_core.case_packages import CasePackageStore, binding, builtin_binding
+            adapter = ADAPTER_REGISTRY.get(body.case_id)
+            if body.mode != 'case' or not adapter:
+                raise ValueError('请选择已登记的教学案例')
+            def create_bound(svc):
+                builtin = builtin_binding(ROOT,body.case_id)
+                selected = builtin
+                if body.case_version and body.case_version != builtin['case_version']:
+                    package, _ = CasePackageStore(data).find(body.case_id,body.case_version)
+                    selected = binding(package,'imported')
+                return serialize(adapter.create_case_project(svc,body.name,body.description,ai,
+                    {'length_weeks':body.iteration_length_weeks},resource_binding=selected))
+            return operation(create_bound)
         return operation(lambda svc: serialize(svc.create_project(body.name, body.description, body.mode,
             body.repository, branch=body.branch, base_commit=body.base_commit,
             problem_statement=body.problem_statement, raw_materials=body.raw_materials,

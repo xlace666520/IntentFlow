@@ -8,7 +8,7 @@ from adapters.git import git, commit
 from intentflow_core.models import EngineeringDraft
 from intentflow_core.versioning import VersionConflict
 
-NAMES={'tests/test_option_B.py','tests/test_option_C.py','tests/test_round04_events.py'}
+NAMES={'tests/test_option_B.py','tests/test_option_C.py','tests/test_option_M.py','tests/test_option_Q.py','tests/test_round04_events.py'}
 
 def path(root):
     return Path(git(root,'rev-parse','--absolute-git-dir').strip())/'intentflow-decision.json'

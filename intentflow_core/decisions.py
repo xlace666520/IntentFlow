@@ -1,11 +1,12 @@
 """Version-bound decision previews; all resource paths are server registered."""
 from copy import deepcopy
+import hashlib
 from sqlalchemy import select, update
 from adapters.git import repository, git, commit
 from intentflow_core.models import EngineeringDraft, SkillRun, ProjectState
 from intentflow_core.versioning import Versioning, VersionConflict, digest
 from intentflow_core.teaching import assert_active, round_number
-from intentflow_core.decision_contracts import OPTIONS, snapshot
+from intentflow_core.case_adapter import for_case
 
 
 def require_ready(service,pid):
@@ -47,8 +48,8 @@ def apply(service,pid,preview_id,expected,request_id):
     """CAS serializes DB writers before the exclusive resource release."""
     from intentflow_core.decision_release import publish
     from intentflow_core.models import uid
-    from intentflow_core.decision_contracts import resources
     p=project(service,pid)
+    adapter=for_case(p)
     recover(service,pid)
     previous=service.s.scalars(select(EngineeringDraft).where(EngineeringDraft.project_id==pid,
         EngineeringDraft.kind=='DECISION_APPLIED')).all()
@@ -63,7 +64,7 @@ def apply(service,pid,preview_id,expected,request_id):
     value=item.content
     if expected!=value['basis'] or expected!=basis(service,pid):
         raise VersionConflict('方案预览已过期，请重新比较')
-    if snapshot(service.root,value['option_id'])!=value['snapshot']:
+    if decision_snapshot(adapter,service.root,value['option_id'])!=value['snapshot']:
         raise VersionConflict('方案资源版本已变化，请重新预览')
     root=repository(p.repository)
     if git(root,'status','--porcelain').strip() or commit(root,'HEAD')!=p.details['base_commit']:
@@ -88,11 +89,10 @@ def apply(service,pid,preview_id,expected,request_id):
         oldrow=service.s.get(EngineeringDraft,selected['decision_revision_id'])
         if not oldrow:raise VersionConflict('原方案来源缺失，请核对历史')
         before=oldrow.content['resource_hashes']
-    new_files=resources(service.root,value['option_id'])
+    new_files=adapter.decision_resource_files(service.root,value['option_id'])
     released=publish(service.s,root,revision_id,before,new_files,expected['code_commit'])
-    versioning.confirm(pid,expected['baseline_id'],[],f"选择联系安排方案{value['option_id']}",code_commit=released)
-    from intentflow_core.case_contracts import VERSION as CONTRACT_VERSION
-    p.details={**p.details,'contract_version':CONTRACT_VERSION,'decision_workflow':'finite-1','decision_selection':{'option_id':value['option_id'],'decision_revision_id':revision_id,
+    versioning.confirm(pid,expected['baseline_id'],[],f"选择教学方案{value['option_id']}",code_commit=released)
+    p.details={**p.details,'contract_version':adapter.instance_contract_version,'decision_workflow':'finite-1','decision_selection':{'option_id':value['option_id'],'decision_revision_id':revision_id,
         'contract_hash':value['contract_hash']},'decision_contracts':value['snapshot']['contracts'],
         'decision_resources':value['snapshot']['resource_hashes'],'base_commit':released}
     current=Versioning(service.s).ensure(pid)
@@ -119,6 +119,12 @@ def recover(service,pid):
 
 
 def load_material(service,pid,number):
+    adapter=for_case(service.project(pid))
+    if adapter:
+        adapter.decision_material(service,pid,number)
+
+
+def load_property_material(service,pid,number):
     from intentflow_core.decision_contracts import VERSION
     p=service.project(pid);selected=p.details.get('decision_selection',{});option=selected.get('option_id')
     from intentflow_core.models import Artifact
@@ -180,9 +186,10 @@ def validity(service,pid):
 def fork(service,pid,name):
     """Copy the completed second-round evidence and ancestor code, never later work."""
     from intentflow_core.models import Artifact,TeachingRound,uid,serialize
-    from intentflow_core.property_teaching import require_property
     from intentflow_core import teaching
-    source=require_property(service,pid)
+    source=service.project(pid)
+    if not for_case(source):
+        raise ValueError('此项目没有可派生的教学案例')
     recover(service,pid)
     second=service.s.get(TeachingRound,(pid,2))
     if round_number(source)<3 or not second or second.status!='COMPLETED' or not second.snapshot.get('code_commit'):
@@ -211,8 +218,9 @@ def fork(service,pid,name):
 
 
 def project(service,pid):
-    from intentflow_core.property_teaching import require_property
-    p=require_property(service,pid)
+    p=service.project(pid)
+    if not for_case(p):
+        raise ValueError('此项目没有教学案例方案')
     assert_active(service,pid)
     if round_number(p)!=3:
         raise VersionConflict('方案比较只在第三轮开放')
@@ -230,7 +238,8 @@ def options(service,pid):
     current=basis(service,pid)
     from intentflow_core.learning_support import materials
     from intentflow_core.case_materials import reference
-    return {'basis':current,'options':deepcopy(list(OPTIONS.values())),
+    adapter=for_case(service.project(pid))
+    return {'basis':current,'options':deepcopy(list(adapter.decision_options(service.root).values())),
             'materials':[reference(a) for a in materials(service,pid)],
             'selected':service.project(pid).details.get('decision_selection',{})}
 
@@ -238,7 +247,8 @@ def options(service,pid):
 def preview(service,pid,option,reason,refs,expected):
     if expected!=basis(service,pid):
         raise VersionConflict('方案依据已变化，请刷新后重新比较')
-    if option not in OPTIONS or len(reason.strip())<10 or not refs:
+    adapter=for_case(service.project(pid))
+    if option not in adapter.decision_options(service.root) or len(reason.strip())<10 or not refs:
         raise ValueError('请选择已登记方案并说明理由及材料依据')
     from intentflow_core.learning_support import materials
     available={a.id:a for a in materials(service,pid)}
@@ -255,7 +265,7 @@ def preview(service,pid,option,reason,refs,expected):
     p=service.project(pid)
     if git(p.repository,'status','--porcelain').strip():
         raise VersionConflict('案例存在未提交修改，请先保存并核对')
-    spec=snapshot(service.root,option)
+    spec=decision_snapshot(adapter,service.root,option)
     value={'basis':expected,'option_id':option,'reason':reason.strip(),'evidence_refs':checked,
            'snapshot':spec,'contract':spec['contracts']['3'],'contract_hash':spec['hash'],
            'affected':['需求草稿与角色体验','工程范围与实质修改','专属测试与业务运行','第四轮维护'],
@@ -263,3 +273,11 @@ def preview(service,pid,option,reason,refs,expected):
     item=EngineeringDraft(project_id=pid,baseline_id=expected['baseline_id'],kind='DECISION_PREVIEW',content=value)
     service.s.add(item);service.s.flush()
     return {'preview_id':item.id,**deepcopy(value)}
+
+
+def decision_snapshot(adapter, root, option):
+    contracts = {str(number):adapter.compile_decision_contract(option,number) for number in (3,4)}
+    hashes = {name:hashlib.sha256(text.encode()).hexdigest()
+              for name,text in adapter.decision_resource_files(root,option).items()}
+    return {'option_id':option,'contracts':contracts,'resource_hashes':hashes,
+            'hash':digest({'contracts':contracts,'resources':hashes})}

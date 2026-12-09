@@ -17,9 +17,9 @@ def require_property(service, pid):
     return p
 
 
-def create_property(service, name, description="", ai=None, agile=None):
+def create_property(service, name, description="", ai=None, agile=None, resource_binding=None):
     from intentflow_core.case_packages import builtin_binding
-    bound = builtin_binding(service.root, 'property-management')
+    bound = resource_binding or builtin_binding(service.root, 'property-management')
     p = service.create_project(name or "青禾社区物业实践", description or "先完成物业报修核心闭环，再按四轮逐步改进。",
         ai=ai, iteration_count=4, iteration_length_weeks=(agile or {}).get("length_weeks", 2), iteration_goals=PROPERTY_ITERATION_GOALS)
     source = service.root / "examples/property-management"
@@ -131,7 +131,7 @@ def apply_fix(service, pid):
 
 
 def run_replay(service, pid):
-    p = require_property(service, pid); assert_active(service, pid)
+    p = service.project(pid); assert_active(service, pid)
     from intentflow_core.versioning import Versioning
     objects = Versioning(service.s).current_artifacts(pid)
     ver = next((a for a in reversed(objects) if a.kind == "Verification" and a.data.get("status") == "PASS" and a.status == "CONFIRMED"), None)

@@ -48,16 +48,16 @@ REFLECTIONS = {
     'next-change':'哪些事项进入后续计划，哪些事项必须阻止本轮结束？',
 }
 
-def notebook(number, stage, info, question, material_titles):
+def notebook(number, stage, info, question, material_titles, case_sample=None):
     steps=[[text.replace('上一轮','初始脚手架') if number==1 else text for text in part] for part in STAGE_STEPS[stage]]
     focus='、'.join(info['focus'])
     from intentflow_core.learning_samples import sample_for, structured_example
-    sample=sample_for(number,stage,info.get('option_id','A'))
+    sample=case_sample or sample_for(number,stage,info.get('option_id','A'))
     return {'sections':[
         {'id':'attempt','title':'问题一：我的判断','question':question,'steps':steps[0],'placeholder':'按上面的三个小步骤组织答案。'},
         {'id':'evidence','title':'问题二：证据与判断的对应关系','question':f'第{number}轮哪些材料或操作结果支持你的判断？它们分别说明了什么？','steps':steps[1],'placeholder':'材料或操作结果 → 可核对事实 → 支持的判断。'},
         {'id':'reflection','title':'问题三：反思与下一步','question':REFLECTIONS[stage],'steps':steps[2],'placeholder':'未知内容 → 验证方法 → 可能改变判断的结果。'}],
-        'sample':sample,'structured_example':structured_example(number, stage, info.get('option_id','A')),
+        'sample':sample,'structured_example':None if case_sample else structured_example(number, stage, info.get('option_id','A')),
         'sample_notice':f'以下是第{number}轮 · {STAGE_NAMES[stage]}的独立教学样例，不代表验收结果，也不会填入你的答案。具体事实须来自自己的材料与执行。',
         'self_checks':[
             {'id':f'r{number}:{stage}:evidence','label':'每个关键判断能对应具体证据','help':f'对照第{number}轮材料或当前执行记录，标明来源、位置和支持关系。'},

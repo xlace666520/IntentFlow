@@ -26,7 +26,10 @@ def lesson(service,pid,stage,available=None):
         available = materials(service, pid)
     if is_teaching_case(project):
         contract = for_project(project)
-        return guide(contract["round"], stage, available, contract)
+        from intentflow_core.case_adapter import for_case
+        adapter = for_case(project)
+        sample = adapter.stage_sample(contract['round'],stage,contract.get('option_id')) if contract.get('case_id') else None
+        return guide(contract["round"], stage, available, contract, sample)
 
     generic = TASKS["generic_project_guide"]
     prompt = generic["stages"][stage]

@@ -134,7 +134,7 @@ STAGES = ['project-context', 'problem-evidence', 'specification', 'engineering-i
 STAGE_NAMES = ['项目理解', '问题与证据', '需求与原型', '工程设计', '代码变更', '验证与复验', '运行评估', '过程复盘']
 READINGS = {'project-context': [1, 2, 3], 'problem-evidence': [2, 3, 4], 'specification': [3, 4, 6], 'engineering-intent': [5, 6], 'software-change': [5, 6], 'verification': [6], 'runtime-outcome': [7, 6], 'next-change': [8, 7]}
 
-def guide(number, stage, materials, contract=None):
+def guide(number, stage, materials, contract=None, case_sample=None):
     info = contract or definition(number)
     display_task = (info.get('stage_tasks') or property_tasks(number, info.get('option_id'))['stage_tasks'])[stage]
     names = dict(zip(STAGES, STAGE_NAMES))
@@ -152,10 +152,10 @@ def guide(number, stage, materials, contract=None):
     wanted = READINGS[stage]
     selected = [r for r in refs if any(re.search(rf"/{i:02}-", r["origin"]) for i in wanted)]
     if number == 3 and stage in {"problem-evidence","specification"}:
-        selected += [r for r in refs if r["origin"].endswith("orders.json")]
+        selected += [r for r in refs if r["origin"].endswith(("orders.json","registrations.json"))]
     if number>=3:
         selected += [r for r in refs if r['origin'].startswith('case-materials/decisions/') and r not in selected]
     if number == 4:
         selected += [r for r in refs if r['origin'].startswith('events/evidence-docs/') and r not in selected]
     from intentflow_core.learning_prompts import notebook
-    return {"round":number,"stage":stage,"stage_name":names[stage],"question":questions[stage],"task":info["task"],"display_task":display_task,"focus":info["focus"],"contract_hash":info.get("contract_hash"),"inherited":info["inherited"],"materials":selected,"questions":["我的判断与本轮范围","对应材料、执行记录及支持或冲突关系","修正理由、验证方法与剩余限制"],"rubric_version":"property-evidence-2","rubric":["引用有效且说明支持/冲突关系","说明推理与修正理由","区分继承能力和本轮增量","给出可执行的验证及限制"],"notebook":notebook(number,stage,{**info,'task':display_task},questions[stage],[r['title'] for r in selected])}
+    return {"round":number,"stage":stage,"stage_name":names[stage],"question":questions[stage],"task":info["task"],"display_task":display_task,"focus":info["focus"],"contract_hash":info.get("contract_hash"),"inherited":info["inherited"],"materials":selected,"questions":["我的判断与本轮范围","对应材料、执行记录及支持或冲突关系","修正理由、验证方法与剩余限制"],"rubric_version":info.get("case_id","property")+"-evidence-2","rubric":["引用有效且说明支持/冲突关系","说明推理与修正理由","区分继承能力和本轮增量","给出可执行的验证及限制"],"notebook":notebook(number,stage,{**info,'task':display_task},questions[stage],[r['title'] for r in selected],case_sample)}
