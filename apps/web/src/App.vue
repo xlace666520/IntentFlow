@@ -10,6 +10,7 @@ import HomeTeachingFramework from './home/HomeTeachingFramework.vue'
 import CampusCasePanel from './CampusCasePanel.vue'
 import PropertyCasePanel from './PropertyCasePanel.vue'
 import LearningWorkspace from './LearningWorkspace.vue'
+import LearningTimeline from './LearningTimeline.vue'
 import LearningGuide from './LearningGuide.vue'
 import PracticeCaseShowcase from './PracticeCaseShowcase.vue'
 import {stages,areas,stageForArea} from './journey'
@@ -237,6 +238,53 @@ async function selectRound(number:number){
  const pid=projectId.value
  await act(async()=>{const [materials,snapshot]=await Promise.all([api(`/projects/${pid}/${caseRoute.value}/rounds/${number}/materials`),api(`/projects/${pid}/teaching/rounds/${number}`)]);if(projectId.value===pid&&selectedIteration.value===number){previewMaterials.value=materials;previewSnapshot.value=snapshot}})
 }
+
+type TimelineSelection = Parameters<InstanceType<typeof LearningTimeline>['$emit']>
+const traceTab=ref('records')
+const timelineSourceOpen=ref(false)
+const timelineSourceTitle=ref('')
+const timelineSource=ref<unknown>(null)
+const timelineSourceLines=ref('')
+const timelineSourceError=ref('')
+
+async function openTimelineSource(node:TimelineSelection[1], citation?:TimelineSelection[2]){
+ const pid=projectId.value
+ const reference=node.source_locator
+ const materialId=citation?.id||(node.node_kind==='MATERIAL'?reference?.artifact_id||node.source_object_id:'')
+ timelineSourceTitle.value=reference?.title||'来源记录'
+ timelineSource.value=null
+ timelineSourceLines.value=''
+ timelineSourceError.value=''
+ if(node.round_no&&teachingMode.value)await selectRound(node.round_no)
+ if(node.stage&&stages[node.stage]&&(!node.round_no||node.round_no===projectRound.value))await selectStep(node.stage)
+ if(pid!==projectId.value)return
+ timelineSourceOpen.value=true
+ try{
+  if(materialId){
+   const material=await api(`/projects/${pid}/learning/materials/${encodeURIComponent(materialId)}?norm_policy=lf-v1`)
+   if(pid!==projectId.value)return
+   const from=citation?.line_from||1,to=citation?.line_to||material.lines.length
+   timelineSourceTitle.value=material.title
+   timelineSourceLines.value=material.lines.slice(from-1,to).map((line:string,index:number)=>`${from+index}  ${line}`).join('\n')
+  }else if(node.node_kind==='EVENT_REPLAY'||node.node_kind==='MAINTENANCE_CONTRACT'){
+   const state=await api(`/projects/${pid}/teaching/events`)
+   const event=state.instances.find((item:any)=>item.id===reference?.event_id)
+   const execution=state.executions.find((item:any)=>item.id===node.source_object_id)
+   timelineSource.value=execution||event||reference
+  }else if(reference?.artifact_id){
+   const rows=[...artifacts.value,...(previewSnapshot.value?.artifacts||[])]
+   timelineSource.value=rows.find(item=>item.id===reference.artifact_id)?.data||reference
+  }else if(node.node_kind==='CLAIM_SUBMISSION'||node.node_kind==='FEEDBACK'){
+   const submission=reference?.submission_id||node.source_object_id
+   const path=node.node_kind==='FEEDBACK'?`/learning/v2/submissions/${encodeURIComponent(submission)}/feedback`:''
+   timelineSource.value=path?await api(`/projects/${pid}${path}`):reference
+  }else{
+   timelineSource.value={...reference,version:node.version_or_hash,source_id:node.source_object_id}
+  }
+ }catch(cause){
+  timelineSourceError.value=cause instanceof Error?cause.message:'无法读取所选历史来源'
+ }
+}
 const previousStage=computed(()=>workflow.value.steps[stepNumber.value-2])
 const startLabel=computed(()=>stageCompleted.value?'查看已完成成果':currentDraft.value?'继续审阅草稿':actionLabel.value)
 watch([projectId,activeStep,currentArea],()=>{if(projectId.value){writeSession('location',{projectId:projectId.value,step:activeStep.value,area:currentArea.value})}},{flush:'post'})
@@ -443,7 +491,19 @@ onMounted(()=>{
  @save-requirement="saveRequirementDraft" @save-draft="saveReviewDraft" @finish="finish"/>
 <el-dialog v-model="evidenceOpen" :title="'为“'+project?.name+'”添加原始证据'" :close-on-click-modal="false" :before-close="reviewClose"><el-alert v-if="error" :title="error" type="error" :closable="false"/><el-form label-position="top"><el-form-item label="标题"><el-input v-model="evidenceForm.title"/></el-form-item><el-form-item label="类型"><el-select v-model="evidenceForm.type"><el-option v-for="t in evidenceTypes" :key="t.value" :value="t.value" :label="t.label"/></el-select></el-form-item><el-form-item label="内容"><el-input v-model="evidenceForm.content" type="textarea" :rows="8"/></el-form-item></el-form><template #footer><span>未保存内容只在此项目和当前标签页保留。</span><el-button :disabled="busy" @click="evidenceOpen=false">暂存并关闭</el-button><el-button type="primary" :loading="busy" :disabled="busy||!evidenceForm.title.trim()||!evidenceForm.content.trim()" @click="saveEvidence">保存证据</el-button></template></el-dialog>
 <el-dialog v-model="runtimeOpen" title="录入变更后运行证据" :close-on-click-modal="false" :before-close="reviewClose"><el-alert v-if="error" :title="error" type="error" :closable="false"/><el-form label-position="top"><el-form-item label="对应验证"><el-select v-model="runtimeForm.verification_id"><el-option v-for="v in artifacts.filter(x=>x.kind==='Verification')" :key="v.id" :label="v.title" :value="v.id"/></el-select></el-form-item><el-form-item label="标题"><el-input v-model="runtimeForm.title"/></el-form-item><el-form-item label="观察"><el-input v-model="runtimeForm.content" type="textarea"/></el-form-item><NumberEntries v-model="runtimeForm.metrics" label="运行指标（可选）"/></el-form><template #footer><el-button type="primary" :loading="busy" :disabled="busy||!runtimeForm.metrics||!runtimeForm.title.trim()||!runtimeForm.content.trim()||!runtimeForm.verification_id" @click="saveRuntime">保存运行证据</el-button></template></el-dialog>
-<el-drawer v-model="traceOpen" title="项目全过程追溯" size="70%"><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts"/><h2>分析与确认记录</h2><div class="trace-row" v-for="o in artifacts" :key="o.id"><span>{{o.sources.map(id=>artifacts.find(x=>x.id===id)?.title||'已有项目记录').join('、')||'原始输入'}}</span><b>→</b><button>{{labels[o.kind]||'工程记录'}}，{{o.title}}</button></div><h2>规则、代码与测试</h2><div v-for="o in engineeringTrace.objects" :key="o.id" class="trace-row"><span>{{o.title}}</span><b>→</b><span>第 {{o.number}} 次修订</span></div><h2>当前关系</h2><NaturalData :value="engineeringTrace.relations"/><h2>版本与操作记录</h2><p>时间均为北京时间。</p><details v-for="e in engineeringTrace.events" :key="e.id"><summary>{{formatDateTime(e.created_at)}}，{{naturalScalar(e.kind)}}</summary><NaturalData :value="e.details"/></details></el-drawer>
+<el-drawer v-model="traceOpen" title="项目全过程追溯" size="min(1100px,96vw)">
+ <el-tabs v-model="traceTab">
+  <el-tab-pane label="当前项目记录" name="records"><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts"/><h2>分析与确认记录</h2><div class="trace-row" v-for="o in artifacts" :key="o.id"><span>{{o.sources.map(id=>artifacts.find(x=>x.id===id)?.title||'已有项目记录').join('、')||'原始输入'}}</span><b>→</b><button>{{labels[o.kind]||'工程记录'}}，{{o.title}}</button></div><h2>规则、代码与测试</h2><div v-for="o in engineeringTrace.objects" :key="o.id" class="trace-row"><span>{{o.title}}</span><b>→</b><span>第 {{o.number}} 次修订</span></div><h2>当前关系</h2><NaturalData :value="engineeringTrace.relations"/><h2>版本与操作记录</h2><p>时间均为北京时间。</p><details v-for="e in engineeringTrace.events" :key="e.id"><summary>{{formatDateTime(e.created_at)}}，{{naturalScalar(e.kind)}}</summary><NaturalData :value="e.details"/></details></el-tab-pane>
+  <el-tab-pane label="跨轮来源时间线" name="timeline" lazy>
+   <LearningTimeline v-if="traceOpen" :project-id="projectId" @navigate="openTimelineSource"/>
+  </el-tab-pane>
+ </el-tabs>
+</el-drawer>
+<el-dialog v-model="timelineSourceOpen" :title="timelineSourceTitle" width="min(760px,94vw)" append-to-body>
+ <p v-if="timelineSourceError" role="alert">{{timelineSourceError}}</p>
+ <pre v-else-if="timelineSourceLines" style="white-space:pre-wrap;overflow-wrap:anywhere">{{timelineSourceLines}}</pre>
+ <NaturalData v-else-if="timelineSource" :value="timelineSource"/>
+</el-dialog>
 <el-button v-if="projectId&&activeStep==='problem-evidence'" class="floating-evidence" type="primary" @click="openEvidence">添加原始证据</el-button>
 <el-dialog v-model="deletionOpen" title="删除项目" width="min(500px,94vw)" :close-on-click-modal="false" :close-on-press-escape="!deleting" :show-close="!deleting" :before-close="reviewClose">
  <p class="delete-project-name">确定删除项目“<strong>{{deletionTarget?.name}}</strong>”？</p>
