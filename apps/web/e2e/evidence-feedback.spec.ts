@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test'
+import {enterPropertyFixture} from './support/property-fixture'
 
 test('结构化引用校验、模型失败重试及修订对照',async({page,request})=>{
   const name = '证据反馈修订验证'
@@ -9,8 +10,7 @@ test('结构化引用校验、模型失败重试及修订对照',async({page,req
   const base = `/api/projects/${pid}`
   expect((await request.post(base+'/evidence',{data:{title:'现场记录',type:'Interview',
     content:'预约访谈\n学生能够核对本人的预约记录\n没有观察其他用户操作'}})).ok()).toBe(true)
-  await page.goto('/')
-  await page.getByRole('button',{name:`进入项目 ${name}`,exact:true}).click()
+  await enterPropertyFixture(page,{name})
   const coach = page.getByRole('region',{name:'学生学习导航'})
   await coach.getByLabel('我的判断',{exact:true}).fill('学生能够查看本人的预约记录。')
   await coach.getByLabel('我的反思与下一步',{exact:true}).fill('需要进一步核对权限。')
