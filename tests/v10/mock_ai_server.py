@@ -47,3 +47,5 @@ app=create_app("sqlite:///"+(_tmp/"db.sqlite").as_posix(),_tmp/"data",httpx.Clie
 
 from tests.v35.event_browser_fixture import install
 install(app, _tmp / "data")
+from tests.v40.independent_browser_fixture import install as install_independent_fixture
+install_independent_fixture(app, _tmp / "data")

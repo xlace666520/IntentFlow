@@ -270,6 +270,7 @@ defineExpose({showMaterial, finalize, reload})
   <TeachingCasePanel ref="panel" :label="workspace?.accessible_name || '校园分轮实践'" :stage="stage" :round="round"
     :busy="busy" :closed="closed" :materials="materials"
     :completion="state?.round_state.completion || {checks: []}" :frozen-summary="roundItem?.summary"
+    :project-id="projectId" :fully-frozen="state?.round_state.rounds.length===4&&state.round_state.rounds.every(item=>item.status==='COMPLETED')"
     @close="closeRound" @next="nextRound">
     <template #intro>
       <el-alert v-if="error" :title="error" type="error" :closable="false"/>
