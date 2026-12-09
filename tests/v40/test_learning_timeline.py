@@ -52,6 +52,22 @@ def nodes(client, **filters):
     return response.json()
 
 
+def test_source_reader_uses_project_scope_and_keeps_only_unlocked_materials(timeline):
+    client, factory = timeline
+    with factory.begin() as session:
+        session.add(TeachingRound(project_id='p',number=1,status='COMPLETED'))
+        session.add(TeachingRound(project_id='p',number=2,status='LOCKED'))
+        session.add(Project(id='another',name='其他项目'))
+        session.flush()
+        for key, pid, number in [('old','p',1),('future','p',2),('other','another',1)]:
+            session.add(Artifact(id=key,project_id=pid,kind='Evidence',title=key,
+                                 data={'teaching_round':number,'content':'原文第一行\r\n原文第二行'}))
+    read = '/api/projects/p/timeline/materials/'
+    assert client.get(read+'old').json()['lines']==['原文第一行','原文第二行']
+    assert client.get(read+'future').status_code==404
+    assert client.get(read+'other').status_code==404
+
+
 def test_timeline_links_material_claim_decision_spec_commit_test_event_and_freeze(timeline):
     client, factory = timeline
     with factory.begin() as session:

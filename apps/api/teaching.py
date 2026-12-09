@@ -1,5 +1,5 @@
 """Read-only material access for unlocked teaching rounds."""
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from intentflow_core.service import Service
 from intentflow_core import learning_timeline, teaching
 from sqlalchemy import select
@@ -44,3 +44,18 @@ def install_teaching(app,factory,data_root,root):
         with factory() as session:
             return learning_timeline.page(Service(session, data_root, root), pid, round_no=round_no,
                                           node_kind=node_kind, validity_state=validity_state, cursor=cursor, limit=limit)
+
+    @app.get('/api/projects/{pid}/timeline/materials/{material_id}')
+    def timeline_material(pid: str, material_id: str):
+        from intentflow_core.evidence_protocol import normalized_lines
+        with factory() as session:
+            project = Service(session,data_root,root).project(pid)
+            item = session.get(Artifact,material_id)
+            if not item or item.project_id!=pid or item.kind!='Evidence':
+                raise HTTPException(404,'本项目没有这份原始材料')
+            if teaching.is_teaching_case(project):
+                number = item.data.get('teaching_round')
+                released = session.get(TeachingRound,(pid,number)) if type(number) is int else None
+                if not released or released.status=='LOCKED':
+                    raise HTTPException(404,'原材料所在教学轮次尚未开放或未登记')
+            return {'title':item.title,'lines':normalized_lines(str(item.data.get('content','')))[1]}

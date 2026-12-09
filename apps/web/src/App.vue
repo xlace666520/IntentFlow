@@ -261,7 +261,7 @@ async function openTimelineSource(node:TimelineSelection[1], citation?:TimelineS
  timelineSourceOpen.value=true
  try{
   if(materialId){
-   const material=await api(`/projects/${pid}/learning/materials/${encodeURIComponent(materialId)}?norm_policy=lf-v1`)
+   const material=await api(`/projects/${pid}/timeline/materials/${encodeURIComponent(materialId)}`)
    if(pid!==projectId.value)return
    const from=citation?.line_from||1,to=citation?.line_to||material.lines.length
    timelineSourceTitle.value=material.title
