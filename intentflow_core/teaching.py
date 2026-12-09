@@ -169,8 +169,9 @@ def start_next(service, pid, expected_round):
     if claimed.rowcount != 1:
         raise VersionConflict("下一轮已被其他操作开启，请刷新")
     # Freeze inherited code, release only this round's new test contract.
-    from intentflow_core.case_adapter import for_case
-    staged = for_case(project).round_test_source(service.root,number+1)
+    from intentflow_core.case_adapter import ADAPTER_REGISTRY, for_case
+    adapter = for_case(project) or ADAPTER_REGISTRY['property-management']
+    staged = adapter.round_test_source(service.root,number+1)
     target = root / "tests" / staged.name
     if target.exists():
         raise ValueError("下一轮测试文件已经存在，请检查仓库来源")
