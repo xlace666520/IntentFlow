@@ -20,6 +20,13 @@ TOPIC_DATA = json.loads((Path(__file__).parent / 'data/evidence/topics.json').re
 TOPICS = {topic['topic_id']: topic for topic in TOPIC_DATA['topics']}
 
 
+def topic_registry(project):
+    if project.details.get('case_id') == 'campus-enrollment':
+        from intentflow_core.cases.campus_feedback import SCHEMA, topic_data
+        return SCHEMA,topic_data()
+    return TOPIC_DATA['topic_schema_version'], TOPICS if project.details.get('example_kind')==TOPIC_DATA['case_id'] else {}
+
+
 def normalized_lines(content):
     normalized = content.replace('\r\n', '\n').replace('\r', '\n')
     return normalized, normalized.split('\n')
@@ -31,7 +38,7 @@ def submission_basis(service, pid):
     teaching = is_teaching_case(project)
     contract = for_project(project) if teaching else {}
     selection = project.details.get('decision_selection') or {}
-    contract_hash = (contract.get('contract_hash') or digest(definition(contract['round']))) if teaching else None
+    contract_hash = (contract.get('contract_hash') or digest(contract if contract.get('case_id') else definition(contract['round']))) if teaching else None
     return {
         'project_id': pid, 'round_no': learning_round(project), 'baseline_id': state.baseline_id,
         'generation': state.generation, 'case_version': project.details.get('scenario_version'),
@@ -101,11 +108,11 @@ def claim_citations(claims, citations, project, basis):
             if claim['conditions'] or claim['topic_schema_version']:
                 raise ValueError('未选择主题时请留空主题条件和版本')
             continue
-        topic = TOPICS.get(claim['topic_id'])
-        if claim['topic_schema_version'] != TOPIC_DATA['topic_schema_version']:
+        schema, topics = topic_registry(project)
+        topic = topics.get(claim['topic_id'])
+        if claim['topic_schema_version'] != schema:
             raise ValueError('判断主题版本已变化，请重新选择主题')
-        if (not topic or project.details.get('example_kind') != TOPIC_DATA['case_id']
-                or basis['round_no'] not in topic['applicable_rounds']):
+        if not topic or basis['round_no'] not in topic['applicable_rounds']:
             if claim['conditions']:
                 raise ValueError('主题条件不适用于当前案例和轮次')
             continue

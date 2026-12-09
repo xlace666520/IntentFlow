@@ -139,7 +139,7 @@ def install_evidence_protocol(app, factory, data_root, root, provider_client=Non
             active = learning_round(project)
             if round_no is not None and round_no > active:
                 raise ValueError('教学轮次尚未开放')
-            return {'topic_schema_version': evidence_protocol.TOPIC_DATA['topic_schema_version'],
+            return {'topic_schema_version': evidence_protocol.topic_registry(project)[0],
                     'topics': evidence_feedback.visible_topics(service, project, round_no or active)}
 
     @router.get('/comparisons')

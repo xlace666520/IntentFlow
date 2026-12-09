@@ -123,6 +123,9 @@ def evaluate_claim(claim, citations, root, applicable=True):
 
 
 def visible_topics(service, project, round_no):
+    if project.details.get('case_id') == 'campus-enrollment':
+        from intentflow_core.cases.campus_feedback import topic_data
+        return [topic for topic in topic_data().values() if round_no in topic['applicable_rounds']]
     if project.details.get('example_kind') != TOPIC_DATA['case_id']:
         return []
     materials = trusted_materials(service.root)
@@ -155,13 +158,19 @@ def add_attempt(service, submission, attempt_no, request_id=None, previous=None)
     round_ = service.s.get(TeachingRound, (pid, teaching_round)) if is_teaching_case(project) else None
     allowed = {topic['topic_id'] for topic in visible_topics(service, project, teaching_round)}
     enabled = bool(project.details.get('ai', {}).get('enabled'))
-    items = (previous['items'] if previous else [evaluate_claim(claim, data['citations'], service.root,
-                                                               claim['topic_id'] in allowed)
-                                                for claim in data['claims']])
+    rubric, ruleset = RUBRIC_VERSION,RULESET_HASH
+    campus = project.details.get('case_id') == 'campus-enrollment'
+    if campus:
+        from intentflow_core.cases import campus_feedback
+        rubric, ruleset = campus_feedback.RUBRIC,campus_feedback.RULE_HASH
+    items = previous['items'] if previous else [
+        campus_feedback.evaluate(service.root,claim,data['citations']) if campus and claim['topic_id'] in allowed
+        else evaluate_claim(claim,data['citations'],service.root,claim['topic_id'] in allowed)
+        for claim in data['claims']]
     entry = EngineeringDraft(project_id=pid, baseline_id=submission['baseline_id'], kind=FEEDBACK_KIND,
         status='CONFIRMED', content={'submission_id': submission['id'], 'attempt_no': attempt_no,
-            'request_id': request_id, 'rubric_version': previous['rubric_version'] if previous else RUBRIC_VERSION,
-            'ruleset_hash': previous['ruleset_hash'] if previous else RULESET_HASH,
+            'request_id': request_id, 'rubric_version': previous['rubric_version'] if previous else rubric,
+            'ruleset_hash': previous['ruleset_hash'] if previous else ruleset,
             'is_post_freeze_supplement': bool(round_ and round_.status == 'COMPLETED'),
             'status': 'PENDING_MODEL' if enabled else 'COMPLETED', 'items': items,
             'provider_advice': {'enabled': enabled, 'provider_status': 'PENDING' if enabled else 'DISABLED',
