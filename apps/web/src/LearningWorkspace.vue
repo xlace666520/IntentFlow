@@ -5,14 +5,14 @@ import {stages} from './journey'
 import EvidenceSubmissionEditor from './EvidenceSubmissionEditor.vue'
 import {readSession,removeSession,writeSession} from './session'
 import './student.css'
-const props=defineProps<{projectId:string;stage:string;round:number;closed:boolean;contractHash?:string;isProperty?:boolean;example?:boolean;repository?:string;formalCompleted?:boolean;busy?:boolean;materialsKey?:string}>()
+const props=defineProps<{projectId:string;stage:string;round:number;closed:boolean;contractHash?:string;teachingMode?:boolean;example?:boolean;repository?:string;formalCompleted?:boolean;busy?:boolean;materialsKey?:string}>()
 const emit=defineEmits<{(e:'material',id:string):void;(e:'action',action:string):void;(e:'changed'):void;(e:'navigate',stage:string):void}>()
 const panel=ref<HTMLElement>(),guide=ref<any>(null),history=ref<any[]>([]),revision=ref(0),busy=ref(false),error=ref(''),message=ref(''),sampleOpen=ref(false)
 const note=ref<Record<string,any>>({attempt:'',evidence:'',reflection:'',checked:[] as string[]})
 const compatibility=ref<Record<string,any>>({})
 const repositoryInput=ref(''),linking=ref(false),loading=ref(true),hints=ref<string[]>([])
 const materialOpen=ref(false),materialText=ref(''),materialTitle=ref(''),materialError=ref('')
-const draftKey=props.isProperty?`student:${props.projectId}:${props.round}:${props.stage}`:`student:${props.projectId}:${props.stage}`
+const draftKey=props.teachingMode?`student:${props.projectId}:${props.round}:${props.stage}`:`student:${props.projectId}:${props.stage}`
 const actionNames:Record<string,string>={
  'project-context':'打开项目理解表单','problem-evidence':'打开问题分析表单',specification:'打开需求填写表单',
  'engineering-intent':'打开设计填写表单','software-change':'定位代码变更操作',verification:'定位测试与复验操作',
@@ -22,7 +22,7 @@ const localLesson=computed(()=>studentLessons[props.stage])
 const nextStage=computed(()=>Object.keys(stages)[Object.keys(stages).indexOf(props.stage)+1])
 const legacyAttempts=computed(()=>compatibility.value.attempts?.length?compatibility.value.attempts:compatibility.value.assessment?[compatibility.value.assessment]:[])
 const currentChecks=computed(()=>note.value.checked.filter((id:string)=>guide.value?.notebook.self_checks.some((item:{id:string})=>item.id===id)))
-const legacyChecks=computed(()=>props.isProperty?[]:note.value.checked.flatMap((id:string)=>{
+const legacyChecks=computed(()=>props.teachingMode?[]:note.value.checked.flatMap((id:string)=>{
  if(currentChecks.value.includes(id))return []
  const index=Number(id.startsWith(`${props.stage}:`)?id.slice(props.stage.length+1):0)-1
  return [localLesson.value?.checks[index]??id]
@@ -36,7 +36,7 @@ const normalizedCitations=(items:any[])=>items.map(({id,version,line_from,line_t
 const edited=computed(()=>{const last=history.value.at(-1)?.content;if(!last)return false;return ['attempt','evidence','reflection'].some(k=>note.value[k]!==last.answers[k])||JSON.stringify(currentChecks.value)!==JSON.stringify(last.answers.checked||[])||JSON.stringify(citations.value)!==JSON.stringify(normalizedCitations(last.citations))})
 async function request(path:string,method='GET',body?:any){const r=await fetch(`/api/projects/${props.projectId}${path}`,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const value=await r.json();if(!r.ok)throw Error(typeof value.detail==='string'?value.detail:'学习记录操作失败');return value}
 async function openMaterial(id:string, canonicalLines=false){
- if(props.isProperty&&!canonicalLines){emit('material',id);return}
+ if(props.teachingMode&&!canonicalLines){emit('material',id);return}
  materialText.value='';materialError.value='';materialTitle.value='原始证据';materialOpen.value=true
  try {
   const material=await request(`/learning/materials/${encodeURIComponent(id)}${canonicalLines?'?norm_policy=lf-v1':''}`)
@@ -92,7 +92,7 @@ watch([note,citations],()=>{
  hints.value=[]
 },{deep:true})
 async function saveDraft(){const result=await request(`/learning/${props.stage}`,'PUT',{revision:revision.value,content:{...compatibility.value,...note.value,citations:citations.value}});revision.value=result.revision;removeSession(draftKey)}
-async function save(){busy.value=true;error.value='';try{await saveDraft();message.value=props.isProperty?'本阶段学习记录已保存。':'学习记录已保存到此项目，重新打开仍可继续。'}catch(e:any){error.value=e.message}finally{busy.value=false}}
+async function save(){busy.value=true;error.value='';try{await saveDraft();message.value=props.teachingMode?'本阶段学习记录已保存。':'学习记录已保存到此项目，重新打开仍可继续。'}catch(e:any){error.value=e.message}finally{busy.value=false}}
 async function link(){
  if(!repositoryInput.value.trim()||linking.value)return
  linking.value=true;error.value=''
@@ -108,8 +108,8 @@ async function submit(){busy.value=true;error.value='';try{await saveDraft();con
 async function readHistory(){historyError.value='';try{pastHistory.value=await request(`/learning/submissions/${props.stage}?round=${historyRound.value}`)}catch(e:any){historyError.value=e.message}}
 </script>
 <template>
- <section ref="panel" class="property-card teaching-learning student-coach" :aria-label="isProperty?'本轮学习引导与评分':'学生学习导航'">
-  <template v-if="!isProperty">
+ <section ref="panel" class="property-card teaching-learning student-coach" :aria-label="teachingMode?'本轮学习引导与评分':'学生学习导航'">
+  <template v-if="!teachingMode">
    <div class="student-heading"><div><span class="student-kicker">{{example?'示例带练':'自建项目学习支架'}}</span><h2>{{guide?.question}}</h2></div></div>
    <details class="course-start" :open="stage==='project-context'&&!revision"><summary>开始前：学习目标与准备</summary><p>第一轮只做一条业务流程。没有代码时可以先完成前四阶段，进入实现前准备可运行的仓库。</p></details>
    <ol v-if="localLesson" class="student-steps"><li v-for="(step,index) in (example?localLesson.steps:localLesson.ownSteps)" :key="step"><span>{{index+1}}</span><div>{{step}}</div></li></ol>
@@ -120,22 +120,22 @@ async function readHistory(){historyError.value='';try{pastHistory.value=await r
    <p class="student-status">{{formalCompleted?'本阶段已有工程记录，请继续核对操作结果与学习自查。':'本阶段尚无对应工程记录。'}}</p>
    <details v-if="!example&&!repository&&['project-context','engineering-intent','software-change'].includes(stage)" class="student-support"><summary>没有代码仓库，怎样继续？</summary><p>先提交可运行的初始代码，再连接本地版本库。</p><label>本地版本库路径<input v-model="repositoryInput" aria-label="本地版本库路径" placeholder="例如：项目所在文件夹" :disabled="linking"/></label><el-button :loading="linking" :disabled="!repositoryInput.trim()" @click="link">连接我的版本库</el-button></details>
   </template>
-  <template v-if="guide?.notebook"><h3 v-if="isProperty">{{guide.question}}</h3><p><b>本轮任务：</b>{{guide.display_task}}</p><p v-if="guide.inherited.length"><b>继承能力：</b>{{guide.inherited.join('；')}}</p>
+  <template v-if="guide?.notebook"><h3 v-if="teachingMode">{{guide.question}}</h3><p><b>本轮任务：</b>{{guide.display_task}}</p><p v-if="guide.inherited.length"><b>继承能力：</b>{{guide.inherited.join('；')}}</p>
    <details v-if="guide.materials.length" class="reading-guide" open><summary>先阅读这些材料</summary><ol><li v-for="m in guide.materials" :key="m.id"><button class="material-link" @click="openMaterial(m.id)">{{m.title}}</button><small> · {{m.version}}</small></li></ol></details>
-   <details class="student-notebook learning-answer" :open="isProperty?!closed:!revision"><summary>{{isProperty||example?'主观题作答与批改':'学习记录'}}</summary>
+   <details class="student-notebook learning-answer" :open="teachingMode?!closed:!revision"><summary>{{teachingMode||example?'主观题作答与批改':'学习记录'}}</summary>
     <fieldset :disabled="closed||busy||loading" class="learning-questions"><legend>建议先独立作答；需要参考时可查看内置样例</legend>
      <div class="sample-toolbar"><span>样例只用于参考回答结构，不会填入或覆盖你的答案。</span><el-button plain @click="sampleOpen=true">查看示例</el-button></div>
      <div v-for="q in guide.notebook.sections" :key="q.id" class="learning-question">
       <label :for="`answer-${projectId}-${stage}-${q.id}`"><b>{{q.title}}</b><span class="question-copy">{{q.question}}</span><span class="answer-guide"><b>建议按顺序回答</b><span v-for="(step,i) in q.steps" :key="step">{{Number(i)+1}}. {{step}}</span></span></label>
       <textarea :id="`answer-${projectId}-${stage}-${q.id}`" v-model="note[q.id]" data-answer :aria-label="titles[q.id]" rows="4" maxlength="10000" :placeholder="q.placeholder" @input="grow"/>
-      <template v-if="q.id==='evidence'"><details class="citation-details"><summary>添加证据定位（材料、行号与支持关系）</summary><label>引用材料<select v-model="materialId"><option v-for="m in guide.materials" :key="m.id" :value="m.id">{{m.title}}</option></select></label><details v-if="selected"><summary>查看引用材料片段</summary><pre>{{selected.excerpt}}</pre><el-button v-if="!isProperty" @click="openMaterial(selected.id)">查看全文及行号</el-button></details><div class="citation-range"><label>起始行<input type="number" min="1" v-model.number="lineFrom"/></label><label>结束行<input type="number" min="1" v-model.number="lineTo"/></label><label>与判断的关系<select v-model="relation"><option value="SUPPORTS">支持</option><option value="CONFLICTS">冲突</option><option value="LIMITS">限制</option></select></label></div><label>引用理由<input v-model="reason" placeholder="说明该条证据怎样支持、冲突或限制判断（至少10字）"/></label><el-button :disabled="!materialId||reason.trim().length<10" @click="cite">添加证据引用</el-button></details><ul class="citation-list"><li v-for="(c,i) in citations" :key="i">{{guide.materials.find((m:any)=>m.id===c.id)?.title||'原材料当前不可用'}} · 第{{c.line_from}}—{{c.line_to}}行 · {{c.reason}} <button v-if="!closed" @click="citations.splice(Number(i),1)">移除</button></li></ul></template>
+      <template v-if="q.id==='evidence'"><details class="citation-details"><summary>添加证据定位（材料、行号与支持关系）</summary><label>引用材料<select v-model="materialId"><option v-for="m in guide.materials" :key="m.id" :value="m.id">{{m.title}}</option></select></label><details v-if="selected"><summary>查看引用材料片段</summary><pre>{{selected.excerpt}}</pre><el-button v-if="!teachingMode" @click="openMaterial(selected.id)">查看全文及行号</el-button></details><div class="citation-range"><label>起始行<input type="number" min="1" v-model.number="lineFrom"/></label><label>结束行<input type="number" min="1" v-model.number="lineTo"/></label><label>与判断的关系<select v-model="relation"><option value="SUPPORTS">支持</option><option value="CONFLICTS">冲突</option><option value="LIMITS">限制</option></select></label></div><label>引用理由<input v-model="reason" placeholder="说明该条证据怎样支持、冲突或限制判断（至少10字）"/></label><el-button :disabled="!materialId||reason.trim().length<10" @click="cite">添加证据引用</el-button></details><ul class="citation-list"><li v-for="(c,i) in citations" :key="i">{{guide.materials.find((m:any)=>m.id===c.id)?.title||'原材料当前不可用'}} · 第{{c.line_from}}—{{c.line_to}}行 · {{c.reason}} <button v-if="!closed" @click="citations.splice(Number(i),1)">移除</button></li></ul></template>
      </div>
      <div class="student-selfcheck"><b>学习自查（请用自己的成果逐项说明）</b><div v-for="check in guide.notebook.self_checks" :key="check.id" class="selfcheck-row"><label><input v-model="note.checked" type="checkbox" :value="check.id"/><span>{{check.label}}</span></label><details class="check-help"><summary :aria-label="`查看${check.label}的说明`">?</summary><span>{{check.help}}</span></details></div></div>
     </fieldset>
-    <details v-if="!isProperty&&!example&&localLesson" class="student-hint"><summary>查看写法对比</summary><div class="student-examples"><div><b>不充分</b><p>{{localLesson.bad}}</p></div><div><b>更具体</b><p>{{localLesson.good}}</p></div></div></details>
+    <details v-if="!teachingMode&&!example&&localLesson" class="student-hint"><summary>查看写法对比</summary><div class="student-examples"><div><b>不充分</b><p>{{localLesson.bad}}</p></div><div><b>更具体</b><p>{{localLesson.good}}</p></div></div></details>
     <div class="student-actions learning-actions">
-     <el-button v-if="!isProperty&&!example" :disabled="loading||busy" @click="hints=reflectionFeedback(note.attempt,note.evidence,note.reflection)">检查我的记录</el-button>
-     <el-button type="primary" :disabled="closed||busy||loading||!note.attempt.trim()||!note.reflection.trim()" @click="submit">{{isProperty||example?'提交案例批改':'提交学习反馈'}}</el-button>
+     <el-button v-if="!teachingMode&&!example" :disabled="loading||busy" @click="hints=reflectionFeedback(note.attempt,note.evidence,note.reflection)">检查我的记录</el-button>
+     <el-button type="primary" :disabled="closed||busy||loading||!note.attempt.trim()||!note.reflection.trim()" @click="submit">{{teachingMode||example?'提交案例批改':'提交学习反馈'}}</el-button>
      <el-button :disabled="closed||busy||loading" @click="save">保存本阶段学习记录</el-button>
     </div>
     <ul v-if="hints.length" class="student-feedback" role="status"><li v-for="item in hints" :key="item">{{item}}</li></ul>
@@ -158,7 +158,7 @@ async function readHistory(){historyError.value='';try{pastHistory.value=await r
      <ul v-if="entry.referencePoints?.length"><li v-for="point in entry.referencePoints" :key="point">{{point}}</li></ul>
     </details>
    </details>
-   <div v-if="!isProperty" class="student-next">
+   <div v-if="!teachingMode" class="student-next">
     <el-button v-if="nextStage" :disabled="props.busy" @click="emit('navigate',nextStage)">预习下一阶段：{{stages[nextStage]}}</el-button>
     <el-button v-else :disabled="props.busy" @click="emit('navigate','problem-evidence')">带着新问题开始下一轮</el-button>
    </div>

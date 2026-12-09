@@ -7,6 +7,7 @@ import {decodeField,needsValue,editableFields,restoreFields,supplementFields,und
 import EngineeringWorkspace from './EngineeringWorkspace.vue'
 import HomeLanding from './home/HomeLanding.vue'
 import HomeTeachingFramework from './home/HomeTeachingFramework.vue'
+import CampusCasePanel from './CampusCasePanel.vue'
 import PropertyCasePanel from './PropertyCasePanel.vue'
 import LearningWorkspace from './LearningWorkspace.vue'
 import LearningGuide from './LearningGuide.vue'
@@ -28,6 +29,8 @@ function browserStorage(){try{return window.localStorage}catch{return null}}
 function toggleSidebar(){sidebarCollapsed.value=!sidebarCollapsed.value;writeSidebarCollapsed(browserStorage(),sidebarCollapsed.value)}
 async function expandSidebar(focusProject=false){sidebarCollapsed.value=false;writeSidebarCollapsed(browserStorage(),false);if(focusProject){await nextTick();projectSelect.value?.focus?.()}}
 const propertyPanel=ref<InstanceType<typeof PropertyCasePanel>|null>(null)
+const campusPanel=ref<InstanceType<typeof CampusCasePanel>|null>(null)
+const teachingPanel=computed(()=>propertyPanel.value||campusPanel.value)
 const currentArea=ref('rules'),engineeringTrace=ref<any>({objects:[],relations:[],history:[],events:[]})
 const hasEngineering=computed(()=>engineeringTrace.value.objects.length>0)
 const activeAreas=computed(()=>areas[activeStep.value]||[])
@@ -55,7 +58,7 @@ const skills=ref<any[]>([]),runs=ref<any[]>([]),suggestions=ref<any[]>([]),busy=
 const activeStep=ref('project-context'),selectedIteration=ref(1),creating=ref(false),evidenceOpen=ref(false),runtimeOpen=ref(false),reviewOpen=ref(false),traceOpen=ref(false)
 const guideOpen=ref(false)
 const deletionOpen=ref(false),deleting=ref(false),deletionError=ref(''),deletionTarget=ref<{id:string;name:string}|null>(null)
-watch(projectId,()=>{selectedIteration.value=1})
+watch(projectId,()=>{selectedIteration.value=1;previewMaterials.value=[];previewSnapshot.value=null})
 const run=ref<any>(null),skill=ref<any>(null),fields=ref<Record<string,string>>({}),checks=ref<boolean[]>([])
 const referenceFilled=ref<string[]>([])
 const referenceValues=ref<Record<string,string>>({})
@@ -78,25 +81,28 @@ const walkthroughInputs=computed(()=>{
 })
 const candidate=computed(()=>suggestions.value.find(s=>s.skill_run_id===run.value?.id))
 const isProperty=computed(()=>project.value?.details?.example_kind==='property-management')
+const isCampus=computed(()=>project.value?.details?.case_id==='campus-enrollment')
+const teachingMode=computed(()=>isProperty.value||isCampus.value||project.value?.details?.teaching_mode===true)
+const caseRoute=computed(()=>isProperty.value?'property':'case')
 const exampleProject=computed(()=>[...projects.value].reverse().find(p=>p.details?.example_kind==='property-management'))
 const isExample=computed(()=>project.value?.details?.dataset_name==='intentflow-examples'&&project.value?.details?.instance_id==='campus-activity-001')
 const agilePlan=computed(()=>project.value?.details?.agile)
 const plannedIterations=computed(()=>agilePlan.value?.iterations||requiredIterations.map(item=>({...item,length_weeks:2})))
 const projectRound=computed(()=>agilePlan.value?.current_iteration||1)
 const learningMaterialsKey=computed(()=>artifacts.value.filter(item=>item.kind==='Evidence').map(item=>item.id).join(','))
-watch(()=>project.value?.details?.teaching_round,(number,old)=>{if(number)selectedIteration.value=number;if(number&&old!==undefined&&number!==old){previewMaterials.value=[];activeStep.value='project-context';evidenceForm.value={title:'',type:'User Feedback',content:''};runtimeForm.value={title:'',verification_id:'',content:'',metrics:'{}'};void loadInput()}},{flush:'post'})
+watch(()=>project.value?.details?.teaching_round,(number,old)=>{if(number)selectedIteration.value=number;if(number&&old!==undefined&&number!==old){previewMaterials.value=[];previewSnapshot.value=null;activeStep.value='project-context';evidenceForm.value={title:'',type:'User Feedback',content:''};runtimeForm.value={title:'',verification_id:'',content:'',metrics:'{}'};void loadInput()}},{flush:'post'})
 const selectedIterationPlan=computed(()=>plannedIterations.value.find((item:any)=>item.number===selectedIteration.value)||plannedIterations.value[0])
 const previewMaterials=ref<any[]>([]),previewSnapshot=ref<any>(null)
-const selectedReading=computed(()=>isProperty.value?{focus:[selectedIterationPlan.value?.goal||''],propertyFiles:[]}:iterationReading[selectedIteration.value]||{focus:['根据上一轮的反馈和证据，确定可验证的改进目标。'],propertyFiles:[]})
+const selectedReading=computed(()=>teachingMode.value?{focus:[selectedIterationPlan.value?.goal||''],propertyFiles:[]}:iterationReading[selectedIteration.value]||{focus:['根据上一轮的反馈和证据，确定可验证的改进目标。'],propertyFiles:[]})
 const iterationMaterials=computed(()=>{
  const evidence=selectedIteration.value===(agilePlan.value?.current_iteration||1)?artifacts.value.filter(item=>item.kind==='Evidence'):previewMaterials.value
- if(!isProperty.value)return evidence
+ if(!teachingMode.value)return evidence
  return evidence.filter(item=>item.data?.teaching_round===selectedIteration.value)
 })
 const completedCount=computed(()=>workflow.value.steps?.filter((s:any)=>s.status==='completed').length||0)
 const progressPercent=computed(()=>Math.round(completedCount.value/8*100))
 const labels:Record<string,string>={Context:'正式项目上下文',Problem:'正式问题',Specification:'正式需求规格',EngineeringIntent:'正式工程意图',ChangeRecord:'变更记录',Verification:'验证结果',RuntimeEvidence:'运行证据',EngineeringEvaluation:'工程评估',Evidence:'原始证据',CandidateProblem:'候选问题',ChangeProposal:'变更提案',Requirement:'需求'}
-const sourceTypes:Record<string,string>={blank:'空白项目',git:'版本库项目',benchmark:'基准案例',case:'物业管理示例'}
+const sourceTypes:Record<string,string>={blank:'空白项目',git:'版本库项目',benchmark:'基准案例',case:'教学案例'}
 const statusNames:Record<string,string>={GENERATED:'已生成',ACCEPTED:'已接受',EDITED:'已编辑',REJECTED:'已拒绝',CONFIRMED:'已确认',PASS:'通过',WARNING:'警告',OPEN:'待完成',VERIFIED:'已验证'}
 const evidenceTypes=[{value:'User Feedback',label:'用户反馈'},{value:'Runtime Log',label:'运行日志'},{value:'Metric',label:'指标'},{value:'Business Data',label:'业务数据'},{value:'Issue',label:'问题单'},{value:'Document',label:'文档'},{value:'Observation',label:'现场观察'}]
 const skillNames:Record<string,string>={'project-understanding':'项目理解方法','evidence-analysis':'证据分析方法','requirement-engineering':'需求工程方法','intent-design':'工程意图设计方法','outcome-evaluation':'效果评估方法'}
@@ -117,12 +123,12 @@ const canAct=computed(()=>project.value?.details?.teaching_round_status==='COMPL
 function stageStatus(s:any){
  const taskIds:Record<string,string[]>={'specification':['rules','prototype'],'engineering-intent':['architecture'],'software-change':['change'],'verification':['verify'],'runtime-outcome':['outcome']}
  const tasks=(engineeringTrace.value.tasks||[]).filter((t:any)=>(taskIds[s.id]||[]).includes(t.id))
- if(!isProperty.value&&hasEngineering.value&&tasks.length){if(tasks.every((t:any)=>t.state==='已完成'))return '已有成果';if(tasks.some((t:any)=>t.state==='待复验'))return '需要复验';return tasks.some((t:any)=>t.state==='可开始')?'有待办任务':'待前序成果'}
+ if(!teachingMode.value&&hasEngineering.value&&tasks.length){if(tasks.every((t:any)=>t.state==='已完成'))return '已有成果';if(tasks.some((t:any)=>t.state==='待复验'))return '需要复验';return tasks.some((t:any)=>t.state==='可开始')?'有待办任务':'待前序成果'}
  return s.status==='completed'?'已完成约定成果':s.status==='blocked'?'待补充资料':'可开始'
 }
 const guide=computed(()=>{
  const base=guideText[activeStep.value]||guideText['project-context']
- if(!isProperty.value)return base
+ if(!teachingMode.value)return base
  const how:Record<string,string>={'project-context':'先阅读项目资料室中的背景、角色与访谈，再核对下方参考草稿。','problem-evidence':'根据本轮材料确认问题，区分事实、假设与待验证事项。','specification':'保存需求草稿后体验角色流程，记录发现，修订后再正式确认。','engineering-intent':'把本轮需求对应到模块、允许范围、保护行为和测试。','software-change':'记录基线后，在案例仓库完成实际任务并提交，登记最终提交。','verification':'先完成并提交修改，再执行本轮代码验证，检查每项结果。','runtime-outcome':'执行当前提交的业务代码并保存轨迹，核对评估与证据限制。'}
  return {...base,how:how[activeStep.value]||base.how}
 })
@@ -160,9 +166,9 @@ async function confirmProjectDeletion(){
  }finally{busy.value=false;deleting.value=false}
 }
 async function chooseExample(){if(!exampleProject.value){await act(async()=>{const p=await api('/projects','POST',{name:'青禾社区物业管理',mode:'property'});projectId.value=p.id;activeStep.value='project-context';await refresh()});return}projectId.value=exampleProject.value.id;activeStep.value='project-context';finalRef.value='';await act(refresh)}
-async function chooseCampusExample(){
+async function chooseCampusExample(legacy=false){
  await act(async()=>{
-  const created=await api('/projects','POST',{name:'校园活动报名',mode:'case'})
+  const created=await api('/projects','POST',{name:legacy?'校园报名并发修复':'校园活动报名',mode:'case',...(legacy?{}:{case_id:'campus-enrollment'})})
   projectId.value=created.id
   activeStep.value='project-context'
   finalRef.value=''
@@ -173,7 +179,7 @@ async function chooseCampusExample(){
 function startNewPropertyDemo(){createForm.value={...createForm.value,name:`青禾社区物业智能演示 ${new Date().toLocaleString('zh-CN',{hour12:false})}`,description:'在脚手架上完成物业报修核心闭环，保留需求、设计、实现、测试和运行证据。',mode:'property',problem_statement:'',raw_materials:'',iteration_count:4,iteration_length_weeks:2,iteration_goals:[...propertyIterationGoals],ai_enabled:true,api_key:''};aiTest.value='';creating.value=true}
 async function selectStep(id:string){if(busy.value)return;showCompleted.value=false;activeStep.value=id;followStage();await act(loadInput);await nextTick();document.querySelector('.stage-overview')?.scrollIntoView({block:'nearest'})}
 function projectLabel(p:any){return `${p.name}，${p.details?.v2_case?'教学案例':sourceTypes[p.source_type]||'项目'}`}
-async function createProject(){await act(async()=>{const body={...createForm.value,base_commit:createForm.value.base_commit||'HEAD',raw_materials:createForm.value.raw_materials.split(/\r?\n/).map(item=>item.trim()).filter(Boolean)};const p=await api('/projects','POST',body);projectId.value=p.id;activeStep.value='project-context';creating.value=false;await refresh();ElMessage.success('项目已创建，请先核对项目背景')})}
+async function createProject(){await act(async()=>{const body={...createForm.value,...(createForm.value.mode==='campus'?{mode:'case',case_id:'campus-enrollment'}:{}),base_commit:createForm.value.base_commit||'HEAD',raw_materials:createForm.value.raw_materials.split(/\r?\n/).map(item=>item.trim()).filter(Boolean)};const p=await api('/projects','POST',body);projectId.value=p.id;activeStep.value='project-context';creating.value=false;await refresh();ElMessage.success('项目已创建，请先核对项目背景')})}
 async function testAI(){await act(async()=>{const r=await api('/ai/test','POST',{provider:createForm.value.ai_provider,model:createForm.value.ai_model,endpoint:createForm.value.ai_endpoint,api_key:createForm.value.api_key});aiTest.value=`连接成功：${r.model}`})}
 function openEvidence(){evidenceOpen.value=true}
 function openRuntime(){runtimeForm.value.verification_id=runtimeForm.value.verification_id||latest('Verification')?.id||'';runtimeOpen.value=true}
@@ -209,7 +215,7 @@ async function studentAction(action:string){
 async function resume(r:any){
  reviewOpen.value=false;run.value=r;skill.value=skills.value.find(s=>s.id===r.skill_id)
  const local=readSession<{fields:Record<string,string>;checks:boolean[];referenceFilled?:string[];referenceValues?:Record<string,string>;revision?:number}>(`review:${projectId.value}:${r.id}`)
- const remote=isProperty.value?await api(`/projects/${projectId.value}/runs/${r.id}/draft`):null
+ const remote=teachingMode.value?await api(`/projects/${projectId.value}/runs/${r.id}/draft`):null
  draftRevision.value=remote?.revision||0;reviewValidation.value=remote?.validation_errors||[]
  const saved=local&&(!remote?.fields||(local.revision??0)>=remote.revision)?local:remote?.fields?remote:null
  fields.value=restoreFields(fieldEntries.value,saved?.fields)
@@ -222,14 +228,14 @@ watch(fields,()=>{if(reviewOpen.value){reviewValidation.value=[];if(checks.value
 watch([fields,checks,referenceFilled,referenceValues],()=>{if(reviewOpen.value&&run.value)draftStored.value=writeSession(`review:${projectId.value}:${run.value.id}`,{fields:fields.value,checks:checks.value,referenceFilled:referenceFilled.value,referenceValues:referenceValues.value,revision:draftRevision.value})},{deep:true,flush:'sync'})
 const missingFields=computed(()=>fieldEntries.value.filter(([key,schema])=>needsValue(schema)&&!fields.value[key]?.trim()).map(([,schema])=>schema.title))
 const canFinish=computed(()=>!busy.value&&checks.value.length>0&&checks.value.every(Boolean)&&!missingFields.value.length&&!Object.values(commandIssues.value).some(items=>items.length))
-async function saveReviewDraft(){if(!isProperty.value){reviewOpen.value=false;return}await act(async()=>{const saved=await api(`/projects/${projectId.value}/runs/${run.value.id}/draft`,'PUT',{revision:draftRevision.value,fields:fields.value,checks:checks.value,referenceValues:referenceValues.value});draftRevision.value=saved.revision;reviewValidation.value=saved.validation_errors||[];writeSession(`review:${projectId.value}:${run.value.id}`,{fields:fields.value,checks:checks.value,revision:saved.revision,referenceFilled:referenceFilled.value,referenceValues:referenceValues.value});reviewOpen.value=false;ElMessage.success('草稿已保存，可继续审阅。')})}
+async function saveReviewDraft(){if(!teachingMode.value){reviewOpen.value=false;return}await act(async()=>{const saved=await api(`/projects/${projectId.value}/runs/${run.value.id}/draft`,'PUT',{revision:draftRevision.value,fields:fields.value,checks:checks.value,referenceValues:referenceValues.value});draftRevision.value=saved.revision;reviewValidation.value=saved.validation_errors||[];writeSession(`review:${projectId.value}:${run.value.id}`,{fields:fields.value,checks:checks.value,revision:saved.revision,referenceFilled:referenceFilled.value,referenceValues:referenceValues.value});reviewOpen.value=false;ElMessage.success('草稿已保存，可继续审阅。')})}
 const reviewClose=(done:()=>void)=>{if(!busy.value)done()}
-async function saveRequirementDraft(){await act(async()=>{const output=Object.fromEntries(fieldEntries.value.map(([k,s])=>[k,decodeField(fields.value[k]||'',s)]));await api(`/projects/${projectId.value}/property/requirement-draft`,'POST',{requirement_run_id:run.value.id,output});reviewOpen.value=false;await refresh();await propertyPanel.value?.reload();ElMessage.success('草稿已保存，请体验后记录发现，再回到表单正式确认。')})}
+async function saveRequirementDraft(){await act(async()=>{const output=Object.fromEntries(fieldEntries.value.map(([k,s])=>[k,decodeField(fields.value[k]||'',s)]));await api(`/projects/${projectId.value}/${caseRoute.value}/requirement-draft`,'POST',{requirement_run_id:run.value.id,output});reviewOpen.value=false;await refresh();await teachingPanel.value?.reload();ElMessage.success('草稿已保存，请体验后记录发现，再回到表单正式确认。')})}
 async function selectRound(number:number){
  if(busy.value)return;selectedIteration.value=number;previewMaterials.value=[];previewSnapshot.value=null
- if(!isProperty.value||number>=(agilePlan.value?.current_iteration||1))return
+ if(!teachingMode.value||number>=(agilePlan.value?.current_iteration||1))return
  const pid=projectId.value
- await act(async()=>{const [materials,snapshot]=await Promise.all([api(`/projects/${pid}/property/rounds/${number}/materials`),api(`/projects/${pid}/teaching/rounds/${number}`)]);if(projectId.value===pid&&selectedIteration.value===number){previewMaterials.value=materials;previewSnapshot.value=snapshot}})
+ await act(async()=>{const [materials,snapshot]=await Promise.all([api(`/projects/${pid}/${caseRoute.value}/rounds/${number}/materials`),api(`/projects/${pid}/teaching/rounds/${number}`)]);if(projectId.value===pid&&selectedIteration.value===number){previewMaterials.value=materials;previewSnapshot.value=snapshot}})
 }
 const previousStage=computed(()=>workflow.value.steps[stepNumber.value-2])
 const startLabel=computed(()=>stageCompleted.value?'查看已完成成果':currentDraft.value?'继续审阅草稿':actionLabel.value)
@@ -238,11 +244,11 @@ watch([projectId,activeStep,currentArea],()=>{if(projectId.value){writeSession('
 async function finish(decision:'accept'|'reject'){await act(async()=>{if(decision==='reject')await ElMessageBox.confirm('放弃后，此草稿中的填写内容将不再用于本次分析。若想稍后继续，请选择“暂存并关闭”。','放弃本次内容',{confirmButtonText:'确认放弃',cancelButtonText:'继续编辑',type:'warning'});const output=decision==='reject'?{}:Object.fromEntries(fieldEntries.value.map(([k,s])=>[k,decodeField(fields.value[k]||'',s)]));await api(`/projects/${projectId.value}/runs/${run.value.id}/review`,'POST',{decision,output,checklist:checks.value});removeSession(`review:${projectId.value}:${run.value.id}`);reviewOpen.value=false;await refresh(true);ElMessage.success(decision==='accept'?'已确认正式输出':'候选已拒绝')})}
 async function startChange(){const intent=latest('EngineeringIntent');if(!intent)return;await act(async()=>{await api(`/projects/${projectId.value}/changes`,'POST',{intent_id:intent.id,branch:''});await refresh();ElMessage.success('修改前版本已记录，请在本阶段完成并提交代码修改')})}
 async function applyDemoFix(){await act(async()=>{const result=await api(`/projects/${projectId.value}/demo/apply-fix`,'POST');finalRef.value=result.commit;ElMessage.success(result.changed?'演示修复已应用并提交，可以执行验证了':'演示修复已经存在，可以执行验证了');await refresh()})}
-async function verify(){const change=openChange.value;if(!change)return;await act(async()=>{await ElMessageBox.confirm('将在固定提交的临时副本执行真实测试。本机执行不是安全沙箱，请只运行你信任的项目。','确定性验证',{confirmButtonText:'执行验证',cancelButtonText:'取消'});await api(`/projects/${projectId.value}/changes/${change.id}/verify`,'POST',{final_commit:finalRef.value||'HEAD',execute_tests:true});await refresh(true)})}
+async function verify(){const change=openChange.value;if(!change||isCampus.value&&!change.data.implementation_submitted)return;await act(async()=>{await ElMessageBox.confirm('将在固定提交的临时副本执行真实测试。本机执行不是安全沙箱，请只运行你信任的项目。','确定性验证',{confirmButtonText:'执行验证',cancelButtonText:'取消'});await api(`/projects/${projectId.value}/changes/${change.id}/verify`,'POST',{final_commit:isCampus.value?change.data.final_commit:finalRef.value||'HEAD',execute_tests:true});await refresh(true)})}
 async function saveRuntime(){await act(async()=>{await api(`/projects/${projectId.value}/runtime`,'POST',{...runtimeForm.value,metrics:JSON.parse(runtimeForm.value.metrics)});removeSession(`runtime:${projectId.value}`);runtimeForm.value={title:'',verification_id:'',content:'',metrics:'{}'};runtimeOpen.value=false;await refresh(true)})}
 async function explainVerification(){const v=latest('Verification');if(!v)return;await act(async()=>{await api(`/projects/${projectId.value}/verification/explain`,'POST',{verification_id:v.id});await refresh()})}
-function primary(){if(stageCompleted.value){showCompleted.value=true;void nextTick().then(()=>document.querySelector('.completed-stage-result')?.scrollIntoView({block:'start'}));return}if(['project-context','problem-evidence','specification','engineering-intent'].includes(activeStep.value))return beginAnalysis();if(activeStep.value==='software-change')return isProperty.value&&openChange.value?propertyPanel.value?.finalize():startChange();if(activeStep.value==='verification')return verify();if(activeStep.value==='runtime-outcome'){if(!latest('RuntimeEvidence')){if(isProperty.value)return studentAction('experiment');openRuntime();return}return beginAnalysis()}activeStep.value='problem-evidence';return loadInput()}
-const actionLabel=computed(()=>({"project-context":"开始项目理解","problem-evidence":"开始问题分析","specification":"开始形成需求规格","engineering-intent":"开始设计工程意图","software-change":isProperty.value?(openChange.value?'登记最终提交':'记录修改前版本'):isExample.value?'记录修改前版本，进入示例变更':'记录修改前版本，开始外部变更',"verification":"执行确定性验证","runtime-outcome":latest('RuntimeEvidence')?'开始效果评估':isProperty.value?'前往业务运行':'录入修改后的运行证据',"next-change":"返回问题与证据"} as any)[activeStep.value])
+function primary(){if(stageCompleted.value){showCompleted.value=true;void nextTick().then(()=>document.querySelector('.completed-stage-result')?.scrollIntoView({block:'start'}));return}if(['project-context','problem-evidence','specification','engineering-intent'].includes(activeStep.value))return beginAnalysis();if(activeStep.value==='software-change')return teachingMode.value&&openChange.value?teachingPanel.value?.finalize():startChange();if(activeStep.value==='verification')return verify();if(activeStep.value==='runtime-outcome'){if(!latest('RuntimeEvidence')){if(teachingMode.value)return studentAction('experiment');openRuntime();return}return beginAnalysis()}activeStep.value='problem-evidence';return loadInput()}
+const actionLabel=computed(()=>({"project-context":"开始项目理解","problem-evidence":"开始问题分析","specification":"开始形成需求规格","engineering-intent":"开始设计工程意图","software-change":teachingMode.value?(openChange.value?'登记最终提交':'记录修改前版本'):isExample.value?'记录修改前版本，进入示例变更':'记录修改前版本，开始外部变更',"verification":"执行确定性验证","runtime-outcome":latest('RuntimeEvidence')?'开始效果评估':teachingMode.value?'前往业务运行':'录入修改后的运行证据',"next-change":"返回问题与证据"} as any)[activeStep.value])
 onMounted(()=>{
  document.documentElement.classList.add('if-home-first')
  window.setTimeout(()=>document.documentElement.classList.remove('if-home-first'),600)
@@ -272,8 +278,8 @@ onMounted(()=>{
 
     <section id="practice-case" class="home-projects home-editorial" aria-labelledby="practice-title">
       <h2 id="practice-title">实践案例</h2>
-      <p>挑一个具体问题开始：从头交付物业报修流程，或接手校园报名代码、修复超额报名。</p>
-      <PracticeCaseShowcase :busy="busy" @property="chooseExample" @campus="chooseCampusExample"/>
+      <p>从物业报修或校园活动报名开始，按四轮交付并验证每次改进。</p>
+      <PracticeCaseShowcase :busy="busy" @property="chooseExample" @campus="chooseCampusExample()"/>
     </section>
 
     <div id="home-projects" class="home-lower-grid">
@@ -298,7 +304,7 @@ onMounted(()=>{
         </div>
         <div v-else class="home-project-empty">
           <h3>还没有本地项目</h3>
-          <p>可先体验完整物业示例，或创建自己的项目。</p>
+          <p>可先体验物业管理或校园活动报名案例，也可创建自己的项目。</p>
         </div>
       </section>
       <section class="home-secondary" aria-label="辅助入口" :inert="busy">
@@ -307,6 +313,7 @@ onMounted(()=>{
         <details class="small-examples">
           <summary>其他小型练习</summary>
           <p>通过可运行领域案例练习规则、代码与测试的对应关系。</p>
+          <el-button :disabled="busy" @click="chooseCampusExample(true)">开始校园练习：并发修复</el-button>
           <EngineeringWorkspace project-id="" embedded @project-created="selectEngineeringProject"/>
         </details>
       </section>
@@ -376,7 +383,7 @@ onMounted(()=>{
     <template v-else>
        <section class="workspace-overview-section" aria-labelledby="workspace-cases-title">
          <h2 id="workspace-cases-title">从案例开始</h2>
-         <PracticeCaseShowcase :busy="busy" @property="chooseExample" @campus="chooseCampusExample"/>
+         <PracticeCaseShowcase :busy="busy" @property="chooseExample" @campus="chooseCampusExample()"/>
        </section>
        <div class="workspace-overview-bottom">
          <section class="workspace-overview-section" aria-labelledby="workspace-method-title">
@@ -400,13 +407,15 @@ onMounted(()=>{
        </div>
     </template>
   </section>
-  <template v-else><section class="iteration-roadmap" aria-label="敏捷迭代计划"><div class="iteration-heading"><div><div class="eyebrow">敏捷交付路线</div><h2>{{plannedIterations.length}} 轮迭代计划</h2></div><p>每轮 {{agilePlan?.length_weeks||2}} 周；实际执行第 {{agilePlan?.current_iteration||1}} 轮</p></div><ol><li v-for="item in plannedIterations" :key="item.number" :class="{current:item.number===(agilePlan?.current_iteration||1),selected:item.number===selectedIteration}"><button type="button" :aria-pressed="item.number===selectedIteration" aria-controls="iteration-preview" @click="selectRound(item.number)"><span>第 {{item.number}} 轮 <small v-if="item.number===(agilePlan?.current_iteration||1)">{{project.details?.teaching_round_status==='COMPLETED'?'已结束':'正在执行'}}</small></span><b>{{item.title}}</b><span class="iteration-goal">{{item.goal}}</span><em>查看本轮材料</em></button></li></ol><div id="iteration-preview" class="iteration-preview" aria-live="polite"><div class="iteration-preview-heading"><div><span>第 {{selectedIteration}} 轮 · 材料预览</span><h3>{{selectedIterationPlan?.title}}</h3></div><small>{{selectedIteration===(agilePlan?.current_iteration||1)?'当前执行轮次':'计划轮次'}}</small></div><p>{{selectedIterationPlan?.goal}}</p><p class="iteration-preview-note">仅可阅读当前或已结束轮次的独立材料；后续材料在开启对应轮次后释放。</p><ul><li v-for="focus in selectedReading.focus" :key="focus">{{focus}}</li></ul><div v-if="iterationMaterials.length&&(!isProperty||selectedIteration<(agilePlan?.current_iteration||1))" class="iteration-materials"><h4>{{isProperty?'已开放教学材料 · 来源分别标注':'本项目已有材料 · 跨轮参考'}}</h4><details v-for="material in iterationMaterials" :key="material.id"><summary>{{material.title}}</summary><pre v-if="material.data?.origin?.endsWith('.json')" class="iteration-json">{{material.data.content}}</pre><MarkdownContent v-else-if="typeof material.data?.content==='string'" :source="material.data.content"/><NaturalData v-else :value="material.data"/></details></div><section v-if="previewSnapshot" class="frozen-round-preview"><h4>第 {{selectedIteration}} 轮已冻结成果 · 只读</h4><p>结束提交：{{previewSnapshot.round.snapshot.code_commit}}</p><p>{{previewSnapshot.round.summary}}</p><details v-for="a in previewSnapshot.artifacts" :key="a.id"><summary>{{a.title}}</summary><NaturalData :value="a.data"/></details></section><p v-if="!iterationMaterials.length" class="iteration-preview-empty">该轮材料尚未开放，或没有已加载材料。完成前一轮并显式开启后才能读取。</p></div></section><nav class="workflow-bar unified-journey" aria-label="当前迭代的项目流程"><button v-for="(s,i) in workflow.steps" :key="s.id" :class="[s.status,{active:s.id===activeStep}]" :aria-current="s.id===activeStep?'step':undefined" :disabled="busy" @click="selectStep(s.id)"><span>{{Number(i)+1}}</span><b>{{stages[s.id]||s.title}}</b><small>{{stageStatus(s)}}</small></button></nav>   <section class="coach stage-overview" v-if="activeStep!=='next-change'" aria-label="当前阶段任务"><div class="coach-icon">{{stepNumber}}</div><div class="coach-copy"><div class="eyebrow">第 {{agilePlan?.current_iteration||1}} 轮 · 当前任务</div><h2>{{guide.goal}}</h2><p>{{guide.how}}</p><strong>完成条件：{{lesson.done}}</strong><form v-if="activeStep==='project-context'&&!canAct&&!project?.repository&&!project?.description" class="inline-project-description" @submit.prevent="saveProjectDescription"><label>先补充项目说明<textarea v-model="projectDescription" rows="3" placeholder="说明主要用户、当前流程和这次想改进什么" required/></label><el-button native-type="submit" type="primary" :disabled="!projectDescription.trim()">保存项目说明</el-button></form></div><div class="coach-progress"><b>{{completedCount}} / 8</b><span>项阶段成果已完成</span><el-progress :percentage="progressPercent" :show-text="false"/><el-button type="primary" :loading="busy" :disabled="(!canAct&&!stageCompleted)||busy" @click="primary">{{startLabel}}</el-button><span v-if="!canAct&&!stageCompleted" class="blocked-help">请先完成前序阶段并补齐资料。<button v-if="previousStage" @click="selectStep(previousStage.id)">前往{{stages[previousStage.id]}}</button></span></div></section><details v-if="project.details.ai?.enabled" class="agent-run-details" :open="agentPending||runs.some((r:any)=>r.mode==='llm'&&r.workflow_step===activeStep)"><summary>查看本阶段智能体运行记录</summary><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :step="activeStep" :pending="agentPending" :round="isProperty?agilePlan?.current_iteration:undefined"/></details>
+  <template v-else><section class="iteration-roadmap" aria-label="敏捷迭代计划"><div class="iteration-heading"><div><div class="eyebrow">敏捷交付路线</div><h2>{{plannedIterations.length}} 轮迭代计划</h2></div><p>每轮 {{agilePlan?.length_weeks||2}} 周；实际执行第 {{agilePlan?.current_iteration||1}} 轮</p></div><ol><li v-for="item in plannedIterations" :key="item.number" :class="{current:item.number===(agilePlan?.current_iteration||1),selected:item.number===selectedIteration}"><button type="button" :aria-pressed="item.number===selectedIteration" aria-controls="iteration-preview" @click="selectRound(item.number)"><span>第 {{item.number}} 轮 <small v-if="item.number===(agilePlan?.current_iteration||1)">{{project.details?.teaching_round_status==='COMPLETED'?'已结束':'正在执行'}}</small></span><b>{{item.title}}</b><span class="iteration-goal">{{item.goal}}</span><em>查看本轮材料</em></button></li></ol><div id="iteration-preview" class="iteration-preview" aria-live="polite"><div class="iteration-preview-heading"><div><span>第 {{selectedIteration}} 轮 · 材料预览</span><h3>{{selectedIterationPlan?.title}}</h3></div><small>{{selectedIteration===(agilePlan?.current_iteration||1)?'当前执行轮次':'计划轮次'}}</small></div><p>{{selectedIterationPlan?.goal}}</p><p class="iteration-preview-note">仅可阅读当前或已结束轮次的独立材料；后续材料在开启对应轮次后释放。</p><ul><li v-for="focus in selectedReading.focus" :key="focus">{{focus}}</li></ul><div v-if="iterationMaterials.length&&(!teachingMode||selectedIteration<(agilePlan?.current_iteration||1))" class="iteration-materials"><h4>{{teachingMode?'已开放教学材料 · 来源分别标注':'本项目已有材料 · 跨轮参考'}}</h4><details v-for="material in iterationMaterials" :key="material.id"><summary>{{material.title}}</summary><pre v-if="material.data?.origin?.endsWith('.json')" class="iteration-json">{{material.data.content}}</pre><MarkdownContent v-else-if="typeof material.data?.content==='string'" :source="material.data.content"/><NaturalData v-else :value="material.data"/></details></div><section v-if="previewSnapshot" class="frozen-round-preview"><h4>第 {{selectedIteration}} 轮已冻结成果 · 只读</h4><p>结束提交：{{previewSnapshot.round.snapshot.code_commit}}</p><p>{{previewSnapshot.round.summary}}</p><details v-for="a in previewSnapshot.artifacts" :key="a.id"><summary>{{a.title}}</summary><NaturalData :value="a.data"/></details></section><p v-if="!iterationMaterials.length" class="iteration-preview-empty">该轮材料尚未开放，或没有已加载材料。完成前一轮并显式开启后才能读取。</p></div></section><nav class="workflow-bar unified-journey" aria-label="当前迭代的项目流程"><button v-for="(s,i) in workflow.steps" :key="s.id" :class="[s.status,{active:s.id===activeStep}]" :aria-current="s.id===activeStep?'step':undefined" :disabled="busy" @click="selectStep(s.id)"><span>{{Number(i)+1}}</span><b>{{stages[s.id]||s.title}}</b><small>{{stageStatus(s)}}</small></button></nav>   <section class="coach stage-overview" v-if="activeStep!=='next-change'" aria-label="当前阶段任务"><div class="coach-icon">{{stepNumber}}</div><div class="coach-copy"><div class="eyebrow">第 {{agilePlan?.current_iteration||1}} 轮 · 当前任务</div><h2>{{guide.goal}}</h2><p>{{guide.how}}</p><strong>完成条件：{{lesson.done}}</strong><form v-if="activeStep==='project-context'&&!canAct&&!project?.repository&&!project?.description" class="inline-project-description" @submit.prevent="saveProjectDescription"><label>先补充项目说明<textarea v-model="projectDescription" rows="3" placeholder="说明主要用户、当前流程和这次想改进什么" required/></label><el-button native-type="submit" type="primary" :disabled="!projectDescription.trim()">保存项目说明</el-button></form></div><div class="coach-progress"><b>{{completedCount}} / 8</b><span>项阶段成果已完成</span><el-progress :percentage="progressPercent" :show-text="false"/><el-button type="primary" :loading="busy" :disabled="(!canAct&&!stageCompleted)||busy||(isCampus&&activeStep==='verification'&&!openChange?.data.implementation_submitted)" @click="primary">{{startLabel}}</el-button><span v-if="!canAct&&!stageCompleted" class="blocked-help">请先完成前序阶段并补齐资料。<button v-if="previousStage" @click="selectStep(previousStage.id)">前往{{stages[previousStage.id]}}</button></span></div></section><details v-if="project.details.ai?.enabled" class="agent-run-details" :open="agentPending||runs.some((r:any)=>r.mode==='llm'&&r.workflow_step===activeStep)"><summary>查看本阶段智能体运行记录</summary><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :step="activeStep" :pending="agentPending" :round="teachingMode?agilePlan?.current_iteration:undefined"/></details>
    <section v-if="latest('Verification')&&['verification','runtime-outcome'].includes(activeStep)" class="student-verification" aria-label="本轮验证结果"><h2>本轮代码验证：{{latest('Verification')?.data.status==='PASS'?'通过':'未通过'}}</h2><p>{{latest('Verification')?.data.status==='PASS'?'当前代码版本已经通过验证，接下来用运行证据检查实际效果。测试通过不等于用户问题已经解决。':'请先对照预期与实际定位失败，修改后重新验证；不要把失败或未知当作完成。'}}</p><details><summary>逐项查看验证依据</summary><div v-for="(row,index) in latest('Verification')?.data.evidence_matrix||[]" :key="index"><b>{{row.intent_clause}}</b><p>{{statusNames[row.result]||naturalScalar(row.result)}}</p></div><NaturalData :value="latest('Verification')?.data"/></details></section>
    <LearningWorkspace v-if="project" :key="`${projectId}:${projectRound}:${activeStep}`" :project-id="projectId" :round="projectRound" :stage="activeStep"
-    :contract-hash="project.details?.decision_selection?.contract_hash" :closed="isProperty&&project.details?.teaching_round_status==='COMPLETED'"
-    :is-property="isProperty" :example="!!project.details?.v2_case||project.source_type==='benchmark'" :repository="project.repository"
+    :contract-hash="project.details?.decision_selection?.contract_hash" :closed="teachingMode&&project.details?.teaching_round_status==='COMPLETED'"
+    :teaching-mode="teachingMode" :example="!!project.details?.v2_case||project.source_type==='benchmark'" :repository="project.repository"
     :formal-completed="stageCompleted" :busy="busy" :materials-key="learningMaterialsKey"
-    @action="studentAction" @material="propertyPanel?.showMaterial($event)" @changed="act(refresh)" @navigate="selectStep"/><PropertyCasePanel ref="propertyPanel" v-if="isProperty" :key="projectId" :project-id="projectId" :stage="activeStep" :artifacts="artifacts" @changed="act(refresh)" @navigate="selectStep" @forked="enterProject"/><section v-if="stageCompleted&&showCompleted" class="property-card completed-stage-result"><h3>本阶段已完成成果</h3><article v-for="item in completedStageArtifacts" :key="item.id"><h4>{{item.title}}</h4><NaturalData :value="item.data"/></article><el-button v-if="canAct" @click="beginAnalysis">创建本阶段新修订</el-button></section><details v-if="activeStep!=='next-change'" class="unified-analysis" :class="{'property-workflow':isProperty}" :open="!hasEngineering||['project-context','problem-evidence'].includes(activeStep)"><summary>{{analysisTitle}}</summary>
+    @action="studentAction" @material="teachingPanel?.showMaterial($event)" @changed="act(refresh)" @navigate="selectStep"/><PropertyCasePanel ref="propertyPanel" v-if="isProperty" :key="projectId" :project-id="projectId" :stage="activeStep" :artifacts="artifacts" @changed="act(refresh)" @navigate="selectStep" @forked="enterProject"/>
+   <CampusCasePanel ref="campusPanel" v-else-if="isCampus" :key="projectId" :project-id="projectId" :stage="activeStep" :artifacts="artifacts" @changed="act(refresh)" @navigate="selectStep" @forked="enterProject"/>
+   <section v-if="stageCompleted&&showCompleted" class="property-card completed-stage-result"><h3>本阶段已完成成果</h3><article v-for="item in completedStageArtifacts" :key="item.id"><h4>{{item.title}}</h4><NaturalData :value="item.data"/></article><el-button v-if="canAct" @click="beginAnalysis">创建本阶段新修订</el-button></section><details v-if="activeStep!=='next-change'" class="unified-analysis" :class="{'property-workflow':teachingMode}" :open="!hasEngineering||['project-context','problem-evidence'].includes(activeStep)"><summary>{{analysisTitle}}</summary>
 
 
    <div v-if="assembled.missing?.length&&!stageCompleted" class="gate-warning"><b>开始分析前需要补充资料</b><span v-for="m in assembled.missing" :key="m">缺少 {{m}}</span></div>
@@ -414,10 +423,10 @@ onMounted(()=>{
     <article class="stage-card"><h2>本阶段要完成什么</h2><p>{{lesson.done}}</p><div class="trace-chip">使用方法，{{skillNames[definition?.skill]||'确定性验证'}}</div><div class="trace-chip">参考内容，{{definition?.ai_context?.join('，')||'代码版本与测试结果'}}</div></article>
     <article class="stage-card"><h2>填写方式</h2><template v-if="project.details.ai?.enabled"><el-tag>智能模型先填写</el-tag><p>{{providerNames[project.details.ai.provider]||'智能模型服务'}}，{{project.details.ai.model}}</p><div v-for="s in suggestions.filter((x:any)=>x.workflow_step===activeStep)" :key="s.id" class="suggestion"><b>{{statusNames[s.status]||s.status}}</b><span>模型已生成候选内容，最终以你的确认结果为准。</span></div></template><template v-else><el-tag type="info">你来手工填写</el-tag><p>系统会提供结构化表单，不需要接口密钥。</p></template><p class="policy">无论哪种方式，都必须由你检查并确认后才会进入下一步。</p></article>
     <article class="stage-card output-card"><h2>本步确认结果</h2><div v-for="o in artifacts.filter(x=>x.workflow_step===activeStep&&x.current_iteration!==false&&x.current_result!==false)" :key="o.id" class="output-item"><small>{{labels[o.kind]||'工程记录'}}</small><b>{{o.title}}</b><el-tag size="small">{{statusNames[o.status]||naturalScalar(o.status)}}</el-tag><div v-if="o.kind==='Verification'" class="matrix-row" v-for="(row,index) in o.data.evidence_matrix" :key="index"><b>{{row.level.replace('L','第')}}级</b><span>{{row.intent_clause}}</span><em>{{statusNames[row.result]||naturalScalar(row.result)}}</em></div><details><summary>查看完整内容</summary><NaturalData :value="o.data"/></details></div><div v-if="!artifacts.some(x=>x.workflow_step===activeStep&&x.current_iteration!==false&&x.current_result!==false)" class="quiet">确认当前任务后，正式结果会显示在这里</div></article></section>
-   <section v-if="activeStep==='software-change'&&openChange" class="action-context"><div><b>已记录修改前版本</b><span>{{openChange.data.baseline_commit}}</span></div><el-button type="primary" :disabled="isProperty&&!openChange.data.implementation_submitted" @click="selectStep('verification')">修改已提交，进入验证</el-button></section><section v-if="activeStep==='verification'" class="action-context verification-actions"><template v-if="isExample&&openChange"><div><b>示例项目快捷操作</b><span>无需打开开发工具，系统会应用预置的并发安全修复并创建提交。</span></div><el-button type="primary" @click="applyDemoFix">一键应用演示修复</el-button></template><el-input v-else v-model="finalRef" placeholder="最终提交编号；留空表示当前版本"/><el-button v-if="latest('Verification')&&project.details.ai?.enabled" @click="explainVerification">解释验证结果（不改变判定）</el-button></section>
+   <section v-if="activeStep==='software-change'&&openChange&&!isCampus" class="action-context"><div><b>已记录修改前版本</b><span>{{openChange.data.baseline_commit}}</span></div><el-button type="primary" :disabled="teachingMode&&!openChange.data.implementation_submitted" @click="selectStep('verification')">修改已提交，进入验证</el-button></section><section v-if="activeStep==='verification'&&(!isCampus||(latest('Verification')&&project.details.ai?.enabled))" class="action-context verification-actions"><template v-if="isExample&&openChange"><div><b>示例项目快捷操作</b><span>无需打开开发工具，系统会应用预置的并发安全修复并创建提交。</span></div><el-button type="primary" @click="applyDemoFix">一键应用演示修复</el-button></template><el-input v-else-if="!isCampus" v-model="finalRef" placeholder="最终提交编号；留空表示当前版本"/><el-button v-if="latest('Verification')&&project.details.ai?.enabled" @click="explainVerification">解释验证结果（不改变判定）</el-button></section>
 
    </details>
-   <EngineeringWorkspace v-if="!isProperty" :key="projectId" v-show="activeAreas.length" :project-id="projectId" :repository="project?.repository" :area="currentArea" :sections="activeAreas" :artifacts="artifacts" embedded @navigate="navigateEngineering" @trace="engineeringTrace=$event" @project-created="selectEngineeringProject" @changed="act(refresh)"/>
+   <EngineeringWorkspace v-if="!teachingMode" :key="projectId" v-show="activeAreas.length" :project-id="projectId" :repository="project?.repository" :area="currentArea" :sections="activeAreas" :artifacts="artifacts" embedded @navigate="navigateEngineering" @trace="engineeringTrace=$event" @project-created="selectEngineeringProject" @changed="act(refresh)"/>
   </template></main></div>
 </Transition>
 
@@ -425,8 +434,8 @@ onMounted(()=>{
  :ai-providers="aiProviders" :review-close="reviewClose" @create="createProject" @test-connection="testAI"
  @configuration-changed="aiTest=''"/>
 <StageReviewDialog v-model="reviewOpen" v-model:fields="fields" v-model:checks="checks"
- :is-property="isProperty" :has-candidate="!!candidate" :busy="busy" :error="error" :run="run" :skill="skill"
- :stage="activeStep" :round="isProperty?projectRound:undefined" :agent-pending="agentPending"
+ :teaching-mode="teachingMode" :has-candidate="!!candidate" :busy="busy" :error="error" :run="run" :skill="skill"
+ :stage="activeStep" :round="teachingMode?projectRound:undefined" :agent-pending="agentPending"
  :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :walkthrough-inputs="walkthroughInputs"
  :field-entries="fieldEntries" :review-validation="reviewValidation" :command-issues="commandIssues"
  :reference-filled="referenceFilled" :missing-fields="missingFields" :draft-stored="draftStored" :can-finish="canFinish"

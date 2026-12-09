@@ -21,12 +21,12 @@ const sourceList=computed<Source[]>(()=>{
  return result
 })
 const fieldRules:Record<string,{question:string;keywords:RegExp;logic:string}>={
- stakeholders:{question:'谁使用系统、谁执行流程、谁会受到变化影响？',keywords:/居民|客服|维修|用户|角色|人员/,logic:'按职责而不是按姓名罗列角色，避免漏掉执行者和受影响者。'},
+ stakeholders:{question:'谁使用系统、谁执行流程、谁会受到变化影响？',keywords:/居民|客服|维修|学生|组织者|用户|角色|人员/,logic:'按职责而不是按姓名罗列角色，避免漏掉执行者和受影响者。'},
  system_boundary:{question:'系统负责什么？本轮明确不负责什么？',keywords:/范围|本轮|不在|不能保证|系统|负责/,logic:'用“包含什么 + 不包含什么”画清责任边界，不把目标写成承诺。'},
  core_modules:{question:'哪些模块真正承载本轮流程？',keywords:/模块|\.py|代码|读取|管理/,logic:'把模块与职责配对，不只抄文件名。'},
  repository_structure:{question:'从哪里能找到业务代码、测试和材料？',keywords:/文件|目录|tests|materials|\.py/,logic:'只保留理解和验证本轮任务所需的结构。'},
- business_objects:{question:'流程围绕哪些角色、记录和状态展开？',keywords:/报修|工单|记录|时间|状态|居民/,logic:'选择在流程中有身份、状态或数据关系的核心对象。'},
- workflow:{question:'事情按什么顺序发生？正常和例外路径是什么？',keywords:/路径|提交|受理|派单|处理|确认|取消/,logic:'按“角色 + 动作 + 结果”串起主路径，再补关键例外。'},
+ business_objects:{question:'流程围绕哪些角色、记录和状态展开？',keywords:/报修|工单|报名|活动|记录|时间|状态|居民/,logic:'选择在流程中有身份、状态或数据关系的核心对象。'},
+ workflow:{question:'事情按什么顺序发生？正常和例外路径是什么？',keywords:/路径|提交|受理|派单|处理|报名|候补|确认|取消/,logic:'按“角色 + 动作 + 结果”串起主路径，再补关键例外。'},
  constraints:{question:'哪些规则和保护行为不能被这次修改破坏？',keywords:/保持|只能|不能|不得|兼容|权限|状态/,logic:'把目标限制、权限规则和已有兼容要求分开记录。'},
  unknown_questions:{question:'材料没有回答、必须进一步核实的是什么？',keywords:/待确认|尚未|需要|是否|真实|观察/,logic:'未知项要写成可调查的问题，不能用猜测补齐。'},
  problem_statement:{question:'实际结果与期望结果之间的可观察差距是什么？',keywords:/问题|不知道|未显示|询问|期望|实际/,logic:'先写可复现差距，再讨论原因；原因未经验证要标成假设。'},

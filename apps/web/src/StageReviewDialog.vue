@@ -11,7 +11,7 @@ const reviewOpen=defineModel<boolean>({required:true})
 const fields=defineModel<Record<string,string>>('fields',{required:true})
 const checks=defineModel<boolean[]>('checks',{required:true})
 const props=defineProps<{
- busy:boolean; error:string; isProperty:boolean; hasCandidate:boolean
+ busy:boolean; error:string; teachingMode:boolean; hasCandidate:boolean
  run:any; skill:any; stage:string; round?:number; agentPending:boolean
  runs:any[]; suggestions:any[]; artifacts:{id:string;kind:string;title:string;data?:any}[]
  walkthroughInputs:any; fieldEntries:[string,any][]; commandIssues:Record<string,string[]>
@@ -30,9 +30,9 @@ function errorField(path:string){const key=path.split(/[.\[]/)[0];return props.s
 
 <template>
 <el-dialog v-model="reviewOpen" :title="'确认'+(skill?.name||'分析结果')" width="min(1180px,96vw)" class="review-dialog" :close-on-click-modal="false" :before-close="reviewClose" :show-close="!busy" :close-on-press-escape="!busy">
- <el-alert v-if="!isProperty" :title="run?.inputs?.draft_source?run.inputs.draft_source:hasCandidate?'请检查或修改候选内容。':'请填写并确认下面的内容。'" type="info" :closable="false" show-icon/>
+ <el-alert v-if="!teachingMode" :title="run?.inputs?.draft_source?run.inputs.draft_source:hasCandidate?'请检查或修改候选内容。':'请填写并确认下面的内容。'" type="info" :closable="false" show-icon/>
  <el-alert v-if="error" :title="error" type="error" :closable="false"/><ul v-if="reviewValidation.length" class="candidate-errors"><li v-for="(e,i) in reviewValidation" :key="i">{{errorField(e.field)}}：{{e.message}}</li></ul>
- <AnalysisWalkthrough v-if="isProperty&&run?.suggestion" :inputs="walkthroughInputs" :field-entries="fieldEntries"/><details v-if="run?.mode==='llm'" class="agent-review-details"><summary>查看本次智能体运行记录</summary><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :active-run-id="run?.id" :step="stage" :pending="agentPending" :round="round"/></details><details v-else-if="run?.suggestion" class="reference-candidate"><summary>查看参考候选 · 只读</summary><CandidateViewer :value="run.suggestion"/></details>
+ <AnalysisWalkthrough v-if="teachingMode&&run?.suggestion" :inputs="walkthroughInputs" :field-entries="fieldEntries"/><details v-if="run?.mode==='llm'" class="agent-review-details"><summary>查看本次智能体运行记录</summary><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :active-run-id="run?.id" :step="stage" :pending="agentPending" :round="round"/></details><details v-else-if="run?.suggestion" class="reference-candidate"><summary>查看参考候选 · 只读</summary><CandidateViewer :value="run.suggestion"/></details>
  <div class="review-layout">
   <section class="review-source-panel" aria-label="本次分析资料">
    <h3>分析资料</h3>
@@ -48,6 +48,6 @@ function errorField(path:string){const key=path.split(/[.\[]/)[0];return props.s
    <div class="review-check-panel"><div class="review-section-title review-check-title">确认质量</div><el-checkbox v-for="(c,i) in skill?.checklist" :key="c" v-model="checks[Number(i)]" class="review-check">{{c}}</el-checkbox></div>
   </el-form>
  </div>
- <template #footer><div class="review-remain" role="status"><span v-if="missingFields.length">未完成：{{missingFields.join('、')}}</span><span v-else-if="checks.some(x=>!x)">还有 {{checks.filter(x=>!x).length}} 项待确认</span><small v-if="!draftStored">当前浏览器无法暂存。</small></div><el-button v-if="isProperty&&run?.skill_id==='requirement-engineering'" :disabled="busy||missingFields.length>0" @click="emit('save-requirement')">保存草稿并去体验</el-button><el-button :disabled="busy" @click="emit('save-draft')">暂存并关闭</el-button><el-button :disabled="busy" type="danger" plain @click="emit('finish','reject')">放弃</el-button><el-button type="primary" :loading="busy" :disabled="!canFinish" @click="emit('finish','accept')">确认并进入下一步</el-button></template>
+ <template #footer><div class="review-remain" role="status"><span v-if="missingFields.length">未完成：{{missingFields.join('、')}}</span><span v-else-if="checks.some(x=>!x)">还有 {{checks.filter(x=>!x).length}} 项待确认</span><small v-if="!draftStored">当前浏览器无法暂存。</small></div><el-button v-if="teachingMode&&run?.skill_id==='requirement-engineering'" :disabled="busy||missingFields.length>0" @click="emit('save-requirement')">保存草稿并去体验</el-button><el-button :disabled="busy" @click="emit('save-draft')">暂存并关闭</el-button><el-button :disabled="busy" type="danger" plain @click="emit('finish','reject')">放弃</el-button><el-button type="primary" :loading="busy" :disabled="!canFinish" @click="emit('finish','accept')">确认并进入下一步</el-button></template>
 </el-dialog>
 </template>

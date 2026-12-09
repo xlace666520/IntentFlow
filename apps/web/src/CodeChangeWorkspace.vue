@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import {computed,onMounted,ref} from 'vue'
 import {codeRecordView} from './codeRecordPresentation'
-const props=defineProps<{projectId:string;round:number}>()
+const props=withDefaults(defineProps<{projectId:string;round:number;caseRoute?:'property'|'case'}>(),{caseRoute:'property'})
 const emit=defineEmits<{(e:'changed'):void}>()
 const files=ref<Record<string,string>>({}),preview=ref<any>(null),busy=ref(false),error=ref(''),message=ref(''),newPath=ref('')
 const records=ref<any[]>([])
 const recordItems=computed(()=>records.value.map(record=>({...record,view:codeRecordView(record)})))
 async function readRecords(){records.value=await request('/records')}
 const dirty=computed(()=>!!preview.value&&JSON.stringify(files.value)!==JSON.stringify(preview.value.content.files))
-async function request(path:string,method='GET',body?:any){const response=await fetch(`/api/projects/${props.projectId}/property/code${path}`,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const value=await response.json();if(!response.ok)throw Error(typeof value.detail==='string'?value.detail:'修改未完成，请核对输入');return value}
+async function request(path:string,method='GET',body?:any){const response=await fetch(`/api/projects/${props.projectId}/${props.caseRoute}/code${path}`,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const value=await response.json();if(!response.ok)throw Error(typeof value.detail==='string'?value.detail:'修改未完成，请核对输入');return value}
 async function load(){try{files.value=(await request('/files')).files;await readRecords()}catch(e:any){error.value=e.message}}
 async function create(mode:'reference'|'model'|'manual'){busy.value=true;error.value='';message.value='';try{preview.value=await request('/preview','POST',{mode,files:mode==='manual'?files.value:{}});files.value={...preview.value.content.files};message.value='差异已生成，请审阅文件内容与修改范围。'}catch(e:any){error.value=e.message}finally{await readRecords().catch(()=>{});busy.value=false}}
 async function apply(){if(!preview.value||dirty.value)return;busy.value=true;error.value='';try{preview.value=await request(`/${preview.value.id}/apply`,'POST',{confirmed:true});message.value=`已创建本地提交 ${preview.value.content.final_commit.slice(0,8)}，请登记最终提交。`;await readRecords();emit('changed')}catch(e:any){error.value=e.message}finally{busy.value=false}}

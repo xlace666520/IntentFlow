@@ -40,18 +40,32 @@ test('案例区与工作台展示两种实践，并能创建校园报名项目',
   const cases = page.locator('#practice-case')
   await expect(cases.getByRole('heading', { name: '青禾社区物业管理' })).toBeVisible()
   await expect(cases.getByRole('heading', { name: '校园活动报名' })).toBeVisible()
-  await expect(cases.getByText('34', { exact: true })).toBeVisible()
+  await expect(cases.getByText('完整案例 · 四轮演进', { exact: true })).toHaveCount(2)
   await page.getByRole('button', { name: '进入工作台', exact: true }).click()
   const overview = page.locator('.workspace-overview')
   await expect(overview.getByRole('heading', { name: 'IntentFlow 怎样验证交付' })).toBeVisible()
   await expect(overview.getByRole('button', { name: '打开物业案例' })).toBeVisible()
   const response = page.waitForResponse(item =>
     item.url().endsWith('/api/projects') && item.request().method() === 'POST')
-  await overview.getByRole('button', { name: '开始校园练习' }).click()
+  await overview.getByRole('button', { name: '打开校园案例' }).click()
   const created = await response
   expect(created.ok()).toBe(true)
-  expect((await created.json()).details.instance_id).toBe('campus-activity-001')
+  expect((await created.json()).details.case_id).toBe('campus-enrollment')
   await expect(page.locator('.breadcrumb')).toContainText('校园活动报名')
+  await expect(page.getByRole('region', { name: '校园活动分轮实践' })).toBeVisible()
+})
+
+test('其他小型练习仍可创建原校园并发修复项目', async ({ page }) => {
+  await page.goto('/')
+  await page.getByText('其他小型练习', { exact: true }).click()
+  const legacy = page.waitForResponse(item =>
+    item.url().endsWith('/api/projects') && item.request().method() === 'POST')
+  await page.getByRole('button', { name: '开始校园练习：并发修复', exact: true }).click()
+  const legacyCreated = await legacy
+  expect(legacyCreated.ok()).toBe(true)
+  expect((await legacyCreated.json()).details.instance_id).toBe('campus-activity-001')
+  await expect(page.locator('.breadcrumb')).toContainText('校园报名并发修复')
+  await expect(page.getByRole('region', { name: '校园活动分轮实践' })).toHaveCount(0)
 })
 
 test('首页导航逐帧滚动到独立的案例区，并遵循减少动态效果', async ({ page }) => {

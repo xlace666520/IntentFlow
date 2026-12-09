@@ -2,6 +2,9 @@ const labels:Record<string,string>={
  core_closed:'核心闭环完成数',rejected_invalid:'非法操作拒绝数',persistence_ok:'保存恢复检查',round_contract_ok:'本轮回归检查',
  trace:'核心操作轨迹',round_trace:'本轮新增场景轨迹',actor:'操作身份',event:'动作',rejected:'是否拒绝',state:'业务状态记录',
  tickets:'工单',next_number:'下一编号',assignee:'指派维修人员',location:'报修位置',history:'处理历史',at:'操作时间',
+ activities:'活动',student:'学生',enrollments:'报名记录',remaining_capacity:'剩余名额',seat_no:'报名序号',
+ waitlist_position:'候补顺位',waitlist:'候补名单',promotion_log:'递补记录',capacity_history:'名额调整记录',
+ enrollment_history:'报名历史',from_status:'变更前状态',to_status:'变更后状态',trigger:'触发原因',
  limitations:'证据限制',round:'教学轮次',teaching_round:'所属轮次',material_version:'材料版本',findings:'体验发现',
  title:'标题',type:'类型',content:'内容',status:'状态',goal:'目标',rationale:'判断依据',decision:'下一步决定',
  observation:'观察结果',effect_gap:'实际效果与目标差距',new_problem:'新发现的问题',recommended_action:'建议行动',
@@ -28,6 +31,7 @@ const labels:Record<string,string>={
 const values:Record<string,string>={
  'resident-a':'林女士','resident-b':'周先生','dispatcher':'陈客服','worker-a':'王师傅','worker-b':'赵师傅',
  submitted:'待受理',accepted:'已受理',assigned:'已派单',processing:'处理中',completed:'待居民确认',closed:'已关闭',cancelled:'已取消',
+ enrolled:'已正式报名',waitlisted:'候补排队中',pending_confirm:'待本人确认递补',declined:'已放弃递补',not_enrolled:'未报名',
  submit:'提交报修',accept:'受理',assign:'派单',start:'开始处理',complete:'提交维修结果',close:'居民确认',view:'查看',
  set_contact:'填写联系安排',cancel:'取消',reopen:'返修',read_detail:'读取详情',read_contact:'查看联系安排',read_result:'查看维修结果',
  PASS:'通过',FAIL:'未通过',UNKNOWN:'尚未确认',STALE:'需要重新验证',DRAFT:'待确认',CONFIRMED:'已确认',

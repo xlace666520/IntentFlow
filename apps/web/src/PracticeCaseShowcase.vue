@@ -18,15 +18,15 @@ const emit = defineEmits<{ property: []; campus: [] }>()
       </button>
     </article>
     <article class="practice-case-card">
-      <span class="practice-case-type">早期案例 · 并发修复</span>
+      <span class="practice-case-type">完整案例 · 四轮演进</span>
       <h3>校园活动报名</h3>
-      <p>学生同时提交报名，结果突破了名额上限。从已有代码和原始材料出发，定位问题并验证改动。</p>
-      <dl class="practice-case-metrics" aria-label="教学日志样本">
-        <div><dt>活动限额</dt><dd>30</dd></div><div><dt>并发请求</dt><dd>42</dd></div><div><dt>报名成功</dt><dd>34</dd></div>
-      </dl>
-      <p class="practice-case-evidence"><b>交付怎么核对</b> 用并发测试确认成功人数不超过上限。</p>
+      <p>先让学生报名、取消并查询本人的记录，再根据报名数据选择候补递补方案，处理容量调整与旧记录恢复。</p>
+      <ol class="practice-case-flow" aria-label="校园案例四轮任务">
+        <li>报名取消</li><li>状态查询</li><li>候补递补</li><li>容量维护</li>
+      </ol>
+      <p class="practice-case-evidence"><b>交付怎么核对</b> 对照名额与身份权限测试、递补记录和维护后的运行结果。</p>
       <button type="button" :disabled="busy" class="practice-case-action" @click="emit('campus')">
-        开始校园练习 <span aria-hidden="true">→</span>
+        打开校园案例 <span aria-hidden="true">→</span>
       </button>
     </article>
   </div>
@@ -43,15 +43,12 @@ const emit = defineEmits<{ property: []; campus: [] }>()
 .practice-case-card h3 {margin:0;color:#edf5ff;font-size:clamp(1.1rem,2vw,1.5rem)}
 .practice-case-card p {margin:0;color:#adc2d8;line-height:1.65}
 .practice-case-type {color:#aacdf3;font-size:var(--if-font-size-sm);font-weight:650}
-.practice-case-flow,.practice-case-metrics {display:grid;width:100%;gap:6px;margin:0;padding:0}
+.practice-case-flow {display:grid;width:100%;gap:6px;margin:0;padding:0}
 .practice-case-flow {grid-template-columns:repeat(4,minmax(0,1fr));list-style:none}
-.practice-case-metrics {grid-template-columns:repeat(3,minmax(0,1fr))}
-.practice-case-flow li,.practice-case-metrics div {
+.practice-case-flow li {
   min-width:0;padding:8px;border:1px solid #2a4561;border-radius:var(--if-radius-sm);
   background:#0c1d31;font-size:var(--if-font-size-sm);text-align:center;
 }
-.practice-case-metrics dt {color:#adc2d8;font-size:var(--if-font-size-xs)}
-.practice-case-metrics dd {margin:0;color:#edf5ff;font-size:1.35rem;font-variant-numeric:tabular-nums}
 .practice-case-evidence {font-size:var(--if-font-size-sm)}
 .practice-case-evidence b {color:#dcecff}
 .practice-case-action {
