@@ -198,9 +198,11 @@ class CampusCaseAdapter:
 
     def stage_sample(self, round_no, stage, option_id=None):
         info = json.loads((SOURCE/'stage_samples.json').read_text(encoding='utf-8'))
-        branch = info['branch_option_Q']
-        samples = branch if option_id=='Q' and round_no >= 3 else info['base_and_option_M']
-        return dict(zip(('attempt','evidence','reflection'),samples[str(round_no)][stage]))
+        if option_id=='Q' and round_no>=3:
+            sample = info['branch_option_Q'][f'Q:{round_no}'][stage]
+        else:
+            sample = info['base_and_option_M'][str(round_no)][stage]
+        return dict(zip(('attempt','evidence','reflection'),sample))
 
     def candidate(self, skill_id, service, pid, sources):
         from intentflow_core.cases.campus_prototype import candidate
