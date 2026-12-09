@@ -2,6 +2,7 @@ import {test,expect,Page,APIRequestContext} from '@playwright/test'
 import {execFileSync} from 'node:child_process'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
+import {enterPropertyFixture} from './support/property-fixture'
 
 const values:any={
  context:{'利益相关者':'学生\n活动负责人','系统边界':'校园活动报名','核心模块':'enrollment','仓库结构':'enrollment.py\ntests/','核心业务对象':'活动\n报名','当前流程':'查看、报名、导出','已知约束':'认证行为保持不变','待确认问题':'峰值并发量'},
@@ -28,20 +29,30 @@ async function review(page:Page,action:string,data:any|null){
  await expect(dialog).not.toBeVisible()
 }
 
-async function create(page:Page,name:string,mode:'case'|'benchmark',ai=false,manifest=''){
+async function create(page:Page,request:APIRequestContext,name:string,mode:'case'|'benchmark',ai=false,manifest=''){
+ if(mode==='case'){
+  const created=await request.post('/api/projects',{data:{
+   name,mode:'case',ai_enabled:ai,
+   ...(ai?{ai_provider:'bigmodel',ai_model:'glm-4-flash',api_key:'test-key-local-only'}:{})
+  }})
+  expect(created.status(),await created.text()).toBe(201)
+  expect((await created.json()).details.instance_id).toBe('campus-activity-001')
+  await enterPropertyFixture(page,{name})
+  await expect(page.getByText('项目理解',{exact:true}).first()).toBeVisible()
+  return
+ }
  await page.goto('/')
  await page.getByRole('button',{name:'创建自己的项目',exact:true}).click()
  const dialog=page.getByRole('dialog').filter({hasText:'创建 IntentFlow 项目'})
- await dialog.getByText(mode==='case'?'校园报名旧示例':'基准案例',{exact:true}).click()
+ await dialog.getByText('基准案例',{exact:true}).click()
  await dialog.getByRole('textbox',{name:'项目名称'}).fill(name)
  if(manifest)await (await item(dialog,'基准案例清单本地路径')).locator('input').fill(manifest)
- if(ai){await dialog.getByText('使用智能辅助',{exact:true}).click();await (await item(dialog,'智谱接口密钥')).locator('input').fill('test-key-local-only');await dialog.getByRole('button',{name:'测试连接'}).click();await expect(dialog.getByText(/连接成功/)).toBeVisible()}
  await dialog.getByRole('button',{name:'创建并进入第 1 轮',exact:true}).click()
  await expect(page.getByText('项目理解',{exact:true}).first()).toBeVisible()
 }
 
 async function complete(page:Page,request:APIRequestContext,name:string,mode:'case'|'benchmark',ai=false,manifest=''){
- await create(page,name,mode,ai,manifest)
+ await create(page,request,name,mode,ai,manifest)
  await review(page,'开始项目理解',ai?null:values.context)
  await review(page,'开始问题分析',ai?null:values.problem)
  await review(page,'开始形成需求规格',ai?null:values.spec)
