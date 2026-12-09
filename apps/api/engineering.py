@@ -181,7 +181,9 @@ def install_engineering(app, factory, data_root, root):
         def run(s, v):
             v.ensure(pid)
             return [serialize(d) for d in s.scalars(select(EngineeringDraft)
-                .where(EngineeringDraft.project_id == pid).order_by(EngineeringDraft.created_at))]
+                .where(EngineeringDraft.project_id == pid,
+                       ~EngineeringDraft.kind.startswith('INDEPENDENT_TASK', autoescape=True))
+                .order_by(EngineeringDraft.created_at))]
         return operation(run)
 
     @router.post("/drafts/{did}/confirm")

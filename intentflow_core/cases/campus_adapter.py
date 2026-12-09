@@ -46,7 +46,7 @@ class CampusCaseAdapter:
             description or '从实名活动报名开始，按四轮验证取消、候补、容量变更及旧档恢复。',
             ai=ai, iteration_count=4, iteration_length_weeks=(agile or {}).get('length_weeks', 2), iteration_goals=goals)
         target = service.data_root/'repositories'/uid()
-        copytree(SOURCE,target,ignore=ignore_patterns('case-materials','events','manifest.json','stage_samples.json',
+        copytree(SOURCE,target,ignore=ignore_patterns('case-materials','events','independent-tasks','manifest.json','stage_samples.json',
                                                      'contracts_and_options.json','__pycache__','*.pyc','.git'))
         git(target,'init','-b','main')
         git(target,'add','--','.')

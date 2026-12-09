@@ -35,7 +35,8 @@ def configuration(root, data=None, logs=None, port=8879):
             raise ValueError(f'{label} directory is a protected source/original-project location: {path}')
         if path.exists() and not path.is_dir():
             raise ValueError(f'{label} directory is not a directory: {path}')
-    for name in ('intentflow.db', 'repositories', '.intentflow-secrets', 'backups', '.startup.lock', '.execution.lock'):
+    for name in ('intentflow.db', 'repositories', 'independent_repositories', 'independent-task-executions',
+                 '.intentflow-secrets', 'backups', '.startup.lock', '.execution.lock'):
         if not (data / name).resolve().is_relative_to(data):
             raise ValueError(f'Data child resolves outside selected directory: {name}')
     for name in (f'server-{port}.log', f'server-{port}-error.log'):

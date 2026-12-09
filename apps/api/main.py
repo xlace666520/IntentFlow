@@ -455,6 +455,8 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     install_evidence_protocol(app, factory, data, ROOT, provider_client)
     from apps.api.teaching_events import install_teaching_events
     install_teaching_events(app, factory, data, ROOT)
+    from apps.api.independent_tasks import install_independent_tasks
+    install_independent_tasks(app, factory, data, ROOT)
     from apps.api.case_packages import install_case_packages
     if allow_case_package_imports is None:
         allow_case_package_imports = bool(identity)

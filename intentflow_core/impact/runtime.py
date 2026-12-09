@@ -49,7 +49,9 @@ class ExecutionManager:
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="intentflow-execution")
         with self.factory.begin() as s:
             from intentflow_core.teaching_event_replay import recover_interrupted
+            from intentflow_core.independent_tasks import recover_interrupted as recover_independent
             recover_interrupted(s)
+            recover_independent(s)
             for job in s.scalars(select(EngineeringRun).where(EngineeringRun.status.in_(["RUNNING", "CANCELLING"]))):
                 job.status = "INTERRUPTED"
                 job.finished_at = now()

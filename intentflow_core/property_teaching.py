@@ -24,7 +24,7 @@ def create_property(service, name, description="", ai=None, agile=None, resource
         ai=ai, iteration_count=4, iteration_length_weeks=(agile or {}).get("length_weeks", 2), iteration_goals=PROPERTY_ITERATION_GOALS)
     source = service.root / "examples/property-management"
     target = service.data_root / "repositories" / uid()
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns("case-materials", "events", "manifest.json", "__pycache__", "*.pyc", ".git"))
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns("case-materials", "events", "independent-tasks", "manifest.json", "__pycache__", "*.pyc", ".git"))
     git(target, "init", "-b", "main"); git(target, "add", ".")
     git(target, "-c", "user.name=IntentFlow", "-c", "user.email=local@intentflow.invalid", "commit", "-m",
         "增加第一轮核心报修脚手架")

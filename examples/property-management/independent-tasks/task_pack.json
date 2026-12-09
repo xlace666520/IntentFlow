@@ -1,0 +1,47 @@
+{
+  "schema_version": "independent-task-pack-1.0",
+  "task_definition_id": "IND-PROP-01",
+  "case_id": "property-management",
+  "min_frozen_rounds": 4,
+  "student_visible": {
+    "title": "独立排障挑战：预计联系时点已过，工单仍显示待联系或漏出复核线索",
+    "scenario_notice": "本任务为四轮完成后的独立未知问题练习（模拟故障场景，非真实社区事故）。具体根因未在四轮课堂讲授中直接给出，请先阅读允许查看的材料与日志，提出可验证假设并独立定位修复。",
+    "symptom_report": "物业值班组在日常回归巡检中发现：部分已派单且登记了预计联系安排的报修单，在逻辑时钟明显推进越过约定时间后，居民详情或客服巡检视图仍异常表现为‘尚未逾期/待按原时点联系’，或在经历一次返修重排后状态展示与实际约定脱节。",
+    "allowed_materials": [
+      {
+        "id": "ind-prop-01-ticket-log",
+        "title": "独立任务观察日志：三张问题工单的时间线快照",
+        "evidence_kind": "模拟数据",
+        "source_label": "独立排障受控日志样本",
+        "content": "逻辑时钟当前值 at=820\n记录1：工单 P-901（assigned，worker-a），登记时输入联系安排参数，预期在 660 前联系，但巡检快照判定未超期。\n记录2：工单 P-902（processing，worker-b），曾完成并由 resident-a 带原因返修，重设新预计联系时间 720 后，状态摘要仍沿用旧标记。\n记录3：保存状态至本地 JSON 并重新加载新实例后，在相同 at=820 下再次读取，核对内存态与恢复态是否存在偏差。"
+      },
+      {
+        "id": "ind-prop-01-scope-rules",
+        "title": "独立任务修改边界与保护要求",
+        "evidence_kind": "约定",
+        "source_label": "独立任务验收契约",
+        "content": "1. 允许检查和修改案例副本中的 maintenance.py、readmodel.py、storage.py 与 learner_tests/**。\n2. 严禁修改或删除 tests/** 下的既有四轮官方保护测试。\n3. 修复当前问题后，四轮原有的报修闭环、本人只读权限、所选 A/B/C 方案能力、取消返修与损坏文件保护必须 100% 继续通过。"
+      }
+    ],
+    "tiered_hints": {
+      "1": {
+        "level": 1,
+        "kind": "operational_hint",
+        "title": "一级帮助：操作与排查入口提示",
+        "content": "建议先在独立任务工作副本中运行既有测试与问题重放脚本，重点对照 maintenance.py 中写入联系时间/返修重置的代码路径，以及 readmodel.py（或 overdue 筛选）读取比较时间字段的位置。"
+      },
+      "2": {
+        "level": 2,
+        "kind": "method_hint",
+        "title": "二级帮助：假设收缩与对照实验方法",
+        "content": "不要只看正常中间值。请在 learner_tests 中构造三组最小对照输入：① 刚登记联系时间在临界点前后（at-1、at、at+1 及含宽限端点）；② 返修清空后再重设新联系时间；③ save_state 后全新 load_state 实例在同一逻辑时点读取，观察是写入单位/缓存脏值还是比较条件本身出了偏差。"
+      },
+      "3": {
+        "level": 3,
+        "kind": "reference_outline",
+        "title": "三级帮助：核心不变量核对清单",
+        "content": "逐项核查以下三处常见缺陷点：① 时间单位与缺省值回退（是否误将 None/旧字段回退成了 1440 最大分钟或发生单位倍乘）；② 返修 reopen 与重设联系时间时派生状态字段（如 contact_pending / contact_cache）是否同步刷新；③ 比较运算符方向及恢复加载后的整数类型还原。"
+      }
+    }
+  }
+}

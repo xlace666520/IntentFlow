@@ -195,9 +195,13 @@ for _record in (Revision, Baseline, Iteration, TypedRelation, EngineeringEvent, 
 def _learning_immutable(mapper, connection, target):
     if target.kind == 'TEACHING_EVENT_EXECUTION' and inspect(target).attrs.kind.history.deleted == ['TEACHING_EVENT_RUN']:
         return
+    if target.kind == 'INDEPENDENT_TASK_VERIFICATION' and inspect(target).attrs.kind.history.deleted == ['INDEPENDENT_TASK_RUN']:
+        return
     if target.kind in {"LEARNING_SUBMISSION", "LEARNING_SUBMISSION_V2", "LEARNING_FEEDBACK", "LEARNING_FEEDBACK_ADVICE",
                        "DECISION_PREVIEW", "DECISION_APPLIED", "TEACHING_EVENT_EXECUTION",
-                       "MAINTENANCE_CONTRACT_PREVIEW", "MAINTENANCE_CONTRACT_APPLIED", "CASE_UPGRADE_PREVIEW"}:
+                       "MAINTENANCE_CONTRACT_PREVIEW", "MAINTENANCE_CONTRACT_APPLIED", "CASE_UPGRADE_PREVIEW",
+                       "INDEPENDENT_TASK_HINT", "INDEPENDENT_TASK_SUBMISSION", "INDEPENDENT_TASK_REVISION",
+                       "INDEPENDENT_TASK_VERIFICATION"}:
         raise ValueError("学习提交及当时反馈只追加保存，不能覆盖历史")
 
 event.listen(EngineeringDraft, "before_update", _learning_immutable)

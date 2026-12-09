@@ -1,0 +1,47 @@
+{
+  "schema_version": "independent-task-pack-1.0",
+  "task_definition_id": "IND-CAMP-01",
+  "case_id": "campus-enrollment",
+  "min_frozen_rounds": 4,
+  "student_visible": {
+    "title": "独立排障挑战：活动容量变化与退选交织后，报名人数与候补状态不一致",
+    "scenario_notice": "本任务为校园活动报名案例四轮完成后的独立未知问题练习（模拟教学情境）。请仅依据允许查看的规则、轨迹样本与工作副本代码提出可验证假设，完成定位、修复、固定提交复验与复盘。",
+    "symptom_report": "社团管理员在模拟演练一次讲座的场地调整时发现：活动经历满额排队、场地容量调整以及部分已报名学生取消退选后，系统显示的剩余名额（remaining_capacity）、正式占用席位与候补队列队首同学的状态出现自相矛盾。",
+    "allowed_materials": [
+      {
+        "id": "ind-camp-01-trace-log",
+        "title": "独立任务观察日志：容量调整与退选序列快照",
+        "evidence_kind": "模拟数据",
+        "source_label": "独立排障受控轨迹样本",
+        "content": "活动 ACT-900 初始容量 4 人，S1..S4 已正式报名，S5、S6 依次于 at=100、at=110 进入 waitlisted。\n操作序列 A：组织者将容量从 4 缩减至 3（已录取 4 人按规则保留不踢出），随后 S2 于 at=200 取消报名。\n操作序列 B：名额释放触发候补流转（或预留截止时点核查），保存状态并从磁盘恢复加载后，核对正式占用总数、remaining_capacity 及候补队首顺位。\n异常现象：观察到总占用超过当前生效容量上限、临界时点重复占座或恢复后递补顺序颠倒。"
+      },
+      {
+        "id": "ind-camp-01-scope-rules",
+        "title": "独立任务修改边界与保护要求",
+        "evidence_kind": "约定",
+        "source_label": "独立任务验收契约",
+        "content": "1. 允许检查和修改副本仓库中的 waitlist.py、readmodel.py、storage.py 与 learner_tests/**。\n2. 严禁修改 models.py 与官方 tests/**。\n3. 必须同时满足：任何时刻新触发递补后的总有效占座（enrolled + pending_confirm）不得超过当前 capacity；已录取学生不因缩容被踢；本人只读隐私保护与四轮既有测试全部继续通过。"
+      }
+    ],
+    "tiered_hints": {
+      "1": {
+        "level": 1,
+        "kind": "operational_hint",
+        "title": "一级帮助：操作与模块定位提示",
+        "content": "请先运行工作副本中的现有测试和重放，重点对比 waitlist.py 中处理退选递补、容量调整与预留超时的函数，以及 storage.py 恢复队列顺序和 readmodel.py 计算 remaining_capacity 的逻辑。"
+      },
+      "2": {
+        "level": 2,
+        "kind": "method_hint",
+        "title": "二级帮助：构造最小反例测试方法",
+        "content": "在 learner_tests 中分别针对以下三个独立假设写断言：① `capacity=4` 满额后缩容至 `3`，再取消 1 人（此时仍占 3 人 == 新容量 3，可用余量应为 0，是否错误递补了第 4 人？）；② 截止时间刚好等于 `offer_deadline` 时的确认与过期边界；③ 多次退选重排并 save/load 后的候补队列时间戳排序。"
+      },
+      "3": {
+        "level": 3,
+        "kind": "reference_outline",
+        "title": "三级帮助：核心不变量核对清单",
+        "content": "逐一核对三项核心不变量：① 退选后不可无条件‘退 1 补 1’，必须先计算 `occupied = count(enrolled) + count(pending_confirm)`，仅当 `occupied < current_capacity` 时才可递补 `current_capacity - occupied` 个名额；② 严格区分 `at <= offer_deadline`（可确认）与 `at > offer_deadline`（可过期释放）；③ 恢复存档时候补队列须按入队 `(joined_at, sequence)` 稳定排序。"
+      }
+    }
+  }
+}
