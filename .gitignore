@@ -27,6 +27,7 @@ env/
 .venv
 node_modules/
 .intentflow-data/
+.intentflow-data-*/
 .intentflow-secrets/
 playwright-report/
 test-results/
@@ -43,6 +44,8 @@ test-results/
 *.log
 .env
 .env.local
+.env.*
+!.env.example
 *.lock
 
 # Spec Kit-specific files

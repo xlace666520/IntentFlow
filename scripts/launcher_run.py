@@ -12,7 +12,7 @@ import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
-from intentflow_core.startup import (configuration, inspect_instance, lease, process_created,
+from intentflow_core.startup import (DEFAULT_PORT, configuration, inspect_instance, lease, process_created,
     read_record, request, stop_existing, verified_instance, write_record, windows_job)
 
 
@@ -178,7 +178,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--data-directory')
     parser.add_argument('--log-directory')
-    parser.add_argument('--port', type=int, default=8879)
+    parser.add_argument('--port', type=int, default=DEFAULT_PORT)
     parser.add_argument('--version', required=True)
     for flag in ('no-browser', 'auto-setup', 'allow-environment-repair', 'allow-dependency-install',
                  'allow-web-build', 'allow-repository-path-repair', 'allow-database-migration', 'allow-stop-existing'):

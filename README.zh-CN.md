@@ -1,3 +1,5 @@
+IntentFlow 应用的 3.4.0 安装与交接见[应用 README](README.md)和[版本说明](IntentFlow-V3.4.0-Release-Notes.md)。以下为仓库保留的上游 Spec Kit 使用说明。
+
 <div align="center">
     <img src="./media/logo_large.webp" alt="Spec Kit Logo" width="200" height="200"/>
     <h1>🌱 Spec Kit</h1>

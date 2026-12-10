@@ -14,6 +14,9 @@ import urllib.error
 import urllib.request
 
 
+DEFAULT_PORT = 8880
+
+
 def canonical(value, root):
     path = Path(value).expanduser()
     return (path if path.is_absolute() else Path(root) / path).resolve()
@@ -23,7 +26,7 @@ def fingerprint(path):
     return hashlib.sha256(os.path.normcase(str(Path(path).resolve())).encode()).hexdigest()
 
 
-def configuration(root, data=None, logs=None, port=8879):
+def configuration(root, data=None, logs=None, port=DEFAULT_PORT):
     root = Path(root).resolve()
     data = canonical(data or '.intentflow-data', root)
     logs = canonical(logs, root) if logs else data

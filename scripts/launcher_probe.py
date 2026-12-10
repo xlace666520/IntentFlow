@@ -10,12 +10,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
+from intentflow_core.startup import DEFAULT_PORT, configuration, inspect_instance
+
 DATA = ROOT / ".intentflow-data"
 LOGS = None
 
 
 def validate_data_paths():
-    from intentflow_core.startup import configuration
     configuration(ROOT, DATA, LOGS)
 
 
@@ -106,11 +107,10 @@ if __name__ == "__main__":
     parser.add_argument('action')
     parser.add_argument('--data-directory')
     parser.add_argument('--log-directory')
-    parser.add_argument('--port', type=int, default=8879)
+    parser.add_argument('--port', type=int, default=DEFAULT_PORT)
     parser.add_argument('--allow-database-migration', action='store_true')
     args = parser.parse_args()
     try:
-        from intentflow_core.startup import configuration, inspect_instance
         config = configuration(ROOT, args.data_directory, args.log_directory, args.port)
         DATA, LOGS = Path(config['data']), Path(config['logs'])
         def inspect_service():

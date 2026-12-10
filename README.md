@@ -1,10 +1,12 @@
-# IntentFlow 3.3.0
+# IntentFlow 3.4.0
 
 本地教学与工程工作台。同一个物业报修项目顺序完成四轮，每轮包含项目理解、问题与证据、需求与原型、工程设计、代码变更、验证与复验、运行评估、过程复盘八阶段。
 
 ## 启动
 
-双击start-intentflow.cmd。默认地址http://127.0.0.1:8879；首次需要独立Python 3.11及以上、受支持的Node.js和安装依赖/构建权限。启动器检查并准备本目录.venv和前端，数据默认.intentflow-data。-CheckOnly只读检查，-DataDirectory、-LogDirectory选择独立目录；数据库迁移需-AllowDatabaseMigration。
+在 Windows 上双击 `start-intentflow.cmd`，默认地址为 `http://127.0.0.1:8880/`。首次启动需要 Git、Python 3.11+、Node.js 20.19+（20.x）或 22.12+（22.x 及以后受支持版本）、npm 和访问依赖镜像的网络。启动器准备本目录的 `.venv` 和前端构建，数据存于 `.intentflow-data`。
+
+`-CheckOnly` 用于只读检查。通过 `-Port`、`-DataDirectory`、`-LogDirectory` 可启动独立验收实例。数据库迁移使用 `-AllowDatabaseMigration`，执行前应备份数据。双终端开发及解包安装命令见[版本说明](IntentFlow-V3.4.0-Release-Notes.md)。
 
 ## 四轮任务
 
@@ -28,8 +30,8 @@
 
 ## 版本与历史
 
-应用/API/前端包/启动输出统一3.3.0；教学材料与工程合同独立演进：前两轮材料及现有模拟数据沿用property-materials-1.1，第三、四轮文本材料采用property-materials-1.2，方案合同另存版本；共同工程合同仍为property-contract-3。上游Specify CLI包保留1.0.5.dev0。
+应用、API、前端包和启动输出的版本为 3.4.0。教学材料及工程合同各自保留版本。前两轮材料及现有模拟数据使用 `property-materials-1.1`，第三、四轮文本材料使用 `property-materials-1.2`。共同工程合同为 `property-contract-3`，方案合同另行版本化。上游 Specify CLI 包版本为 `1.0.5.dev0`。
 本仓库从原版历史派生，按功能分步追加本地提交，历史不重写。数据、虚拟环境、密钥、构建目录与验收日志不进Git。
 具体说明见docs下的启动、资料室、需求体验、候选填写、代码应用、工程验证、分轮运行、学习与自动演示文档。
 
-3.3.0变更、兼容边界与已知限制见[版本说明](docs/releases/3.3.0-版本说明.md)。
+开发者和 AI Agent 从 [AGENTS.md](AGENTS.md) 开始，具体操作见 [Agent 工程工作流](IntentFlow-Agent-Workflow.md)。旧版行为可查阅 [3.3.0 版本说明](docs/releases/3.3.0-版本说明.md)。

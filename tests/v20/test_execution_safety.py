@@ -175,7 +175,7 @@ def test_teaching_launcher_check_only_is_read_only(tmp_path):
     assert result.returncode==0,result.stdout+result.stderr
     from intentflow_core.release import VERSION
     assert VERSION in result.stdout
-    assert "8879" in result.stdout
+    assert "http://127.0.0.1:8880" in result.stdout
     assert files()==before
 
 @pytest.mark.skipif(shutil.which("powershell.exe") is None, reason="Windows launcher acceptance")

@@ -130,9 +130,13 @@ def test_frontend_changes_require_new_build(tmp_path):
         (web / directory).mkdir(parents=True)
     source = web / 'src/main.ts'
     source.write_text('source')
+    release = tmp_path / 'intentflow_core/release.py'
+    release.parent.mkdir()
+    release.write_text('VERSION = "3.4.0"\n')
     dist = web / 'dist/index.html'
     dist.write_text('build')
     os.utime(source, (100, 100)); os.utime(dist, (200, 200))
+    os.utime(release, (100, 100))
     run_ps(f"$teachingRoot='{tmp_path}'; if (Test-WebBuildNeeded) {{ exit 41 }}")
     os.utime(source, (300, 300))
     run_ps(f"$teachingRoot='{tmp_path}'; if (-not (Test-WebBuildNeeded)) {{ exit 42 }}")
@@ -140,6 +144,9 @@ def test_frontend_changes_require_new_build(tmp_path):
     public = web / 'public/config.json'
     public.write_text('{}')
     run_ps(f"$teachingRoot='{tmp_path}'; if (-not (Test-WebBuildNeeded)) {{ exit 43 }}")
+    os.utime(public, (100, 100))
+    os.utime(release, (300, 300))
+    run_ps(f"$teachingRoot='{tmp_path}'; if (-not (Test-WebBuildNeeded)) {{ exit 44 }}")
 
 
 @pytest.mark.skipif(PS is None, reason='Windows launcher')
