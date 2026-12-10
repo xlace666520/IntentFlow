@@ -14,7 +14,7 @@ from sqlalchemy import select
 from intentflow_core.models import database, Project, Artifact, SkillRun, serialize
 from intentflow_core.service import Service, SINGLETON_FORMAL_KINDS
 from skill_runtime import catalog
-from adapters.llm import public_catalog
+from adapters.llm import SecretStore, public_catalog
 from adapters.llm.openai_compatible import OpenAICompatibleProvider
 from adapters.llm.providers import PROVIDERS
 from intentflow_core.versioning import VersionConflict, Versioning
@@ -70,10 +70,18 @@ class RunInput(Strict):
 class WorkflowRunInput(Strict):
     mode: Literal["manual", "llm"] | None = None
 
-class AITestInput(Strict):
+class AIConnectionInput(Strict):
     provider: Literal["bigmodel", "siliconflow"] = "bigmodel"
     model: str = Field(min_length=1, max_length=200)
+
+class AITestInput(AIConnectionInput):
     api_key: SecretStr
+
+class ProjectAIInput(AIConnectionInput):
+    api_key: SecretStr | None = None
+
+class ProjectAISettings(ProjectAIInput):
+    enabled: bool
 
 class ReviewInput(Strict):
     decision: Literal["accept", "reject"]
@@ -247,12 +255,16 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     def ai_providers():
         return public_catalog()
 
+    def test_connection(provider_id, model, key):
+        if not model or len(key) < 8:
+            raise ValueError("请填写模型 ID 和有效的接口密钥。")
+        provider = OpenAICompatibleProvider(provider_id, PROVIDERS[provider_id]["endpoint"],
+                                            model, key, provider_client)
+        return provider.test_connection()
+
     @app.post("/api/ai/test")
     def test_ai(body: AITestInput):
-        provider_config = PROVIDERS[body.provider]
-        provider = OpenAICompatibleProvider(body.provider, provider_config["endpoint"], body.model,
-                                            body.api_key.get_secret_value(), provider_client)
-        return provider.test_connection()
+        return test_connection(body.provider, body.model.strip(), body.api_key.get_secret_value().strip())
 
     @app.get("/api/skills")
     def skills():
@@ -272,6 +284,59 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
             manifest_path=body.manifest_path, ai=ai, iteration_count=body.iteration_count,
             iteration_length_weeks=body.iteration_length_weeks,
             iteration_goals=body.iteration_goals)))
+
+    def saved_ai_key(config, provider):
+        ref = config.get("credential_ref")
+        if provider != config.get("provider") or not ref:
+            return ""
+        try:
+            return SecretStore(data / ".intentflow-secrets").get(ref)
+        except ValueError:
+            return ""
+
+    def public_ai(config):
+        provider = config.get("provider", "bigmodel")
+        if provider not in PROVIDERS:
+            provider = "bigmodel"
+        return {"enabled": bool(config.get("enabled")), "provider": provider,
+                "model": config.get("model", PROVIDERS[provider]["default_model"]),
+                "has_key": bool(saved_ai_key(config, provider))}
+
+    @app.get("/api/projects/{pid}/ai")
+    def project_ai(pid: str):
+        return operation(lambda svc: public_ai(svc.project(pid).details.get("ai") or {}))
+
+    @app.put("/api/projects/{pid}/ai")
+    def save_project_ai(pid: str, body: ProjectAISettings):
+        new_ref = None
+        model = body.model.strip()
+        key = body.api_key.get_secret_value().strip() if body.api_key else ""
+        if not model or (key and len(key) < 8):
+            raise ValueError("请填写模型 ID 和有效的接口密钥。")
+        try:
+            with factory.begin() as session:
+                project = Service(session, data, ROOT).project(pid)
+                old = project.details.get("ai") or {}
+                config = {"enabled": body.enabled, "provider": body.provider, "model": model}
+                if key:
+                    new_ref = SecretStore(data / ".intentflow-secrets").put(key)
+                    config.update(credential_ref=new_ref, masked="********")
+                elif saved_ai_key(old, body.provider):
+                    config.update(credential_ref=old["credential_ref"], masked="********")
+                elif body.enabled:
+                    raise ValueError("启用 AI 前请为所选服务商填写接口密钥。")
+                project.details = {**project.details, "ai": config}
+                return public_ai(config)
+        except Exception:
+            if new_ref:
+                SecretStore(data / ".intentflow-secrets").discard(new_ref)
+            raise
+
+    @app.post("/api/projects/{pid}/ai/test")
+    def test_project_ai(pid: str, body: ProjectAIInput):
+        config = operation(lambda svc: svc.project(pid).details.get("ai") or {})
+        key = body.api_key.get_secret_value().strip() if body.api_key else ""
+        return test_connection(body.provider, body.model.strip(), key or saved_ai_key(config, body.provider))
 
     @app.get("/api/projects/{pid}/context")
     def project_context(pid: str):

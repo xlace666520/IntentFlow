@@ -90,6 +90,7 @@ function Test-WebBuildNeeded {
     $inputs = @(Get-ChildItem -LiteralPath $webRoot -File | Where-Object {
         $_.Name -match '^(package.*\.json|.*config.*|index\.html)$'
     })
+    $inputs += Get-Item -LiteralPath (Join-Path $teachingRoot 'intentflow_core\release.py')
     foreach ($directory in @('src', 'public')) {
         $source = Join-Path $webRoot $directory
         if (Test-Path -LiteralPath $source) { $inputs += @(Get-ChildItem -LiteralPath $source -Recurse -File) }

@@ -35,7 +35,15 @@ async function create(page:Page,name:string,mode:'case'|'benchmark',ai=false,man
  await dialog.getByText(mode==='case'?'校园报名旧示例':'基准案例',{exact:true}).click()
  await dialog.getByRole('textbox',{name:'项目名称'}).fill(name)
  if(manifest)await (await item(dialog,'基准案例清单本地路径')).locator('input').fill(manifest)
- if(ai){await dialog.getByText('使用智能辅助',{exact:true}).click();await (await item(dialog,'智谱接口密钥')).locator('input').fill('test-key-local-only');await dialog.getByRole('button',{name:'测试连接'}).click();await expect(dialog.getByText(/连接成功/)).toBeVisible()}
+ if(ai){
+   await dialog.getByRole('button',{name:'配置 AI 接口'}).click()
+   const aiDialog=page.getByRole('dialog',{name:'AI 接口',exact:true})
+   await aiDialog.getByLabel('接口密钥',{exact:true}).fill('test-key-local-only')
+   await aiDialog.getByRole('switch',{name:'启用智能辅助'}).click()
+   await aiDialog.getByRole('button',{name:'测试连接'}).click()
+   await expect(aiDialog.getByText('连接成功')).toBeVisible()
+   await aiDialog.getByRole('button',{name:'带入新建项目'}).click()
+ }
  await dialog.getByRole('button',{name:'创建并进入第 1 轮',exact:true}).click()
  await expect(page.getByText('项目理解',{exact:true}).first()).toBeVisible()
 }

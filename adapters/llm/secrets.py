@@ -35,3 +35,7 @@ class SecretStore:
     def masked(self, ref):
         self.get(ref)
         return "********"
+
+    def discard(self, ref):
+        if isinstance(ref, str) and REF.fullmatch(ref):
+            (self.root / (ref + ".key")).unlink(missing_ok=True)

@@ -22,7 +22,13 @@ test('审阅草稿在关闭、刷新和切换阶段后保留；必填与放弃�
  await expect(walkthrough).toContainText('依据：')
  await walkthrough.getByRole('button',{name:'明确问题',exact:true}).hover()
  await expect(walkthrough).toContainText('系统负责什么？本轮明确不负责什么？')
- await expect(sources.locator('.markdown-content h1').first()).toContainText('首轮任务书与范围')
+ const task=sources.locator('details').filter({has:page.locator('summary').filter({hasText:/^首轮任务书与范围$/})})
+ if(await task.getAttribute('open')===null)await task.locator('summary').click()
+ await expect(task.locator('.material-metadata')).toContainText('教学任务与验收约定')
+ await expect(task.locator('.markdown-content')).toBeVisible()
+ const rules=sources.locator('details').filter({has:page.locator('summary').filter({hasText:/^首轮字段状态与角色约定$/})})
+ await rules.locator('summary').click()
+ await expect(rules.getByRole('table',{name:'动作表'}).getByRole('row')).toHaveCount(8)
  await expect(dialog.locator('.review-source-panel details[open]').first()).toBeVisible()
  const reading=dialog.locator('.el-dialog__body')
  expect(await reading.evaluate(element=>element.scrollHeight>element.clientHeight)).toBe(true)
@@ -62,6 +68,31 @@ test('审阅草稿在关闭、刷新和切换阶段后保留；必填与放弃�
  await page.getByRole('button',{name:'继续审阅草稿',exact:true}).click()
  await expect(field).toHaveValue('草稿恢复测试：仅处理社区公共报修')
  expect(errors).toEqual([])
+})
+
+test('资料室正确显示动作表，窄屏仅滚动表格',async({page},testInfo)=>{
+ await page.goto('/')
+ await page.getByRole('button',{name:'体验物业管理完整示例',exact:true}).click()
+ const materialName='首轮字段状态与角色约定'
+ await page.locator('.property-materials').getByRole('button',{name:new RegExp(materialName)}).click()
+ const drawer=page.getByRole('dialog',{name:materialName})
+ const table=drawer.getByRole('table',{name:'动作表'})
+ await expect(table.getByRole('row')).toHaveCount(8)
+ await expect(table.getByRole('columnheader')).toHaveText(['动作','身份','前置状态','结果'])
+ await expect(drawer.locator('.material-metadata')).toContainText('property-materials-1.1')
+ await expect(drawer.locator('.markdown-content')).not.toContainText('所属：')
+ await expect(drawer.locator('.markdown-content p').first().locator('.markdown-line')).toHaveCount(4)
+ await page.screenshot({path:testInfo.outputPath('material-desktop.png'),animations:'disabled'})
+
+ await page.setViewportSize({width:340,height:760})
+ const tableRegion=drawer.getByRole('region',{name:'动作表'})
+ await tableRegion.scrollIntoViewIfNeeded()
+ expect(await tableRegion.evaluate(e=>e.scrollWidth>e.clientWidth)).toBe(true)
+ expect(await drawer.locator('.el-drawer__body').evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+ await page.screenshot({path:testInfo.outputPath('material-narrow.png'),animations:'disabled'})
+
+ await page.keyboard.press('Escape')
+ await expect(drawer).toBeHidden()
 })
 
 test('手机端主操作可见、流程可滚动、审阅无横向溢出；提交失败后可重试',async({page},testInfo)=>{

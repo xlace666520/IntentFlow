@@ -4,7 +4,7 @@ import {ElMessage} from 'element-plus'
 import {formatDateTime} from './presentation'
 import {prototypeSteps as legacySteps,prototypeProgress} from './prototypeGuide'
 import CodeChangeWorkspace from './CodeChangeWorkspace.vue'
-import MarkdownContent from './MarkdownContent.vue'
+import MaterialDocument from './MaterialDocument.vue'
 import NaturalData from './NaturalData.vue'
 import './property.css'
 const props=defineProps<{projectId:string;stage:string;artifacts:any[]}>()
@@ -129,5 +129,7 @@ defineExpose({showMaterial,finalize,reload})
  </section>
  <template #footer><el-button v-if="canAdjustDecision" :disabled="busy||decisionRefreshNeeded" @click="openDecisionSelection">{{hasDecision?'调整方案':'返回方案选择'}}</el-button><el-button v-if="canAdjustDecision" :disabled="busy||decisionRefreshNeeded" @click="forkDecision">从第二轮快照创建方案副本</el-button><el-button :disabled="busy" @click="decisionDetailsOpen=false">关闭详情</el-button></template>
 </el-dialog>
-<el-drawer v-model="materialsOpen" :title="material?.title||'本轮材料'" size="min(760px,96vw)"><p>第 {{state.round}} 轮 · {{material?.data.source_label||'人工提供'}} · {{material?.data.material_version}}</p><MarkdownContent :source="material?.data.content||''"/></el-drawer>
+<el-drawer v-model="materialsOpen" class="material-reader-drawer" :title="material?.title||'本轮材料'" size="min(860px,100vw)">
+ <MaterialDocument v-if="material" :title="material.title" :data="material.data"/>
+</el-drawer>
 </template>

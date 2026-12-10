@@ -1,30 +1,37 @@
 <script setup lang="ts">
+import { practiceCases } from './practiceCases'
+
 defineProps<{ busy: boolean }>()
 const emit = defineEmits<{ property: []; campus: [] }>()
+const { property, campus } = practiceCases
 </script>
 
 <template>
   <div class="practice-case-grid">
     <article class="practice-case-card practice-case-featured">
-      <span class="practice-case-type">完整案例 · 四轮演进</span>
-      <h3>青禾社区物业管理</h3>
-      <p>居民提交报修后，客服要派单、维修人员要记录处理结果，居民最后确认。先跑通这条链路，再根据试用反馈和工单样本改进交接与联系安排。</p>
+      <span class="practice-case-type">物业报修 · 四轮实践</span>
+      <h3>{{ property.title }}</h3>
+      <p>{{ property.original }}</p>
       <ol class="practice-case-flow" aria-label="首轮报修流程">
         <li>居民报修</li><li>客服派单</li><li>维修处理</li><li>居民确认</li>
       </ol>
-      <p class="practice-case-evidence"><b>交付怎么核对</b> 对照角色权限测试、同一工单的状态轨迹和最终代码版本。</p>
+      <p class="practice-case-evidence"><b>实践任务</b> {{ property.assignment }}</p>
+      <p class="practice-case-evidence"><b>工程证据</b> {{ property.evidence }}</p>
+      <a class="practice-case-source" :href="property.source.url" target="_blank" rel="noopener noreferrer">{{ property.source.label }} <span aria-hidden="true">↗</span></a>
       <button type="button" :disabled="busy" class="practice-case-action" @click="emit('property')">
         打开物业案例 <span aria-hidden="true">→</span>
       </button>
     </article>
     <article class="practice-case-card">
-      <span class="practice-case-type">早期案例 · 并发修复</span>
-      <h3>校园活动报名</h3>
-      <p>学生同时提交报名，结果突破了名额上限。从已有代码和原始材料出发，定位问题并验证改动。</p>
-      <dl class="practice-case-metrics" aria-label="教学日志样本">
+      <span class="practice-case-type">活动报名 · 并发修复</span>
+      <h3>{{ campus.title }}</h3>
+      <p>{{ campus.original }}</p>
+      <p class="practice-case-sample-label">教学模拟 · 修复前</p>
+      <dl class="practice-case-metrics" aria-label="教学模拟样本">
         <div><dt>活动限额</dt><dd>30</dd></div><div><dt>并发请求</dt><dd>42</dd></div><div><dt>报名成功</dt><dd>34</dd></div>
       </dl>
-      <p class="practice-case-evidence"><b>交付怎么核对</b> 用并发测试确认成功人数不超过上限。</p>
+      <p class="practice-case-evidence"><b>实践任务</b> {{ campus.assignment }}</p>
+      <a class="practice-case-source" :href="campus.source.url" target="_blank" rel="noopener noreferrer">{{ campus.source.label }} <span aria-hidden="true">↗</span></a>
       <button type="button" :disabled="busy" class="practice-case-action" @click="emit('campus')">
         开始校园练习 <span aria-hidden="true">→</span>
       </button>
@@ -54,8 +61,10 @@ const emit = defineEmits<{ property: []; campus: [] }>()
 .practice-case-metrics dd {margin:0;color:#edf5ff;font-size:1.35rem;font-variant-numeric:tabular-nums}
 .practice-case-evidence {font-size:var(--if-font-size-sm)}
 .practice-case-evidence b {color:#dcecff}
+.practice-case-card .practice-case-sample-label{color:#a8cae8;font-size:var(--if-font-size-xs)}
+.practice-case-source{display:inline-block;margin-top:auto;color:#99cef1;font-size:var(--if-font-size-xs);text-underline-offset:3px;overflow-wrap:anywhere}
 .practice-case-action {
-  display:flex;align-items:center;gap:10px;min-height:40px;margin-top:auto;padding:6px 14px;
+  display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 14px;
   border:1px solid #456b96;border-radius:var(--if-radius-sm);background:#173756;color:#edf5ff;font:inherit;cursor:pointer;
 }
 .practice-case-action:hover,.practice-case-action:focus-visible {border-color:var(--if-brand-ice);outline-offset:3px}
