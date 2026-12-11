@@ -17,10 +17,18 @@ for(const viewport of viewports)test(`V3.4 公共区域 ${viewport.width}x${view
  // Identical deterministic common fixtures; real persistence is separately tested.
  const projects=[0,1].map(n=>({id:`parity-project-${n}`,name:'共有同名项目',description:'相同项目说明',source_type:'blank',repository:'',created_at:'2026-12-01T10:00:00',details:{agile:{current_iteration:1,iterations:[]},ai:{enabled:false}}}))
  const settings={enabled:false,provider:'bigmodel',model:'glm-4-flash-250414',has_key:false}
+ let holdCatalog=false,holdSave=false
+ const catalogGates:Array<()=>void>=[],testGates:Array<()=>void>=[],saveGates:Array<()=>void>=[]
  for(const page of pages){
   await page.route('**/api/projects',route=>route.fulfill({json:projects}))
-  await page.route('**/api/ai/providers',route=>route.fulfill({json:[{id:'bigmodel',name:'智谱 BigModel',models:['glm-4-flash-250414'],default_model:'glm-4-flash-250414'},{id:'siliconflow',name:'SiliconFlow',models:['THUDM/GLM-4-9B-0414'],default_model:'THUDM/GLM-4-9B-0414'}]}))
-  await page.route('**/api/ai/test',route=>route.fulfill({status:400,json:{detail:'对照构造：连接失败，请检查接口配置。'}}))
+  await page.route('**/api/ai/providers',async route=>{
+   if(holdCatalog)await new Promise<void>(resolve=>catalogGates.push(resolve))
+   await route.fulfill({json:[{id:'bigmodel',name:'智谱 BigModel',models:['glm-4-flash-250414'],default_model:'glm-4-flash-250414'},{id:'siliconflow',name:'SiliconFlow',models:['THUDM/GLM-4-9B-0414'],default_model:'THUDM/GLM-4-9B-0414'}]})
+  })
+  await page.route('**/api/ai/test',async route=>{
+   await new Promise<void>(resolve=>testGates.push(resolve))
+   await route.fulfill({status:400,json:{detail:'对照构造：连接失败，请检查接口配置。'}})
+  })
  }
  await Promise.all(pages.map((page,i)=>page.goto(i?candidate:reference)))
  await Promise.all(pages.map(page=>page.getByRole('button',{name:'进入工作台',exact:true}).click()))
@@ -73,11 +81,20 @@ for(const viewport of viewports)test(`V3.4 公共区域 ${viewport.width}x${view
  await Promise.all(pages.map(page=>page.keyboard.press('Escape')))
  await Promise.all(pages.map(page=>page.keyboard.press('Escape')))
  await Promise.all(pages.map(page=>expect(page.locator('.workspace-project-options:visible')).toHaveCount(0)))
+ holdCatalog=true
  await Promise.all(pages.map(page=>page.getByRole('button',{name:'AI 接口',exact:true}).click()))
+ await expect.poll(()=>catalogGates.length).toBe(2)
+ await compare('R04-reading-settings','.ai-settings-dialog')
+ holdCatalog=false
+ catalogGates.splice(0).forEach(resolve=>resolve())
+ await Promise.all(pages.map(page=>expect(page.getByLabel('模型 ID',{exact:true})).toBeEnabled()))
  await compare('R04-ai-new','.ai-settings-dialog')
  await Promise.all(pages.map(page=>page.getByLabel('接口密钥',{exact:true}).fill('fixture-key-123')))
  await compare('R05-ai-key','.ai-settings-dialog')
  await Promise.all(pages.map(page=>page.getByRole('dialog',{name:'AI 接口',exact:true}).getByRole('button',{name:'测试连接',exact:true}).click()))
+ await expect.poll(()=>testGates.length).toBe(2)
+ await compare('R05-test-pending','.ai-settings-dialog')
+ testGates.splice(0).forEach(resolve=>resolve())
  await Promise.all(pages.map(page=>expect(page.locator('.ai-settings-error')).toBeVisible()))
  await compare('R05-ai-error','.ai-settings-dialog')
  await Promise.all(pages.map(page=>page.locator('.ai-settings-dialog .el-select__wrapper').click()))
@@ -97,7 +114,10 @@ for(const viewport of viewports)test(`V3.4 公共区域 ${viewport.width}x${view
   await page.route('**/api/**',async route=>{
    const url=new URL(route.request().url());
    if(url.pathname==='/api/projects')return route.fulfill({json:[project]})
-   if(url.pathname.endsWith('/ai'))return route.fulfill({json:settings})
+   if(url.pathname.endsWith('/ai')){
+    if(route.request().method()==='PUT'&&holdSave)await new Promise<void>(resolve=>saveGates.push(resolve))
+    return route.fulfill({json:settings})
+   }
    if(url.pathname.endsWith('/ai/test'))return route.fulfill({json:{status:'ok'}})
    const response=await request.fetch(reference+url.pathname+url.search,{method:route.request().method(),data:route.request().postData()||undefined,headers:{'content-type':'application/json'}})
    if(url.pathname.endsWith('/artifacts')){
@@ -112,9 +132,21 @@ for(const viewport of viewports)test(`V3.4 公共区域 ${viewport.width}x${view
   await page.getByRole('button',{name:'进入项目 共有物业阅读',exact:true}).click()
  }
  await compare('R08-stage-ai','.workspace-stage-ai')
+ const originalAI=project.details.ai
+ project.details.ai={...originalAI,enabled:true}
+ await Promise.all(pages.map(page=>page.reload()))
+ await compare('R08-stage-ai-enabled','.workspace-stage-ai')
+ project.details.ai=originalAI
+ await Promise.all(pages.map(page=>page.reload()))
  await Promise.all(pages.map(page=>page.getByRole('button',{name:'AI 接口',exact:true}).click()))
  await compare('R04-existing-no-key','.ai-settings-dialog')
- await Promise.all(pages.map(page=>page.locator('.ai-settings-dialog .el-dialog__headerbtn').click()))
+ holdSave=true
+ await Promise.all(pages.map(page=>page.getByRole('button',{name:'保存项目设置',exact:true}).click()))
+ await expect.poll(()=>saveGates.length).toBe(2)
+ await compare('R04-saving-settings','.ai-settings-dialog')
+ holdSave=false
+ saveGates.splice(0).forEach(resolve=>resolve())
+ await Promise.all(pages.map(page=>expect(page.locator('.ai-settings-dialog:visible')).toHaveCount(0)))
  settings.has_key=true
  settings.enabled=true
  await Promise.all(pages.map(page=>page.getByRole('button',{name:'AI 接口',exact:true}).click()))
