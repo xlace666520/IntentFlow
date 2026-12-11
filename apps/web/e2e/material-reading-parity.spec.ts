@@ -1,6 +1,30 @@
 import {expect,test} from '@playwright/test'
 import {enterPropertyFixture} from './support/property-fixture'
 
+test('历史材料和冻结 Evidence 使用同一阅读组件并保留元信息',async({page,request})=>{
+ const project=await (await request.post('/api/projects',{data:{mode:'property',name:`历史材料 ${Date.now()}`}})).json()
+ const artifacts=await (await request.get(`/api/projects/${project.id}/artifacts`)).json()
+ const material=artifacts.find((item:any)=>item.kind==='Evidence')
+ await page.route('**/api/projects',async route=>{
+  const items=await (await route.fetch()).json()
+  const item=items.find((p:any)=>p.id===project.id)
+  item.details={...item.details,teaching_round:2,agile:{...item.details.agile,current_iteration:2}}
+  await route.fulfill({json:items})
+ })
+ await page.route(`**/api/projects/${project.id}/property/rounds/1/materials`,route=>route.fulfill({json:[material]}))
+ await page.route(`**/api/projects/${project.id}/teaching/rounds/1`,route=>route.fulfill({json:{round:{summary:'冻结摘要',snapshot:{code_commit:'fixed-commit'}},artifacts:[material]}}))
+ await enterPropertyFixture(page,project)
+ await page.locator('.iteration-roadmap ol button').first().click()
+ const history=page.locator('.iteration-materials')
+ await history.locator('summary').click()
+ await expect(history.locator('.material-metadata')).toBeVisible()
+ await expect(history.locator('.material-document')).toBeVisible()
+ const frozen=page.locator('.frozen-round-preview')
+ await frozen.locator('summary').click()
+ await expect(frozen.locator('.material-document')).toBeVisible()
+ expect(await (await request.get(`/api/projects/${project.id}/artifacts`)).json()).toEqual(artifacts)
+})
+
 test('资料阅读保留原文版本、引文行号和持久化记录，窄屏只在内容内滚动',async({page,request})=>{
  const created=await request.post('/api/projects',{data:{mode:'property',name:'材料阅读回归'}})
  expect(created.ok()).toBe(true)
