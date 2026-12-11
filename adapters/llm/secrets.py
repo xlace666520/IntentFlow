@@ -35,3 +35,11 @@ class SecretStore:
     def masked(self, ref):
         self.get(ref)
         return "********"
+
+    def discard(self, ref):
+        if not isinstance(ref, str) or not REF.fullmatch(ref):
+            raise ValueError('Invalid credential reference')
+        path = self.root / (ref + '.key')
+        if path.resolve().parent != self.root or path.is_symlink():
+            raise ValueError('Invalid credential reference')
+        path.unlink(missing_ok=True)

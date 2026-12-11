@@ -14,9 +14,9 @@ from sqlalchemy import select
 from intentflow_core.models import database, Project, Artifact, SkillRun, serialize
 from intentflow_core.service import Service, SINGLETON_FORMAL_KINDS
 from skill_runtime import catalog
-from adapters.llm import public_catalog
+from adapters.llm import SecretStore, public_catalog
 from adapters.llm.openai_compatible import OpenAICompatibleProvider
-from adapters.llm.providers import validate_api_key, validate_endpoint, validate_model
+from adapters.llm.providers import PROVIDERS, validate_api_key, validate_endpoint, validate_model
 from intentflow_core.versioning import VersionConflict, Versioning
 from apps.api.engineering import install_engineering
 from intentflow_core.release import VERSION, RELEASE_STAGE
@@ -78,6 +78,9 @@ class AITestInput(Strict):
     model: str = Field(min_length=1, max_length=200)
     endpoint: str = ""
     api_key: SecretStr = SecretStr("")
+
+class ProjectAISettings(AITestInput):
+    enabled: bool
 
 class ReviewInput(Strict):
     decision: Literal["accept", "reject"]
@@ -255,6 +258,82 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
     def test_ai(body: AITestInput):
         endpoint = validate_endpoint(body.provider, body.endpoint)
         key = validate_api_key(body.provider, endpoint, body.api_key.get_secret_value())
+        provider = OpenAICompatibleProvider(body.provider, endpoint, validate_model(body.model), key, provider_client)
+        return provider.test_connection()
+
+    def saved_ai_key(config, provider, endpoint=None):
+        if config.get('provider') != provider or not config.get('credential_ref'):
+            return ''
+        if endpoint is not None:
+            try:
+                if validate_endpoint(provider, config.get('endpoint', '')) != endpoint:
+                    return ''
+            except ValueError:
+                return ''
+        try:
+            return SecretStore(data / '.intentflow-secrets').get(config['credential_ref'])
+        except (ValueError, OSError):
+            return ''
+
+    def public_ai(config):
+        provider = config.get('provider', 'bigmodel')
+        if provider not in PROVIDERS:
+            provider = 'bigmodel'
+        result = {'enabled': bool(config.get('enabled')), 'provider': provider,
+                  'model': config.get('model') or PROVIDERS[provider]['default_model'],
+                  'has_key': bool(saved_ai_key(config, provider))}
+        if provider == 'openai_compatible':
+            result['endpoint'] = config.get('endpoint', '')
+        return result
+
+    @app.get('/api/projects/{pid}/ai')
+    def project_ai(pid: str):
+        return operation(lambda svc: public_ai(svc.project(pid).details.get('ai') or {}))
+
+    @app.put('/api/projects/{pid}/ai')
+    def save_project_ai(pid: str, body: ProjectAISettings):
+        new_ref = None
+        store = SecretStore(data / '.intentflow-secrets')
+        try:
+            with factory.begin() as session:
+                project = Service(session, data, ROOT).project(pid)
+                old = project.details.get('ai') or {}
+                model = validate_model(body.model)
+                key = body.api_key.get_secret_value().strip()
+                # Pausing an unchanged legacy endpoint must remain possible.
+                unchanged = (body.provider == old.get('provider') and
+                             body.endpoint == old.get('endpoint', '') and model == old.get('model'))
+                if not body.enabled and unchanged and not key:
+                    config = {**old, 'enabled': False}
+                else:
+                    endpoint = validate_endpoint(body.provider, body.endpoint)
+                    config = {'enabled': body.enabled, 'provider': body.provider, 'model': model,
+                              'endpoint': endpoint if body.provider == 'openai_compatible' else ''}
+                    existing = saved_ai_key(old, body.provider, endpoint)
+                    if key:
+                        key = validate_api_key(body.provider, endpoint, key)
+                        new_ref = store.put(key)
+                        config.update(credential_ref=new_ref, masked='********')
+                    elif existing:
+                        if body.enabled:
+                            validate_api_key(body.provider, endpoint, existing)
+                        config.update(credential_ref=old['credential_ref'], masked='********')
+                    elif body.enabled:
+                        raise ValueError('启用 AI 前请为所选服务商和地址填写有效接口密钥。')
+                project.details = {**project.details, 'ai': config}
+                result = public_ai(config)
+            return result
+        except Exception:
+            if new_ref:
+                store.discard(new_ref)
+            raise
+
+    @app.post('/api/projects/{pid}/ai/test')
+    def test_project_ai(pid: str, body: AITestInput):
+        config = operation(lambda svc: svc.project(pid).details.get('ai') or {})
+        endpoint = validate_endpoint(body.provider, body.endpoint)
+        key = body.api_key.get_secret_value().strip() or saved_ai_key(config, body.provider, endpoint)
+        key = validate_api_key(body.provider, endpoint, key)
         provider = OpenAICompatibleProvider(body.provider, endpoint, validate_model(body.model), key, provider_client)
         return provider.test_connection()
 

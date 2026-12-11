@@ -17,7 +17,7 @@ def api(tmp_path):
 
     def complete(request):
         requests.append(request)
-        if request.url.host == "localhost" and "response_format" in json.loads(request.content):
+        if request.url.host == "fallback.invalid" and "response_format" in json.loads(request.content):
             return httpx.Response(400, json={"error": "unsupported format"})
         return httpx.Response(200, json={"choices": [{"message": {"content": '{"connection":"ok"}'}}]})
 
@@ -31,7 +31,7 @@ def test_public_catalog_lists_all_three_providers(api):
     catalog = {entry["id"]: entry for entry in client.get("/api/ai/providers").json()}
     assert set(catalog) == {"bigmodel", "siliconflow", CUSTOM}
     assert catalog[CUSTOM]["custom_endpoint"] is True
-    assert catalog[CUSTOM]["optional_api_key_on_loopback"] is True
+    assert "optional_api_key_on_loopback" not in catalog[CUSTOM]
 
 
 def test_builtin_provider_ignores_custom_endpoint_override(api):
@@ -51,15 +51,15 @@ def test_invalid_custom_endpoints_are_rejected(api, endpoint):
     assert requests == []
 
 
-def test_remote_requires_key_and_loopback_retries_without_response_format(api):
+def test_remote_requires_key_and_retries_without_response_format(api):
     client, requests = api
     payload = {"provider": CUSTOM, "model": "model"}
     assert client.post("/api/ai/test", json={**payload, "endpoint": "https://example.invalid/v1"}).status_code == 400
-    response = client.post("/api/ai/test", json={**payload, "endpoint": "http://localhost:11434/v1/"})
+    response = client.post("/api/ai/test", json={**payload, "endpoint": "https://fallback.invalid/v1/", "api_key": "test-only-key"})
     assert response.status_code == 200
     assert len(requests) == 2
     assert {request.url.path for request in requests} == {"/v1/chat/completions"}
-    assert all("authorization" not in request.headers for request in requests)
+    assert all(request.headers["authorization"] == "Bearer test-only-key" for request in requests)
     assert "response_format" in json.loads(requests[0].content)
     assert "response_format" not in json.loads(requests[1].content)
 
@@ -70,8 +70,8 @@ def test_both_project_types_accept_both_providers(api, mode, provider):
     client, _ = api
     response = client.post("/api/projects", json={
         "name": "新项目", "mode": mode, "ai_enabled": True, "ai_provider": provider,
-        "ai_model": "model", "ai_endpoint": "http://localhost:11434/v1",
-        "api_key": "test-only-key" if provider == "siliconflow" else "",
+        "ai_model": "model", "ai_endpoint": "https://remote.invalid/v1",
+        "api_key": "test-only-key",
     })
     assert response.status_code == 201, response.text
     assert response.json()["details"]["ai"]["provider"] == provider

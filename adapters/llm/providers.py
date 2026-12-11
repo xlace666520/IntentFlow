@@ -1,5 +1,6 @@
 """Configurable provider registry."""
 from urllib.parse import urlsplit
+import ipaddress
 
 from .openai_compatible import OpenAICompatibleProvider
 from .secrets import SecretStore
@@ -25,14 +26,12 @@ OPENAI_COMPATIBLE = {
     "id": "openai_compatible",
     "name": "自定义 OpenAI 兼容服务",
     "endpoint": "",
-    "models": ["deepseek-chat", "qwen2.5-coder:7b", "gpt-4o-mini"],
+    "models": ["deepseek-chat", "gpt-4o-mini"],
     "default_model": "deepseek-chat",
     "custom_endpoint": True,
-    "optional_api_key_on_loopback": True,
 }
 
 PROVIDERS = {provider["id"]: provider for provider in (BIGMODEL, SILICONFLOW, OPENAI_COMPATIBLE)}
-LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 def public_catalog():
     return [{key: value for key, value in provider.items() if key != "endpoint"}
@@ -56,6 +55,18 @@ def validate_endpoint(provider_id, custom_endpoint=""):
             or endpoint.username is not None or endpoint.password is not None
             or endpoint.query or endpoint.fragment):
         raise ValueError("请输入有效的 HTTP 或 HTTPS 服务地址，地址中不能包含凭据、查询参数或片段")
+    host = endpoint.hostname.lower().rstrip('.')
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if host == 'localhost' or (address and (address.is_loopback or
+            (isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped and address.ipv4_mapped.is_loopback))):
+        raise ValueError('不再支持本地模型连接，请改用远程服务地址并填写有效 API Key。')
+    netloc = f'[{host}]' if ':' in host else host
+    if port and port != (443 if endpoint.scheme == 'https' else 80):
+        netloc += f':{port}'
+    endpoint = endpoint._replace(netloc=netloc)
     path = endpoint.path.rstrip("/")
     if path.endswith("/v1"):
         path += "/chat/completions"
@@ -67,8 +78,8 @@ def validate_api_key(provider_id, endpoint, api_key):
     key = api_key.strip()
     if any(ord(char) < 32 or ord(char) == 127 for char in key):
         raise ValueError("接口密钥包含无效字符")
-    if not key and not (provider_id == OPENAI_COMPATIBLE["id"] and urlsplit(endpoint).hostname in LOOPBACK_HOSTS):
-        raise ValueError("请填写接口密钥")
+    if len(key) < 8:
+        raise ValueError("请填写至少 8 字符的有效接口密钥")
     return key
 
 
