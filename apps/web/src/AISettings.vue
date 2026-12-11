@@ -24,7 +24,8 @@ function endpointIdentity(value = '') {
     const host = url.hostname.toLowerCase().replace(/\.$/, '')
     if (!['http:','https:'].includes(url.protocol) || host === 'localhost' || /^127\./.test(host) || host === '[::1]' || host.startsWith('[::ffff:7f') || url.username || url.password || url.search || url.hash) return ''
     url.hostname = host
-    url.pathname = url.pathname.replace(/\/$/, '').replace(/\/v1$/, '/v1/chat/completions')
+    const normalizedPath = url.pathname.replace(/\/+$/, '')
+    if (normalizedPath.endsWith('/v1')) url.pathname = normalizedPath + '/chat/completions'
     return url.href
   } catch { return '' }
 }
@@ -137,6 +138,7 @@ async function submit(kind: 'test' | 'save') {
       </el-form-item>
       <el-form-item v-if="remote" label="服务地址">
         <el-input v-model="form.endpoint" aria-label="服务地址" placeholder="https://api.example.com/v1" />
+        <p v-if="form.endpoint?.trim() && !validEndpoint" role="alert" class="ai-settings-error">请填写有效的远程 HTTP/HTTPS 服务地址；本地回环模型连接已不再支持。</p>
       </el-form-item>
       <el-form-item label="接口密钥">
         <el-input v-model="form.api_key" aria-label="接口密钥" type="password" show-password autocomplete="new-password"
