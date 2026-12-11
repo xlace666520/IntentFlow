@@ -17,4 +17,5 @@ createApp(App).use(ElementPlus,{locale:zhCn}).mount('#app')
 
 import './review-reading.css'
 
+import './workspace-experience.css'
 import './detail-reading.css'

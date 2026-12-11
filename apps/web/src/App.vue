@@ -12,6 +12,7 @@ import PropertyCasePanel from './PropertyCasePanel.vue'
 import LearningWorkspace from './LearningWorkspace.vue'
 import LearningTimeline from './LearningTimeline.vue'
 import LearningGuide from './LearningGuide.vue'
+import AISettings from './AISettings.vue'
 import PracticeCaseShowcase from './PracticeCaseShowcase.vue'
 import {stages,areas,stageForArea} from './journey'
 import {formatDateTime,stageGuidance} from './presentation'
@@ -58,7 +59,10 @@ function afterViewEnter(){
 }
 const skills=ref<any[]>([]),runs=ref<any[]>([]),suggestions=ref<any[]>([]),busy=ref(false),error=ref(''),agentPending=ref(false)
 const activeStep=ref('project-context'),selectedIteration=ref(1),creating=ref(false),evidenceOpen=ref(false),runtimeOpen=ref(false),reviewOpen=ref(false),traceOpen=ref(false)
-const guideOpen=ref(false)
+const guideOpen=ref(false),aiSettingsOpen=ref(false),aiTargetId=ref('')
+const aiTarget=computed(()=>projects.value.find(p=>p.id===aiTargetId.value))
+const aiDraft=computed(()=>({enabled:createForm.value.ai_enabled,provider:createForm.value.ai_provider,model:createForm.value.ai_model,endpoint:createForm.value.ai_endpoint,api_key:createForm.value.api_key}))
+watch(projectId,()=>{aiSettingsOpen.value=false})
 const deletionOpen=ref(false),deleting=ref(false),deletionError=ref(''),deletionTarget=ref<{id:string;name:string}|null>(null)
 watch(projectId,()=>{selectedIteration.value=1;previewMaterials.value=[];previewSnapshot.value=null})
 const run=ref<any>(null),skill=ref<any>(null),fields=ref<Record<string,string>>({}),checks=ref<boolean[]>([])
@@ -68,11 +72,12 @@ const draftRevision=ref(0),reviewValidation=ref<any[]>([]),showCompleted=ref(fal
 const stageCompleted=computed(()=>definition.value?.status==='completed')
 const completedStageArtifacts=computed(()=>artifacts.value.filter(a=>a.workflow_step===activeStep.value&&a.current_iteration!==false&&a.current_result!==false))
 const finalRef=ref(''),aiTest=ref(''),projectDescription=ref(''),createForm=ref({name:'',description:'',mode:'property',repository:'',branch:'',base_commit:'',problem_statement:'',raw_materials:'',manifest_path:'',iteration_count:4,iteration_length_weeks:2,iteration_goals:[...propertyIterationGoals],ai_enabled:false,ai_provider:'bigmodel',ai_model:'',ai_endpoint:'',api_key:''})
-const aiProviders=ref<{id:string;name:string;models:string[];default_model:string;custom_endpoint?:boolean;optional_api_key_on_loopback?:boolean}[]>([])
+const aiProviders=ref<{id:string;name:string;models:string[];default_model:string;custom_endpoint?:boolean}[]>([])
 const evidenceForm=ref({title:'',type:'User Feedback',content:''}),runtimeForm=ref({title:'',verification_id:'',content:'',metrics:'{}'})
 watch(evidenceForm,value=>{if(projectId.value)writeSession(`evidence:${projectId.value}`,value)},{deep:true,flush:'sync'})
 watch(runtimeForm,value=>{if(projectId.value)writeSession(`runtime:${projectId.value}`,value)},{deep:true,flush:'sync'})
 const project=computed(()=>projects.value.find(p=>p.id===projectId.value)),definition=computed(()=>workflow.value.steps?.find((s:any)=>s.id===activeStep.value))
+const aiStatus=computed(()=>project.value?(project.value.details?.ai?.enabled?'已启用':'手工模式'):'配置与测试')
 const visibleHomeProjects=computed(()=>homeProjects(projects.value,showAllProjects.value))
 const latest=(kind:string)=>[...artifacts.value].reverse().find(o=>o.kind===kind&&o.current_iteration!==false)
 const openChange=computed(()=>[...artifacts.value].reverse().find(o=>o.kind==='ChangeRecord'&&o.data.status==='OPEN'&&o.current_iteration!==false))
@@ -178,11 +183,33 @@ async function chooseCampusExample(legacy=false){
   await refresh()
  })
 }
-function startNewPropertyDemo(){createForm.value={...createForm.value,name:`青禾社区物业智能演示 ${new Date().toLocaleString('zh-CN',{hour12:false})}`,description:'在脚手架上完成物业报修核心闭环，保留需求、设计、实现、测试和运行证据。',mode:'property',problem_statement:'',raw_materials:'',iteration_count:4,iteration_length_weeks:2,iteration_goals:[...propertyIterationGoals],ai_enabled:true,api_key:''};aiTest.value='';creating.value=true}
+function openAI(forNewProject=false){
+ aiTargetId.value=forNewProject?'':projectId.value
+ aiSettingsOpen.value=true
+}
+function applyAISettings(id:string,settings:{enabled:boolean;provider:string;model:string;has_key:boolean;endpoint?:string}){
+ const target=projects.value.find(p=>p.id===id)
+ if(target)target.details={...target.details,ai:settings}
+ ElMessage.success('已保存 AI 接口设置')
+}
+function prepareAISettings(draft:{enabled:boolean;provider:string;model:string;api_key:string;endpoint?:string}){
+ Object.assign(createForm.value,{ai_enabled:draft.enabled,ai_provider:draft.provider,ai_model:draft.model,ai_endpoint:draft.endpoint||'',api_key:draft.api_key})
+ creating.value=true
+}
+async function navigateFromGuide(round:number,id:string){
+ guideOpen.value=false
+ if(teachingMode.value&&(round<projectRound.value||project.value?.details?.teaching_round_status==='COMPLETED')){
+  await selectRound(round,true)
+  document.getElementById('iteration-preview')?.scrollIntoView({block:'start'})
+ }else{
+  await selectStep(id)
+ }
+}
+function startNewPropertyDemo(){createForm.value={...createForm.value,name:`青禾社区物业智能演示 ${new Date().toLocaleString('zh-CN',{hour12:false})}`,description:'在脚手架上完成物业报修核心闭环，保留需求、设计、实现、测试和运行证据。',mode:'property',problem_statement:'',raw_materials:'',iteration_count:4,iteration_length_weeks:2,iteration_goals:[...propertyIterationGoals],ai_enabled:false,api_key:''};openAI(true)}
 async function selectStep(id:string){if(busy.value)return;showCompleted.value=false;activeStep.value=id;followStage();await act(loadInput);await nextTick();document.querySelector('.stage-overview')?.scrollIntoView({block:'nearest'})}
 function projectLabel(p:any){return `${p.name}，${p.details?.v2_case?'教学案例':sourceTypes[p.source_type]||'项目'}`}
-async function createProject(){await act(async()=>{const body={...createForm.value,...(createForm.value.mode==='campus'?{mode:'case',case_id:'campus-enrollment'}:{}),base_commit:createForm.value.base_commit||'HEAD',raw_materials:createForm.value.raw_materials.split(/\r?\n/).map(item=>item.trim()).filter(Boolean)};const p=await api('/projects','POST',body);projectId.value=p.id;activeStep.value='project-context';creating.value=false;await refresh();ElMessage.success('项目已创建，请先核对项目背景')})}
-async function testAI(){await act(async()=>{const r=await api('/ai/test','POST',{provider:createForm.value.ai_provider,model:createForm.value.ai_model,endpoint:createForm.value.ai_endpoint,api_key:createForm.value.api_key});aiTest.value=`连接成功：${r.model}`})}
+async function createProject(){await act(async()=>{const body={...createForm.value,...(createForm.value.mode==='campus'?{mode:'case',case_id:'campus-enrollment'}:{}),base_commit:createForm.value.base_commit||'HEAD',raw_materials:createForm.value.raw_materials.split(/\r?\n/).map(item=>item.trim()).filter(Boolean)};const p=await api('/projects','POST',body);projectId.value=p.id;activeStep.value='project-context';creating.value=false;createForm.value.api_key='';await refresh();ElMessage.success('项目已创建，请先核对项目背景')})}
+
 function openEvidence(){evidenceOpen.value=true}
 function openRuntime(){runtimeForm.value.verification_id=runtimeForm.value.verification_id||latest('Verification')?.id||'';runtimeOpen.value=true}
 async function saveEvidence(){await act(async()=>{await api(`/projects/${projectId.value}/evidence`,'POST',evidenceForm.value);removeSession(`evidence:${projectId.value}`);evidenceForm.value={title:'',type:'User Feedback',content:''};evidenceOpen.value=false;await refresh()})}
@@ -233,9 +260,9 @@ const canFinish=computed(()=>!busy.value&&checks.value.length>0&&checks.value.ev
 async function saveReviewDraft(){if(!teachingMode.value){reviewOpen.value=false;return}await act(async()=>{const saved=await api(`/projects/${projectId.value}/runs/${run.value.id}/draft`,'PUT',{revision:draftRevision.value,fields:fields.value,checks:checks.value,referenceValues:referenceValues.value});draftRevision.value=saved.revision;reviewValidation.value=saved.validation_errors||[];writeSession(`review:${projectId.value}:${run.value.id}`,{fields:fields.value,checks:checks.value,revision:saved.revision,referenceFilled:referenceFilled.value,referenceValues:referenceValues.value});reviewOpen.value=false;ElMessage.success('草稿已保存，可继续审阅。')})}
 const reviewClose=(done:()=>void)=>{if(!busy.value)done()}
 async function saveRequirementDraft(){await act(async()=>{const output=Object.fromEntries(fieldEntries.value.map(([k,s])=>[k,decodeField(fields.value[k]||'',s)]));await api(`/projects/${projectId.value}/${caseRoute.value}/requirement-draft`,'POST',{requirement_run_id:run.value.id,output});reviewOpen.value=false;await refresh();await teachingPanel.value?.reload();ElMessage.success('草稿已保存，请体验后记录发现，再回到表单正式确认。')})}
-async function selectRound(number:number){
+async function selectRound(number:number,includeCurrentFrozen=false){
  if(busy.value)return;selectedIteration.value=number;previewMaterials.value=[];previewSnapshot.value=null
- if(!teachingMode.value||number>=(agilePlan.value?.current_iteration||1))return
+ if(!teachingMode.value||number>projectRound.value||(number===projectRound.value&&(!includeCurrentFrozen||project.value?.details?.teaching_round_status!=='COMPLETED')))return
  const pid=projectId.value
  await act(async()=>{const [materials,snapshot]=await Promise.all([api(`/projects/${pid}/${caseRoute.value}/rounds/${number}/materials`),api(`/projects/${pid}/teaching/rounds/${number}`)]);if(projectId.value===pid&&selectedIteration.value===number){previewMaterials.value=materials;previewSnapshot.value=snapshot}})
 }
@@ -406,6 +433,11 @@ onMounted(()=>{
    </div>
   </section>
   <button class="sidebar-help" @click="guideOpen=true">学习与操作指南</button>
+  <button type="button" class="sidebar-ai" :disabled="busy" aria-label="AI 接口" @click="openAI()">
+   <span class="workspace-ai-mark" aria-hidden="true">AI</span>
+   <span><strong>AI 接口</strong><small>{{aiStatus}}</small></span>
+   <span class="sidebar-ai-arrow" aria-hidden="true">↗</span>
+  </button>
   <div class="sidebar-footer"><span class="dot"></span> 学习、实践与复盘<br><small>IntentFlow · {{ appVersion }}</small></div>
   <div class="collapsed-sidebar-actions">
    <span :title="project?.name||'尚未选择项目'">{{project?'当前项目':'未选项目'}}</span>
@@ -413,9 +445,10 @@ onMounted(()=>{
    <button type="button" aria-label="创建新项目" title="创建新项目" @click="creating=true">新建</button>
    <button v-if="project" type="button" class="delete-project" aria-label="删除当前项目" title="删除当前项目" :disabled="busy" @click="openProjectDeletion">删除</button>
    <button type="button" aria-label="打开学习与操作指南" title="打开学习与操作指南" @click="guideOpen=true">帮助</button>
+   <button type="button" aria-label="打开 AI 接口" :disabled="busy" @click="openAI()">AI</button>
   </div>
  </aside>
- <main id="workspace-main" tabindex="-1" v-loading="busy" :element-loading-text="agentPending?'正在读取材料并请求智能模型…':'正在处理，请稍候…'" :aria-busy="busy"><header><div class="breadcrumb">{{project?.name||'软件工程实践'}}：{{stages[activeStep]}}</div><div class="header-actions"><el-button :disabled="busy" @click="returnHome">返回首页</el-button><el-button @click="guideOpen=true">操作帮助</el-button><el-button :disabled="!projectId" @click="traceOpen=true">查看全过程追溯</el-button></div></header><el-alert v-if="error&&!reviewOpen" :title="error" type="error" role="alert" show-icon @close="error=''"/><span class="motion-status" role="status" aria-live="polite">{{busy?(agentPending?'正在请求智能模型，候选生成后仍需人工确认…':'正在处理，请稍候…'):''}}</span>
+ <main id="workspace-main" tabindex="-1" v-loading="busy" :element-loading-text="agentPending?'正在读取材料并请求智能模型…':'正在处理，请稍候…'" :aria-busy="busy"><header><div class="breadcrumb">{{project?.name||'软件工程实践'}}：{{stages[activeStep]}}</div><div class="header-actions"><el-button :disabled="busy" @click="returnHome">返回首页</el-button><el-button @click="guideOpen=true">操作帮助</el-button><el-button class="workspace-header-ai" :disabled="busy" @click="openAI()">AI 接口</el-button><el-button :disabled="!projectId" @click="traceOpen=true">查看全过程追溯</el-button></div></header><el-alert v-if="error&&!reviewOpen" :title="error" type="error" role="alert" show-icon @close="error=''"/><span class="motion-status" role="status" aria-live="polite">{{busy?(agentPending?'正在请求智能模型，候选生成后仍需人工确认…':'正在处理，请稍候…'):''}}</span>
 
    <section v-if="!project" class="empty-state workspace-overview">
      <div class="workspace-overview-heading">
@@ -476,9 +509,8 @@ onMounted(()=>{
   </template></main></div>
 </Transition>
 
-<ProjectCreateDialog v-model="creating" v-model:form="createForm" :busy="busy" :error="error" :ai-test="aiTest"
- :ai-providers="aiProviders" :review-close="reviewClose" @create="createProject" @test-connection="testAI"
- @configuration-changed="aiTest=''"/>
+<AISettings v-model="aiSettingsOpen" :project="aiTarget" :draft="aiDraft" @saved="applyAISettings" @prepared="prepareAISettings"/>
+<ProjectCreateDialog v-model="creating" v-model:form="createForm" :busy="busy" :error="error" :ai-providers="aiProviders" :review-close="reviewClose" @create="createProject" @configure-ai="openAI(true)"/>
 <StageReviewDialog v-model="reviewOpen" v-model:fields="fields" v-model:checks="checks"
  :teaching-mode="teachingMode" :has-candidate="!!candidate" :busy="busy" :error="error" :run="run" :skill="skill"
  :stage="activeStep" :round="teachingMode?projectRound:undefined" :agent-pending="agentPending"
@@ -512,6 +544,6 @@ onMounted(()=>{
  <el-alert v-if="deletionError" :title="deletionError" type="error" role="alert" show-icon :closable="false"/>
  <template #footer><el-button :disabled="deleting" @click="deletionOpen=false">取消</el-button><el-button type="danger" :loading="deleting" :disabled="busy&&!deleting" @click="confirmProjectDeletion">{{deleting?'正在删除':'确认删除'}}</el-button></template>
 </el-dialog>
-<LearningGuide v-model="guideOpen"/>
+<LearningGuide v-model="guideOpen" :project-name="project?.name" :current-round="projectRound" :current-stage="activeStep" :teaching="teachingMode" :closed="project?.details?.teaching_round_status==='COMPLETED'" :steps="workflow.steps" @navigate="navigateFromGuide" @open-workspace="guideOpen=false;openWorkspace()" @open-ai="guideOpen=false;openAI()"/>
 </div>
 </template>

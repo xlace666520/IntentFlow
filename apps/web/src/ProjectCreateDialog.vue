@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,watch} from 'vue'
+import {computed} from 'vue'
 import {iterationGoals,iterationTitle,propertyIterationGoals} from './agile'
 import TextEntries from './TextEntries.vue'
 
@@ -11,10 +11,10 @@ type CreateForm = {
 }
 const creating=defineModel<boolean>({required:true})
 const createForm=defineModel<CreateForm>('form',{required:true})
-const props=defineProps<{busy:boolean;error:string;aiTest:string;aiProviders:AIProvider[];reviewClose:(done:()=>void)=>void}>()
-const emit=defineEmits<{create:[];'test-connection':[];'configuration-changed':[]}>()
+const props=defineProps<{busy:boolean;error:string;aiProviders:AIProvider[];reviewClose:(done:()=>void)=>void}>()
+const emit=defineEmits<{create:[];'configure-ai':[]}>()
 
-type AIProvider = {id:string;name:string;models:string[];default_model:string;custom_endpoint?:boolean;optional_api_key_on_loopback?:boolean}
+type AIProvider = {id:string;name:string;models:string[];default_model:string;custom_endpoint?:boolean}
 
 const builtInCase=computed(()=>['property','campus'].includes(createForm.value.mode))
 const campusGoals=[
@@ -24,22 +24,7 @@ const campusGoals=[
  '处理容量调整、退选重报和旧记录恢复。',
 ]
 const selectedAIProvider=computed(()=>props.aiProviders.find(provider=>provider.id===createForm.value.ai_provider))
-const canUseAnonymousAI=computed(()=>{
- if(!selectedAIProvider.value?.optional_api_key_on_loopback)return false
- try {
-  const endpoint=new URL(createForm.value.ai_endpoint)
-  return ['http:','https:'].includes(endpoint.protocol)&&['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname)
- } catch {return false}
-})
-const canUseAI=computed(()=>Boolean(selectedAIProvider.value&&createForm.value.ai_model.trim()
- &&(!selectedAIProvider.value.custom_endpoint||createForm.value.ai_endpoint.trim())
- &&(canUseAnonymousAI.value||createForm.value.api_key.trim())))
-function changeAIProvider(){
- createForm.value.ai_model=selectedAIProvider.value?.default_model||''
- createForm.value.ai_endpoint=''
- createForm.value.api_key=''
-}
-watch(()=>[createForm.value.ai_provider,createForm.value.ai_model,createForm.value.ai_endpoint,createForm.value.api_key],()=>emit('configuration-changed'))
+const canUseAI=computed(()=>Boolean(selectedAIProvider.value&&createForm.value.ai_model.trim()&&createForm.value.api_key.trim().length>=8&&(!selectedAIProvider.value.custom_endpoint||createForm.value.ai_endpoint.trim())))
 
 function onModeChange(mode:string){
  if(mode!=='campus'&&mode!=='property')return
@@ -72,19 +57,10 @@ function resizeIterationGoals(){
   <el-alert v-if="builtInCase" title="示例固定为 4 轮，每轮 2 周；创建后可在工作台查看完整路线。" type="info" :closable="false"/>
   <div v-else class="form-two"><el-form-item label="计划迭代轮数（至少 4 轮）"><el-select v-model="createForm.iteration_count" @change="resizeIterationGoals"><el-option v-for="n in [4,5,6,7,8]" :key="n" :value="n" :label="`${n} 轮`"/></el-select></el-form-item><el-form-item label="每轮周期"><el-select v-model="createForm.iteration_length_weeks"><el-option v-for="n in [1,2,3,4]" :key="n" :value="n" :label="`${n} 周`"/></el-select></el-form-item></div>
   <div class="iteration-editor" aria-label="迭代目标"><article v-for="(goal,index) in createForm.iteration_goals" :key="index"><span>第 {{index+1}} 轮</span><b>{{iterationTitle(index)}}</b><el-input v-if="!builtInCase" v-model="createForm.iteration_goals[index]" :aria-label="`第 ${index+1} 轮目标`" placeholder="用一句话说明本轮要验证或交付什么"/><p v-else>{{goal}}</p></article></div>
-  <h3 class="project-form-section">智能辅助（可选）</h3>
-  <p v-if="createForm.mode==='property'" class="demo-mode-note">启用后会调用真实模型生成分析候选；案例材料与工单为模拟数据，正式结论仍需人工确认。</p>
-  <el-switch v-model="createForm.ai_enabled" active-text="使用智能辅助" inactive-text="使用手工模式"/>
-  <template v-if="createForm.ai_enabled">
-   <el-alert title="启用后请先测试连接。密钥仅保存在本机独立密钥目录中。" type="info" :closable="false"/>
-   <div class="form-two">
-    <el-form-item label="服务商"><el-select v-model="createForm.ai_provider" :disabled="busy" @change="changeAIProvider"><el-option v-for="provider in aiProviders" :key="provider.id" :value="provider.id" :label="provider.name"/></el-select></el-form-item>
-    <el-form-item label="模型"><el-select v-model="createForm.ai_model" :disabled="busy" filterable allow-create default-first-option><el-option v-for="model in selectedAIProvider?.models" :key="model" :value="model" :label="model"/></el-select></el-form-item>
-    <el-form-item v-if="selectedAIProvider?.custom_endpoint" label="服务地址"><el-input v-model="createForm.ai_endpoint" :disabled="busy" placeholder="http://localhost:11434/v1"/></el-form-item>
-    <el-form-item :label="createForm.ai_provider==='bigmodel'?'智谱接口密钥':canUseAnonymousAI?'接口密钥（选填）':'接口密钥'"><el-input v-model="createForm.api_key" :disabled="busy" type="password" show-password/></el-form-item>
-   </div>
-   <el-button :disabled="busy||!canUseAI" @click="emit('test-connection')">测试连接</el-button><span class="success-text">{{aiTest}}</span>
-  </template>
+  <div class="project-form-ai">
+   <div><b>AI 接口</b><p>{{createForm.ai_enabled?'已为此项目准备智能辅助，生成结果待人工确认。':'可先创建项目，再从工作台左栏配置模型。'}}</p></div>
+   <el-button :disabled="busy" @click="emit('configure-ai')">配置 AI 接口</el-button>
+  </div>
  </el-form>
  <template #footer><el-button :disabled="busy" @click="creating=false">取消</el-button><el-button type="primary" :loading="busy" :disabled="busy||!createForm.name.trim()||(createForm.mode==='property'&&!createForm.description.trim())||(createForm.ai_enabled&&!canUseAI)" @click="emit('create')">创建并进入第 1 轮</el-button></template>
 </el-dialog>
