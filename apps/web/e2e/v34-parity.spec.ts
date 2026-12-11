@@ -54,8 +54,8 @@ for(const viewport of viewports)test(`V3.4 公共区域 ${viewport.width}x${view
    await expect(locators[1]).toContainText('本阶段已完成成果')
    return
   }
+  for(const key of ['x','y','width','height'] as const)expect.soft(Math.abs((geometry[1].rect?.[key]||0)-(geometry[0].rect?.[key]||0)),`${name} ${key}`).toBeLessThanOrEqual(1)
   expect.soft(geometry[1].style,`${name} computed style`).toEqual(geometry[0].style)
-  for(const key of ['width','height'] as const)expect.soft(Math.abs((geometry[1].rect?.[key]||0)-(geometry[0].rect?.[key]||0)),`${name} ${key}`).toBeLessThanOrEqual(1)
   await expect.soft(locators[1]).toHaveScreenshot(`${name}.png`)
  }
  await compare('R01-welcome','.workspace-hero')
@@ -178,8 +178,8 @@ for(const viewport of viewports)test(`V3.4 公共区域 ${viewport.width}x${view
 })
 
 test('R10 两端正常动效持续运行，低动态模式与指针离开保持静止',async({browser})=>{
- for(const base of [reference,candidate]){
-  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',timezoneId:'Asia/Shanghai'})
+ for(const viewport of viewports)for(const base of [reference,candidate]){
+  const context=await browser.newContext({viewport,locale:'zh-CN',timezoneId:'Asia/Shanghai'})
   const page=await context.newPage()
   await page.goto(base)
   await page.getByRole('button',{name:'进入工作台',exact:true}).click()
@@ -187,15 +187,16 @@ test('R10 两端正常动效持续运行，低动态模式与指针离开保持�
   await expect(canvas).toBeVisible()
   const frame=()=>canvas.evaluate(el=>(el as HTMLCanvasElement).toDataURL())
   const frames=()=>page.evaluate(()=>new Promise<void>(resolve=>{let n=0;function tick(){if(++n>8)resolve();else requestAnimationFrame(tick)}requestAnimationFrame(tick)}))
+  const move=async(offset:number)=>{await canvas.scrollIntoViewIfNeeded();const rect=await canvas.boundingBox();await page.mouse.move(rect!.x+offset,rect!.y+offset)}
   const initial=await frame()
-  await page.locator('.workspace-hero').hover({position:{x:30,y:30}})
+  await move(30)
   await frames()
   expect(await frame()).not.toBe(initial)
   await page.mouse.move(0,0)
   await page.emulateMedia({reducedMotion:'reduce'})
   await frames()
   const still=await frame()
-  await page.locator('.workspace-hero').hover({position:{x:200,y:100}})
+  await move(100)
   await frames()
   expect(await frame()).toBe(still)
   await context.close()
