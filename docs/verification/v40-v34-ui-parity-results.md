@@ -1,0 +1,33 @@
+# 4.0 / V3.4 界面对齐执行记录
+
+执行日期：2026-12-11（Asia/Shanghai）。此文随执行更新；未列明通过的项目均未验收。
+
+目标基线：`9974919496b7f58e9e5c9026d1d8e2ab2e0c5e1c`，版本 4.0.0。
+来源：`babc70cc13f3266c20b2df09a406609c85f57e35`，版本 3.4.0。
+开发分支：`feat/v40-v34-ui-parity`。
+原有 `README.zh-CN.md` 删除和未跟踪方案原样保留。
+
+## 材料完整性
+
+原工作区只读审计：物业 45 项中 17 项原始哈希不符，全部仅 CRLF 转 LF 后精确匹配；校园 44 项全部匹配。
+对应 HEAD blob 已是正确 LF，已有 `.gitattributes` 的 `text=auto eol=lf` 正确，无须更改清单和属性。
+原始审计、Git blob SHA、字节数保存在 `tmp/v40-v34-parity/material-before.json`。
+实际修复仅包括物业 `case-materials/catalog.json` 和 `round-03/01-task.md` 至 `08-summary.md`、`round-04/01-task.md` 至 `08-summary.md` 共 17 项（以修复日志逐项路径为准）。无正文或清单更改，Git 可能不产生内容差异。
+
+新增检查默认只读；显式修复须全体预检、临时副本通过 `read_directory`，且字节仅换行不同。缺文件、BOM、正文变化均拒绝并保持所有待修资源不变。目录/ZIP 加载器未改。
+
+失败证据：新增测试首次运行 2 failed、5 passed（物业原始哈希不符，修复工具尚不存在）。
+修复后：`pytest tests/v36/test_builtin_material_integrity.py tests/v36/test_case_packages_and_sandbox.py tests/v20/test_ai_providers.py tests/v20/test_version_consistency.py -q`，退出 0，38 passed。另有一条依赖弃用警告。
+日志：`tmp/v40-v34-parity/material-{red,fix,green}.txt`。
+干净检出验证和真实 API 两案例创建：待验证。
+
+## 隔离运行
+
+来源独立本地 clone：`tmp/v40-v34-parity/reference`，detached HEAD，独立 `.venv`、npm ci 和 build 已成功。
+来源 18940、候选 18941，通过各自启动器启动，独立临时数据库与日志，无真实课堂数据。
+两端 `/api/health` 分别实测报告 3.4.0 / 4.0.0。
+来源初始 Git 工作区干净；候选保留用户原有状态。
+
+## 后续验收
+
+阅读组件、AI API、AI 弹窗、工作台入口、R01–R10 对照矩阵、全量回归、独立任务及四轮路线：待执行，不能据此文声称完成。
