@@ -1,6 +1,23 @@
 import {expect,test} from '@playwright/test'
 import {enterPropertyFixture} from './support/property-fixture'
 
+test('已完成阶段的新修订继续使用项目 AI 模式',async({page,request})=>{
+ const project=await (await request.post('/api/projects',{data:{name:`AI 新修订 ${Date.now()}`,description:'用于核对工程问题的项目说明'}})).json()
+ const base=`/api/projects/${project.id}`
+ const run=await (await request.post(base+'/workflow/project-context/runs',{data:{mode:'manual'}})).json()
+ const skills=await (await request.get('/api/skills')).json()
+ const skill=skills.find((item:any)=>item.id==='project-understanding')
+ const reviewed=await request.post(base+`/runs/${run.id}/review`,{data:{decision:'accept',checklist:skill.checklist.map(()=>true),output:{stakeholders:['学生'],system_boundary:'报名管理',core_modules:['报名'],business_objects:['活动'],repository_structure:['说明'],workflow:'阅读并报名',constraints:['身份隔离'],unknown_questions:['需核对容量']}}})
+ expect(reviewed.ok(),await reviewed.text()).toBe(true)
+ expect((await request.put(base+'/ai',{data:{enabled:true,provider:'bigmodel',model:'browser-test',api_key:'fixture-key'}})).ok()).toBe(true)
+ await enterPropertyFixture(page,project)
+ await page.getByRole('button',{name:'查看已完成成果',exact:true}).click()
+ await page.route('**/workflow/project-context/runs',route=>route.fulfill({status:400,json:{detail:'仅捕获调用模式，不请求模型'}}))
+ const pending=page.waitForRequest(req=>req.url().endsWith('/workflow/project-context/runs')&&req.method()==='POST')
+ await page.getByRole('button',{name:'创建本阶段新修订',exact:true}).click()
+ expect((await pending).postDataJSON().mode).toBe('llm')
+})
+
 test('已有项目 AI 设置可保存、暂停、恢复和隔离，关闭后不保留输入密钥',async({page,request})=>{
  const project=await (await request.post('/api/projects',{data:{name:`已有项目 AI 浏览器 ${Date.now()}`,mode:'blank'}})).json()
  await enterPropertyFixture(page,project)
