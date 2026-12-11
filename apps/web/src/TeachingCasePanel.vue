@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import MarkdownContent from './MarkdownContent.vue'
+import MaterialDocument from './MaterialDocument.vue'
 import IndependentTask from './IndependentTask.vue'
 import './property.css'
 
@@ -58,9 +59,8 @@ defineExpose({ showMaterial })
       <el-button v-if="fullyFrozen&&projectId" type="primary" @click="challenge=true">进入四轮后独立排障挑战</el-button>
     </article>
   </section>
-  <el-drawer v-model="drawer" :title="material?.title||'本轮材料'" size="min(760px,96vw)">
-    <p>第 {{ round }} 轮 · {{ material?.data.source_label||'人工提供' }} · {{ material?.data.material_version }}</p>
-    <MarkdownContent :source="material?.data.content||''" />
+  <el-drawer v-model="drawer" class="material-reader-drawer" :title="material?.title||'本轮材料'" size="min(860px,100vw)">
+    <MaterialDocument v-if="material" :title="material.title" :data="material.data"/>
   </el-drawer>
   <el-drawer v-if="fullyFrozen&&projectId" v-model="challenge" title="四轮后独立排障挑战" size="min(850px,96vw)">
     <IndependentTask v-if="challenge" :key="projectId" :project-id="projectId"/>

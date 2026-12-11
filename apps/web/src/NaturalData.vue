@@ -13,7 +13,13 @@ const complex=(value:unknown)=>!!value&&typeof value==='object'
  <div class="natural-data">
   <pre v-if="commands!==undefined" class="test-command-display"><code>{{commands}}</code></pre>
   <ul v-else-if="isArray"><li v-for="(item,index) in (value as unknown[])" :key="index"><NaturalData v-if="complex(item)" :value="item"/><span v-else>{{naturalScalar(item)}}</span></li></ul>
-  <dl v-else-if="isObject"><template v-for="([key,item]) in entries" :key="key"><dt>{{naturalLabel(key)}}</dt><dd><NaturalData v-if="complex(item)" :value="item" :field-key="key"/><span v-else>{{naturalScalar(item)}}</span></dd></template><p v-if="!entries.length">相关记录已保存。</p></dl>
+  <dl v-else-if="entries.length" class="natural-data-fields">
+   <div v-for="([key,item]) in entries" :key="key" class="natural-data-row">
+    <dt>{{naturalLabel(key)}}</dt>
+    <dd><NaturalData v-if="complex(item)" :value="item" :field-key="key"/><span v-else>{{naturalScalar(item)}}</span></dd>
+   </div>
+  </dl>
+  <p v-else-if="isObject">相关记录已保存。</p>
   <p v-else>{{naturalScalar(value)}}</p>
  </div>
 </template>

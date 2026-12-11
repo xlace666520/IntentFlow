@@ -4,6 +4,7 @@ import AnalysisWalkthrough from './AnalysisWalkthrough.vue'
 import AgentRunTrace from './AgentRunTrace.vue'
 import CandidateViewer from './CandidateViewer.vue'
 import MarkdownContent from './MarkdownContent.vue'
+import MaterialDocument from './MaterialDocument.vue'
 import NaturalData from './NaturalData.vue'
 import TextEntries from './TextEntries.vue'
 
@@ -36,8 +37,8 @@ function errorField(path:string){const key=path.split(/[.\[]/)[0];return props.s
  <div class="review-layout">
   <section class="review-source-panel" aria-label="本次分析资料">
    <h3>分析资料</h3>
-   <details v-if="run?.inputs?.project_context?.project?.description" class="source-item" open><summary>项目说明</summary><MarkdownContent :source="run.inputs.project_context.project.description"/></details>
-   <details v-for="(o,index) in run?.inputs?.sources" :key="o.id" class="source-item" :open="index===0"><summary>{{o.title}}</summary><MarkdownContent v-if="typeof o.data?.content==='string'" :source="o.data.content"/><NaturalData v-else :value="o.data"/></details>
+   <details v-if="run?.inputs?.project_context?.project?.description" name="review-material" class="source-item" open><summary>项目说明</summary><MarkdownContent :source="run.inputs.project_context.project.description"/></details>
+   <details v-for="(o,index) in run?.inputs?.sources" :key="o.id" name="review-material" class="source-item" :open="index===0&&!run?.inputs?.project_context?.project?.description"><summary>{{o.title}}</summary><MaterialDocument :title="o.title" :data="o.data"/></details>
    <template v-if="run?.inputs?.project_context?.engineering?.objects?.length"><h3>当前正式规则与设计约束</h3><details v-for="o in run.inputs.project_context.engineering.objects" :key="o.id"><summary>{{o.title}}，第 {{o.number}} 次修订</summary><NaturalData :value="o.content"/></details></template>
    <template v-if="run?.inputs?.project_context?.repository"><h3>项目说明文件</h3><MarkdownContent :source="run.inputs.project_context.repository.readme||'没有说明文档'"/><details><summary>查看项目文件（开发者）</summary><ul><li v-for="file in (run.inputs.project_context.repository.files||[]).filter((f:string)=>!f.startsWith('tests/'))" :key="file">{{file}}</li></ul><details v-if="run.inputs.project_context.repository.files?.some((f:string)=>f.startsWith('tests/'))"><summary>tests/ · {{run.inputs.project_context.repository.files.filter((f:string)=>f.startsWith('tests/')).length}} 个测试资源</summary><ul><li v-for="file in run.inputs.project_context.repository.files.filter((f:string)=>f.startsWith('tests/'))" :key="file">{{file}}</li></ul></details></details><details><summary>查看版本记录（开发者）</summary><pre>{{run.inputs.project_context.repository.history||'没有版本历史'}}</pre></details></template>
   </section>

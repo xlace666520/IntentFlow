@@ -164,7 +164,7 @@ async function readHistory(){historyError.value='';try{pastHistory.value=await r
    </div>
   </template><p v-else-if="!error" role="status">正在读取本轮学习引导…</p><p v-if="error" role="alert" class="learning-error">{{!guide && error === 'Failed to fetch' ? '未能读取本轮学习引导，请确认 IntentFlow 服务正在运行后重试。' : error}}</p><p v-if="message" role="status">{{message}}</p>
  </section>
- <el-dialog v-model="materialOpen" :title="materialTitle" width="min(760px,94vw)" append-to-body>
+ <el-dialog v-model="materialOpen" :title="materialTitle" width="min(860px,100vw)" class="material-reader-dialog" append-to-body>
   <p v-if="materialError" role="alert">{{materialError}}</p>
   <pre v-else style="max-height:60vh;overflow:auto">{{materialText}}</pre>
  </el-dialog>

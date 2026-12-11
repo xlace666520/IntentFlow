@@ -16,3 +16,5 @@ import './iteration.css'
 createApp(App).use(ElementPlus,{locale:zhCn}).mount('#app')
 
 import './review-reading.css'
+
+import './detail-reading.css'

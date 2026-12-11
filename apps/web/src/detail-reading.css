@@ -1,0 +1,184 @@
+.material-reader-drawer.el-drawer {
+ --reader-padding:clamp(16px,4vw,44px);
+ max-width:100vw;
+}
+.material-reader-drawer>.el-drawer__header {
+ align-items:flex-start;
+ margin:0;
+ padding:clamp(18px,3vw,30px) var(--reader-padding) 16px;
+ border-bottom:1px solid var(--if-border-subtle);
+}
+.material-reader-drawer .el-drawer__title {
+ min-width:0;
+ color:var(--if-text-primary);
+ font-size:clamp(1.2rem,2.5vw,1.7rem);
+ font-weight:750;
+ line-height:1.35;
+ overflow-wrap:anywhere;
+}
+.material-reader-drawer>.el-drawer__body {
+ padding:18px var(--reader-padding) 36px;
+ scrollbar-gutter:stable;
+ overscroll-behavior:contain;
+}
+
+.material-document,.markdown-content,.natural-data {
+ min-width:0;
+ max-width:100%;
+}
+.material-metadata {
+ display:flex;
+ flex-wrap:wrap;
+ gap:12px 24px;
+ margin:0 0 20px;
+ padding:12px 14px;
+ border:1px solid var(--if-border-subtle);
+ border-radius:var(--if-radius-sm);
+ background:var(--if-surface-secondary);
+}
+.material-metadata>div {
+ min-width:0;
+}
+.material-metadata dt {
+ color:var(--if-text-secondary);
+ font-size:.75rem;
+ line-height:1.4;
+}
+.material-metadata dd {
+ margin:3px 0 0;
+ color:var(--if-text-primary);
+ font-size:.875rem;
+ font-weight:650;
+ line-height:1.5;
+ overflow-wrap:anywhere;
+}
+
+details[open]>.material-document,.source-item[open]>.markdown-content {
+ margin-top:8px;
+ padding-top:12px;
+ border-top:1px solid var(--if-border-subtle);
+}
+.review-dialog .source-item[open]>.material-document,.review-dialog .source-item[open]>.markdown-content {
+ padding:12px 10px 4px;
+}
+.markdown-content {
+ color:var(--if-text-secondary);
+ font-size:.9375rem;
+ line-height:1.75;
+}
+.markdown-content>:first-child {
+ margin-top:0;
+}
+.markdown-content>:last-child {
+ margin-bottom:0;
+}
+.markdown-content :is(h1,h2,h3,h4,h5,h6) {
+ margin:1.25em 0 .45em;
+ color:var(--if-text-primary);
+ text-wrap:pretty;
+}
+.markdown-content :is(p,ul,ol,blockquote) {
+ max-inline-size:46rem;
+ margin-block:.75em;
+}
+.markdown-content p {
+ font-size:inherit;
+}
+.markdown-line {
+ display:block;
+}
+.markdown-line+.markdown-line {
+ margin-top:.25em;
+}
+.markdown-content strong {
+ color:var(--if-text-primary);
+}
+.markdown-content .quote {
+ margin-inline:0;
+ padding:8px 12px;
+ background:var(--if-surface-secondary);
+}
+.markdown-table,.markdown-content pre,.material-json {
+ max-inline-size:100%;
+ margin:10px 0 18px;
+ overflow-x:auto;
+ border:1px solid var(--if-border-default);
+ border-radius:var(--if-radius-sm);
+ background:var(--if-surface-secondary);
+}
+:is(.markdown-table,.markdown-content pre,.material-json):focus-visible {
+ outline:2px solid var(--if-focus);
+ outline-offset:2px;
+}
+.markdown-table table {
+ inline-size:100%;
+ margin:0;
+ border-collapse:collapse;
+ font-size:.875rem;
+ line-height:1.55;
+}
+.markdown-table :is(td,th) {
+ min-inline-size:12ch;
+ padding:8px 12px;
+ border:0;
+ border-block-end:1px solid var(--if-border-subtle);
+ text-align:start;
+ vertical-align:top;
+ overflow-wrap:normal;
+}
+.markdown-table th {
+ color:var(--if-text-primary);
+ background:var(--if-primary-subtle);
+ white-space:nowrap;
+}
+.markdown-table tbody tr:nth-child(odd) {
+ background:var(--if-surface-primary);
+}
+.markdown-table tbody tr:last-child td {
+ border-block-end:0;
+}
+.markdown-content pre,.material-json {
+ padding:12px 14px;
+ color:var(--if-text-primary);
+ white-space:pre;
+ font: .875rem/1.55 Consolas,monospace;
+}
+.markdown-content pre code,.material-json code {
+ padding:0;
+ background:none;
+ font:inherit;
+}
+
+.natural-data {
+ container:record-reading / inline-size;
+}
+.natural-data .natural-data-fields {
+ display:block;
+ margin:0;
+}
+.natural-data-row {
+ display:grid;
+ grid-template-columns:minmax(8ch,clamp(8rem,30%,11rem)) minmax(0,1fr);
+ align-items:baseline;
+ gap:4px 14px;
+ padding:8px 0;
+}
+.natural-data-row+.natural-data-row {
+ border-top:1px solid var(--if-border-subtle);
+}
+.natural-data-row>dt {
+ color:var(--if-text-primary);
+ font-size:.875em;
+}
+.natural-data .natural-data-row>dd {
+ margin:0;
+}
+.natural-data-row>dd>.natural-data {
+ padding-inline-start:10px;
+ border-inline-start:1px solid var(--if-border-subtle);
+}
+@container record-reading (max-width:380px) {
+ .natural-data-row {
+  grid-template-columns:minmax(0,1fr);
+ }
+}

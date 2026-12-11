@@ -31,3 +31,11 @@
 ## 后续验收
 
 阅读组件、AI API、AI 弹窗、工作台入口、R01–R10 对照矩阵、全量回归、独立任务及四轮路线：待执行，不能据此文声称完成。
+
+## 阅读组件阶段
+
+从固定来源复制 MarkdownText、MarkdownContent、MaterialDocument、markdown.ts、detail-reading.css、NaturalData 的阅读结构；保留目标 naturalData.ts 的 4.0 字段语义。按区域接入 App、StageReviewDialog、TeachingCasePanel（物业与校园共用）、EngineeringWorkspace；LearningWorkspace 与时间线保留原始行号协议。未整文件覆盖业务组件。
+
+前端来源表格测试移入后先观察 2 failed、3 passed；实现后全部 19 文件 / 71 tests 通过，build 退出 0（既有大包警告）。阅读、结构化引文、反馈修订、时间线浏览器专项 4 项通过；真实材料展示前后 API 原始对象及 lf-v1 行列表完全相等。截图完整视觉矩阵仍待任务 6。
+
+材料阶段补充：从 cb412fda 新建独立干净 clone 后 --check 退出 0；候选真实 API 创建物业和 campus-enrollment 两项目，workflow 均为 8 阶段。
