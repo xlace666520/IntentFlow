@@ -7,6 +7,7 @@ import httpx
 from pathlib import Path
 from typing import Literal, Annotated
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict, SecretStr
@@ -115,6 +116,14 @@ def create_app(url=None, data_root=None, provider_client=None, *, allow_database
         allow_migration=allow_database_migration,
     )
     app = FastAPI(title="IntentFlow", version=VERSION)
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request, exc):
+        # Pydantic includes the raw request body for missing/extra-field errors.
+        # Keep useful field locations while never reflecting submitted secrets.
+        errors = [{key: error[key] for key in ('type', 'loc', 'msg') if key in error}
+                  for error in exc.errors()]
+        return JSONResponse({'detail': errors}, status_code=422)
+
     app.state.engine = engine
     project_activity_lock = threading.Lock()
     active_requests = {}

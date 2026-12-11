@@ -128,6 +128,19 @@ def test_secret_discard_rejects_invalid_reference(tmp_path):
     assert not (tmp_path/(ref+'.key')).exists()
 
 
+@pytest.mark.parametrize('changes',[{'enabled':None},{'extra_field':'unexpected'},{'enabled':'invalid'}])
+def test_validation_errors_never_echo_plaintext_credentials(configured,changes):
+    client,project,_,_,_=configured
+    key='validation-secret-must-not-echo'
+    body={'enabled':True,'provider':'bigmodel','model':'test','api_key':key,**changes}
+    if changes.get('enabled',True) is None:
+        del body['enabled']
+    response=client.put(f"/api/projects/{project['id']}/ai",json=body)
+    assert response.status_code==422
+    assert key not in response.text
+    assert all('input' not in item for item in response.json()['detail'])
+
+
 def test_existing_project_can_configure_test_and_pause_ai(tmp_path):
     calls = []
     key = "test-key-used-only-by-mock-transport"
