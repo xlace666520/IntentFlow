@@ -36,7 +36,7 @@ function errorField(path:string){const key=path.split(/[.\[]/)[0];return props.s
  <AnalysisWalkthrough v-if="teachingMode&&run?.suggestion" :inputs="walkthroughInputs" :field-entries="fieldEntries"/><details v-if="run?.mode==='llm'" class="agent-review-details"><summary>查看本次智能体运行记录</summary><AgentRunTrace :runs="runs" :suggestions="suggestions" :artifacts="artifacts" :active-run-id="run?.id" :step="stage" :pending="agentPending" :round="round"/></details><details v-else-if="run?.suggestion" class="reference-candidate"><summary>查看参考候选 · 只读</summary><CandidateViewer :value="run.suggestion"/></details>
  <div class="review-layout">
   <section class="review-source-panel" aria-label="本次分析资料">
-   <h3>分析资料</h3>
+   <h3>分析资料 <small v-if="run?.inputs?.sources?.length">{{run.inputs.sources.length}} 份</small></h3>
    <details v-if="run?.inputs?.project_context?.project?.description" name="review-material" class="source-item" open><summary>项目说明</summary><MarkdownContent :source="run.inputs.project_context.project.description"/></details>
    <details v-for="(o,index) in run?.inputs?.sources" :key="o.id" name="review-material" class="source-item" :open="index===0&&!run?.inputs?.project_context?.project?.description"><summary>{{o.title}}</summary><MaterialDocument :title="o.title" :data="o.data"/></details>
    <template v-if="run?.inputs?.project_context?.engineering?.objects?.length"><h3>当前正式规则与设计约束</h3><details v-for="o in run.inputs.project_context.engineering.objects" :key="o.id"><summary>{{o.title}}，第 {{o.number}} 次修订</summary><NaturalData :value="o.content"/></details></template>
